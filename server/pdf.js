@@ -33,6 +33,7 @@ async function imageBuffer(src) {
   } catch { return null; }
 }
 
+const taxName = t => (/%/.test(t.name) ? t.name : `${t.name} ${t.rate}%`);
 class Pdf {
   constructor(type, { brand, lang = 'en', title } = {}) {
     const c = setting('company'), t = row('doc_templates', 'WHERE type=? AND is_default=1', type) || {};
@@ -56,14 +57,14 @@ class Pdf {
   gap(n = 8) { this.d.y += n; }
   rule() { this.d.moveTo(LEFT, this.d.y).lineTo(LEFT + FULL, this.d.y).lineWidth(0.7).strokeColor(LINE).stroke(); this.gap(8); }
   heading(s) { this.room(60); this.gap(10); this.text(s, { size: 13, bold: true, color: this.accent }); this.d.rect(LEFT, this.d.y + 2, 36, 2).fill(this.color); this.gap(12); }
-  async header(title, sub) {
+  async header(title, sub, own) {
     const logo = this.t.show_logo === false ? null : await imageBuffer(this.co.logo);
     let x = LEFT;
     if (logo) { try { this.d.image(logo, LEFT, 36, { fit: [110, 42] }); x = LEFT + 120; } catch { /* unreadable logo */ } }
     this.text(this.co.name, { x, y: 38, w: 260, size: 15, bold: true, color: this.accent });
     this.text([this.co.address, [this.co.phone, this.co.email].filter(Boolean).join(' · '), this.co.tax_no && `Tax no. ${this.co.tax_no}`].filter(Boolean).join('\n') || ' ', { x, y: 58, w: 260, size: 8, color: MUTED });
     const left = this.d.y;
-    this.text(this.t.title || title, { x: 320, y: 38, w: 235, size: 16, bold: true, color: this.color, align: 'right' });
+    this.text((own && this.t.title) || title, { x: 320, y: 38, w: 235, size: 16, bold: true, color: this.color, align: 'right' });
     if (sub) this.text(sub, { x: 320, w: 235, size: 9, color: MUTED, align: 'right', y: this.d.y });
     this.d.y = Math.max(left, this.d.y, 82) + 6; this.rule();
     if (this.t.header) { this.text(this.t.header, { size: 9, color: MUTED }); this.gap(6); }
@@ -125,13 +126,13 @@ function lists(p, o, lang) {
   if (o.exclusions?.length) { p.heading(tr(lang, 'exclusions')); p.bullets(o.exclusions); }
   if (o.terms && p.t.show_terms !== false) { p.heading(tr(lang, 'terms')); p.text(o.terms, { size: 8.5, color: MUTED }); }
 }
-function priceTotals(p, x, cur, lang) { p.totals([[tr(lang, 'subtotal'), money(x.net + (x.discount || 0), cur)], ...(x.discount ? [[tr(lang, 'discount'), '-' + money(x.discount, cur)]] : []), ...(x.taxes || []).map(t => [`${t.name} ${t.rate}%`, money(t.amount, cur)]), [tr(lang, 'total'), money(x.grand, cur), true], [tr(lang, 'per_person'), money(x.per_person, cur)]]); }
+function priceTotals(p, x, cur, lang) { p.totals([[tr(lang, 'subtotal'), money(x.net + (x.discount || 0), cur)], ...(x.discount ? [[tr(lang, 'discount'), '-' + money(x.discount, cur)]] : []), ...(x.taxes || []).map(t => [taxName(t), money(t.amount, cur)]), [tr(lang, 'total'), money(x.grand, cur), true], [tr(lang, 'per_person'), money(x.per_person, cur)]]); }
 
 const R = {
   async itinerary(id) {
     const it = must(get('itineraries', id), 'Itinerary'), l = it.language || 'en', cust = get('customers', it.customer_id), prices = priceItinerary(it), brand = agentBrand(it.agent_id);
     const p = new Pdf('itinerary', { brand, lang: l, title: it.title });
-    await p.header(tr(l, 'itinerary'), it.ref);
+    await p.header(tr(l, 'itinerary'), it.ref, true);
     p.text(it.title, { size: 19, bold: true, color: p.accent }); p.gap(6);
     p.pairs([[tr(l, 'prepared_for'), cust?.name], [tr(l, 'start_date'), fmtDate(it.start_date, l)], [tr(l, 'travellers'), `${partyText(it, l)} · ${it.nights} ${tr(l, 'nights')}`]]);
     for (const [i, o] of it.options.entries()) { if (it.options.length > 1) p.heading(o.name); await days(p, o, { cover: i ? null : it.cover_image, lang: l }); const x = prices[i]; if (x.sell) { if (it.show_breakup) { p.table([tr(l, 'itinerary'), tr(l, 'price')], x.services.map(s => [s.title, money(s.sell, it.currency)]), [4, 1], ['left', 'right']); } priceTotals(p, x, it.currency, l); } }
@@ -155,7 +156,7 @@ const R = {
     const q = must(get('quotes', id), 'Quotation'), s = q.snapshot, l = s.language || 'en', cust = get('customers', q.customer_id);
     const p = new Pdf('quote', { brand: agentBrand(q.agent_id), lang: l, title: q.ref });
     const tpl = q.template_id && get('doc_templates', q.template_id); if (tpl) { p.t = tpl; p.color = color(tpl.color, p.color); }
-    await p.header(tr(l, 'quotation'), `${q.ref} · v${q.version}\n${tr(l, 'valid_until')} ${fmtDate(q.valid_until, l)}`);
+    await p.header(tr(l, 'quotation'), `${q.ref} · v${q.version}\n${tr(l, 'valid_until')} ${fmtDate(q.valid_until, l)}`, true);
     p.text(q.title, { size: 17, bold: true, color: p.accent }); p.gap(6);
     p.pairs([[tr(l, 'prepared_for'), cust?.name], [tr(l, 'start_date'), fmtDate(s.start_date, l)], [tr(l, 'travellers'), `${partyText(s, l)} · ${s.nights} ${tr(l, 'nights')}`]]);
     p.heading(`${tr(l, 'price')} · ${q.option_name}`);
@@ -169,11 +170,11 @@ const R = {
   async invoice(id) {
     const v = must(get('invoices', id), 'Invoice'), b = get('bookings', v.booking_id), cust = get('customers', v.customer_id), ag = get('agents', v.agent_id), c = setting('company');
     const p = new Pdf('invoice', { title: v.ref });
-    await p.header({ proforma: 'Proforma Invoice', tax: 'Tax Invoice', credit_note: 'Credit Note' }[v.type], `${v.ref}\n${fmtDate(v.date)}`);
+    await p.header({ proforma: 'Proforma Invoice', tax: 'Tax Invoice', credit_note: 'Credit Note' }[v.type], `${v.ref}\n${fmtDate(v.date)}`, v.type === 'tax');
     const ent = (cust?.billing_entities || []).find(e => e.name === v.billing_entity);
     p.pairs([['Billed to', [ent?.name || cust?.name || ag?.company, ent?.address || cust?.address || cust?.city, (ent?.tax_no || cust?.tax_no) && `Tax no. ${ent?.tax_no || cust.tax_no}`].filter(Boolean).join('\n')], ['Booking', b?.ref], ['Due date', fmtDate(v.due_date)]]);
     p.table(['Description', 'Qty', 'Amount'], (v.items || []).map(i => [i.description, i.qty, money(i.amount, v.currency)]), [6, 1, 2], ['left', 'center', 'right']);
-    p.totals([['Subtotal', money(v.subtotal, v.currency)], ...(v.discount ? [['Discount', '-' + money(v.discount, v.currency)]] : []), ...(v.taxes || []).map(t => [`${t.name} ${t.rate}%`, money(t.amount, v.currency)]), ['Total', money(v.total, v.currency), true], ...(b && v.type !== 'credit_note' ? [['Paid', money(b.paid_total, v.currency)], ['Balance', money(Math.max(0, b.grand_total - b.paid_total), v.currency)]] : [])]);
+    p.totals([['Subtotal', money(v.subtotal, v.currency)], ...(v.discount ? [['Discount', '-' + money(v.discount, v.currency)]] : []), ...(v.taxes || []).map(t => [taxName(t), money(t.amount, v.currency)]), ['Total', money(v.total, v.currency), true], ...(b && v.type !== 'credit_note' ? [['Paid', money(b.paid_total, v.currency)], ['Balance', money(Math.max(0, b.grand_total - b.paid_total), v.currency)]] : [])]);
     if (v.currency !== c.base_currency) p.text(`Exchange rate: 1 ${v.currency} = ${v.fx_rate} ${c.base_currency}`, { size: 8, color: MUTED });
     if (b && v.type !== 'credit_note') { const s = rows('payment_schedules', "WHERE booking_id=? AND status<>'cancelled' ORDER BY due_date", b.id); if (s.length) { p.heading('Payment schedule'); p.table(['Payment', 'Due', 'Amount', 'Status'], s.map(x => [x.label, fmtDate(x.due_date), money(x.amount, v.currency), x.status === 'paid' ? 'Paid' : 'Due']), [3, 2, 2, 1], ['left', 'left', 'right', 'left']); } }
     if (c.bank_details && v.type !== 'credit_note') { p.heading('Bank details'); p.text(c.bank_details, { size: 9 }); }
@@ -184,7 +185,7 @@ const R = {
   async receipt(id) {
     const v = must(get('payments', id), 'Payment'), b = get('bookings', v.booking_id), who = get('customers', v.customer_id)?.name || get('agents', v.agent_id)?.company;
     const p = new Pdf('receipt', { title: v.ref });
-    await p.header(v.direction === 'out' ? 'Refund Receipt' : 'Payment Receipt', `${v.ref}\n${fmtDate(v.date)}`);
+    await p.header(v.direction === 'out' ? 'Refund Receipt' : 'Payment Receipt', `${v.ref}\n${fmtDate(v.date)}`, v.direction !== 'out');
     p.gap(6); p.text(money(v.amount, v.currency), { size: 26, bold: true, color: p.color }); p.gap(8);
     p.pairs([[v.direction === 'out' ? 'Paid to' : 'Received from', v.payer_name || who], ['Mode', v.mode], ['Reference', v.reference], ['Booking', b && `${b.ref}\n${b.title}`], ['Trip total', b && money(b.grand_total, b.currency)], ['Balance due', b && money(Math.max(0, b.grand_total - b.paid_total), b.currency)]]);
     p.gap(10); p.text('This is a computer-generated receipt.', { size: 8, color: MUTED });
@@ -248,7 +249,7 @@ export function emergencyFor(b) {
 }
 async function voucherPage(p, s, b) {
   const sup = get('suppliers', s.supplier_id), h = s.type === 'hotel' && get('hotels', s.ref_id);
-  await p.header({ hotel: 'Hotel Voucher', transfer: 'Transfer Voucher', activity: 'Activity Voucher' }[s.type] || 'Service Voucher', s.voucher_no || 'Not issued');
+  await p.header({ hotel: 'Hotel Voucher', transfer: 'Transfer Voucher', activity: 'Activity Voucher' }[s.type] || 'Service Voucher', s.voucher_no || 'Not issued', true);
   const y = p.d.y;
   p.text(s.title, { size: 16, bold: true, color: p.accent, w: 400 }); if (s.details) p.text(s.details, { size: 10, color: MUTED, w: 400 });
   try { p.d.image(await QRCode.toBuffer(`${BASE_URL}/kit/${b.kit_token}`, { margin: 0, width: 180 }), 490, y, { width: 62 }); } catch { /* the code is a convenience */ }

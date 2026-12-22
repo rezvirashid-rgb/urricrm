@@ -11,6 +11,7 @@ import { drain, receiveMessage } from '../comms.js';
 import { submitFeedback } from '../routes/public.js';
 import { createComplaint } from '../hooks.js';
 import { requestApproval } from '../approvals.js';
+import { fmtDate } from '../html.js';
 import { can } from '../core.js';
 
 export const DEMO_PASSWORD = 'Travel2026demo';
@@ -109,7 +110,7 @@ export async function seedDemo() {
 
   // Finished and running trips, moved into the past after booking them through the normal flow.
   const shift = (b, d, bookedAgo) => tx(() => {
-    const m = `${d} days`; run('UPDATE bookings SET start_date=date(start_date,?), end_date=date(end_date,?) WHERE id=?', m, m, b.id); run('UPDATE booking_services SET date=date(date,?), end_date=date(end_date,?) WHERE booking_id=?', m, m, b.id); run('UPDATE checklist_items SET due_date=date(due_date,?) WHERE booking_id=?', m, b.id); run('UPDATE supplier_bills SET due_date=date(due_date,?) WHERE booking_id=?', m, b.id);
+    const m = `${d} days`; run('UPDATE bookings SET start_date=date(start_date,?), end_date=date(end_date,?) WHERE id=?', m, m, b.id); run('UPDATE booking_services SET date=date(date,?), end_date=date(end_date,?) WHERE booking_id=?', m, m, b.id); run('UPDATE checklist_items SET due_date=date(due_date,?) WHERE booking_id=?', m, b.id); for (const v of rows('invoices', 'WHERE booking_id=?', b.id)) update('invoices', v.id, { items: v.items.map(i => ({ ...i, description: i.description.replace(/· .* to .* ·/, `· ${fmtDate(addDays(b.start_date, d))} to ${fmtDate(addDays(b.end_date, d))} ·`) })) }); run('UPDATE supplier_bills SET due_date=date(due_date,?) WHERE booking_id=?', m, b.id);
     const w = at(-bookedAgo, 12, 20), day0 = D(-bookedAgo); for (const t of ['bookings', 'booking_services', 'invoices', 'payments', 'activities', 'messages', 'booking_changes', 'supplier_bills']) run(`UPDATE ${t} SET created_at=? WHERE ${t === 'bookings' ? 'id' : 'booking_id'}=?`, w, b.id);
     run('UPDATE payment_schedules SET due_date=MAX(date(due_date,?),?) WHERE booking_id=?', m, day0, b.id); run('UPDATE invoices SET date=?, due_date=date(?,\'+7 days\') WHERE booking_id=?', day0, day0, b.id); run('UPDATE payments SET date=? WHERE booking_id=?', day0, b.id);
   });

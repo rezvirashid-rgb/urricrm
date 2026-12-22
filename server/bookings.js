@@ -10,6 +10,7 @@ import { requestApproval, onDecision } from './approvals.js';
 import { sendMessage } from './comms.js';
 import { computeTaxes, cancellationCharge, occupancy } from '../shared/pricing.js';
 import { BASE_URL } from './config.js';
+import { fmtDate } from './html.js';
 import { pricePackage, taxRules, taxScope, reprice } from './itineraries.js';
 
 const sum = (list, k) => round2(list.reduce((a, x) => a + (Number(x[k]) || 0), 0));
@@ -143,7 +144,7 @@ export function issueVouchers(bookingId, user, serviceId) {
 // ── Invoices and links ──────────────────────────────────────────
 export function issueInvoice(bookingId, type, user, over = {}) {
   const b = get('bookings', bookingId), intl = b.agent_id;
-  const inv = insert('invoices', { ref: nextNumber(type === 'tax' ? 'invoice' : type), type, booking_id: b.id, customer_id: intl ? null : b.customer_id, agent_id: b.agent_id, date: localDate(), due_date: val("SELECT MIN(due_date) FROM payment_schedules WHERE booking_id=? AND status<>'paid'", b.id) || localDate(), items: [{ description: `${b.title} · ${b.start_date} to ${b.end_date} · ${(b.adults || 0) + (b.children || 0)} travellers`, qty: 1, amount: b.sell_total }], subtotal: b.sell_total, discount: b.discount || 0, taxes: b.taxes || [], tax_total: b.tax_total, total: b.grand_total, currency: b.currency, fx_rate: b.fx_rate, status: 'issued', owner_id: b.owner_id, branch_id: b.branch_id, ...over });
+  const inv = insert('invoices', { ref: nextNumber(type === 'tax' ? 'invoice' : type), type, booking_id: b.id, customer_id: intl ? null : b.customer_id, agent_id: b.agent_id, date: localDate(), due_date: val("SELECT MIN(due_date) FROM payment_schedules WHERE booking_id=? AND status<>'paid'", b.id) || localDate(), items: [{ description: `${b.title} · ${fmtDate(b.start_date)} to ${fmtDate(b.end_date)} · ${(b.adults || 0) + (b.children || 0)} travellers`, qty: 1, amount: b.sell_total }], subtotal: b.sell_total, discount: b.discount || 0, taxes: b.taxes || [], tax_total: b.tax_total, total: b.grand_total, currency: b.currency, fx_rate: b.fx_rate, status: 'issued', owner_id: b.owner_id, branch_id: b.branch_id, ...over });
   activity('invoice', `${{ proforma: 'Proforma invoice', tax: 'Tax invoice', credit_note: 'Credit note' }[type]} ${inv.ref} issued`, { booking_id: b.id, customer_id: b.customer_id }, { user_id: user?.id });
   return inv;
 }
