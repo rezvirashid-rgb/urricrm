@@ -6,6 +6,8 @@ import { Loading, Toasts, DialogHost } from './ui.jsx';
 import App from './app.jsx';
 const Portal = lazy(() => import('./pages/portals.jsx'));
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(() => {});
-const Root = () => <><Suspense fallback={<Loading />}><Outlet /></Suspense><DialogHost /><Toasts /></>;
-const router = createBrowserRouter([{ element: <Root />, children: [{ path: '/portal/*', element: <Portal kind="customer" /> }, { path: '/agent/*', element: <Portal kind="agent" /> }, { path: '/supplier/*', element: <Portal kind="supplier" /> }, { path: '*', element: <App /> }] }]);
+// Dialogs need the signed-in person, so the staff app mounts its own host inside its provider.
+const P = ({ kind }) => <><Portal kind={kind} /><DialogHost /></>;
+const Root = () => <><Suspense fallback={<Loading />}><Outlet /></Suspense><Toasts /></>;
+const router = createBrowserRouter([{ element: <Root />, children: [{ path: '/portal/*', element: <P kind="customer" /> }, { path: '/agent/*', element: <P kind="agent" /> }, { path: '/supplier/*', element: <P kind="supplier" /> }, { path: '*', element: <App /> }] }]);
 createRoot(document.getElementById('root')).render(<RouterProvider router={router} />);

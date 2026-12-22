@@ -50,7 +50,7 @@ export function Menu({ items, icon = MoreHorizontal, title = 'More actions', lab
 export function Modal({ title, onClose, children, wide, foot, side }) {
   const ref = useRef(), id = useId();
   useEffect(() => { const d = ref.current; if (!d.open) d.showModal(); return () => { if (d.open) d.close(); }; }, []);
-  return <dialog ref={ref} className={`modal ${wide ? 'wide' : ''} ${side ? 'side' : ''}`} aria-labelledby={id} onCancel={e => { if (e.target !== ref.current) return; e.preventDefault(); onClose(); }}><header><h2 id={id}>{typeof title === 'string' ? t(title) : title}</h2><Btn icon={X} kind="quiet" title="Close" onClick={() => { onClose(); }} /></header><div className="body">{children}</div>{foot && <footer>{foot}</footer>}</dialog>;
+  return <dialog ref={ref} className={`modal ${wide ? 'wide' : ''} ${side ? 'panel' : ''}`} aria-labelledby={id} onCancel={e => { if (e.target !== ref.current) return; e.preventDefault(); onClose(); }}><header><h2 id={id}>{typeof title === 'string' ? t(title) : title}</h2><Btn icon={X} kind="quiet" title="Close" onClick={() => { onClose(); }} /></header><div className="body">{children}</div>{foot && <footer>{foot}</footer>}</dialog>;
 }
 // open(close => <Modal …/>) shows a dialog from anywhere and resolves with the value given to close().
 export const open = render => new Promise(res => window.dispatchEvent(new CustomEvent('dialog', { detail: { render, res, id: Math.random() } })));
@@ -76,7 +76,7 @@ export function Toasts() {
 // ── Forms ───────────────────────────────────────────────────────
 // Field: { k, l, t, o, req, hint, full, show(v), ref, ... }. f() is the short way to write one.
 export const f = (k, l, type = 'text', o = {}) => ({ k, l, t: type, ...o });
-export const opt = l => (l || []).filter(x => x !== null && x !== undefined).map(x => (Array.isArray(x) ? x : typeof x === 'object' ? [x.id ?? x.code, x.name ?? x.label ?? x.title] : [x, typeof x === 'string' ? x : String(x)]));
+export const opt = l => (l || []).filter(x => x !== null && x !== undefined).map(x => (Array.isArray(x) ? x : typeof x === 'object' ? [x.id ?? x.code, x.name ?? x.label ?? x.title] : [x, typeof x === 'string' ? (/^[a-z_]{3,}$/.test(x) ? human(x) : x) : String(x)]));
 const LISTS = m => ({ users: m.users.filter(u => u.active), stages: m.stages, branches: m.branches, teams: m.teams, roles: m.roles, currencies: m.currencies.map(c => [c.code, `${c.code} · ${c.name}`]), destinations: m.destinations, ...Object.fromEntries(Object.entries(m.dropdowns).map(([k, v]) => [k, v])) });
 export function useOptions(o) { const m = useMe(); return useMemo(() => (typeof o === 'function' ? opt(o(m)) : typeof o === 'string' ? opt(m ? LISTS(m)[o] : []) : opt(o)), [m, o]); }
 
@@ -110,7 +110,7 @@ export function Field({ f: d, value: v, onChange, all = {}, patch }) {
   if (type === 'custom') return <div className={d.full === false ? '' : 'full'}>{d.l && <span className="lab">{t(d.l)}</span>}{d.render({ value: v, onChange, all, patch })}</div>;
   if (type === 'area' || type === 'html') c = <textarea {...p} rows={d.rows || 3} value={v ?? ''} onChange={tx} />;
   else if (type === 'lines') c = <textarea {...p} rows={d.rows || 4} defaultValue={(v || []).join('\n')} key={d.key} onChange={e => onChange(e.target.value.split('\n').map(x => x.trim()).filter(Boolean))} />;
-  else if (type === 'select') c = <select {...p} value={v ?? ''} onChange={e => { const x = e.target.value, hit = options.find(y => String(y[0]) === x); onChange(x === '' ? null : hit ? hit[0] : x); d.pick?.(hit?.[0], patch, all); }}>{(!d.req || v === undefined || v === null || v === '') && <option value="">{d.none ? t(d.none) : d.req ? t('Choose') : '–'}</option>}{v !== null && v !== undefined && v !== '' && !options.some(y => String(y[0]) === String(v)) && <option value={v}>{String(v)}</option>}{options.map(([a, b]) => <option key={a} value={a}>{t(b)}</option>)}</select>;
+  else if (type === 'select') c = <select {...p} value={v ?? ''} onChange={e => { const x = e.target.value, hit = options.find(y => String(y[0]) === x); onChange(x === '' ? null : hit ? hit[0] : x); d.pick?.(hit?.[0], patch, all); }}>{(!d.req || v === undefined || v === null || v === '') && <option value="">{d.none ? t(d.none) : d.req ? t('Choose') : '–'}</option>}{v !== null && v !== undefined && v !== '' && !options.some(y => String(y[0]) === String(v)) && <option value={v}>{human(v)}</option>}{options.map(([a, b]) => <option key={a} value={a}>{t(b)}</option>)}</select>;
   else if (type === 'tags') c = <Tags id={id} value={v} onChange={onChange} options={options} placeholder={p.placeholder} />;
   else if (type === 'checks') c = <div className="checks">{options.map(([a, b]) => <label key={a} className="check"><input type="checkbox" checked={(v || []).includes(a)} onChange={e => onChange(e.target.checked ? [...(v || []), a] : (v || []).filter(x => x !== a))} /><span>{t(b)}</span></label>)}</div>;
   else if (type === 'ref') c = <RefPick id={id} entity={d.ref} label={d.label} filter={typeof d.filter === 'function' ? d.filter(all) : d.filter} required={d.req} value={v} placeholder={p.placeholder} onChange={(x, r) => { onChange(x); d.pick?.(r, patch, all); }} />;

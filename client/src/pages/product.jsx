@@ -141,7 +141,7 @@ const ADJ = [f('type', 'Change', 'select', { req: 1, o: [['percent', 'Percent'],
 const PKEYS = ['name', 'type', 'destinations', 'themes', 'categories', 'options', 'pricing', 'inclusions', 'exclusions', 'highlights', 'terms', 'cancellation_policy', 'payment_policy', 'visa_info', 'cover_image', 'gallery', 'videos', 'seasons', 'blackout', 'price_lists', 'markup_type', 'markup_value', 'currency', 'tax_mode', 'early_bird', 'publish_web', 'publish_agent', 'slug', 'seo_title', 'seo_description', 'valid_from', 'valid_to', 'status'];
 const pstrip = p => Object.fromEntries(PKEYS.map(k => [k, p[k] ?? null]));
 export function PackageEdit() {
-  const { id } = useParams(), me = useMe(), nav = useNavigate(), s = useApi(`/r/packages/${id}`), [p, setP] = useState(null), [saved, setSaved] = useState(''), [ti, setTi] = useState(0), T = [['days', 'Days'], ['prices', 'Prices'], ['details', 'Details'], ['publish', 'Publish'], ['departures', 'Departures'], ['versions', 'Versions']], tab = useTab(T);
+  const { id } = useParams(), me = useMe(), nav = useNavigate(), s = useApi(`/r/packages/${id}`), [p, setP] = useState(null), [saved, setSaved] = useState(''), [ti, setTi] = useState(0), T = [['days', 'Days'], ['prices', 'Prices'], ['details', 'Details'], ['publish', 'Publish'], me.can('departures') && ['departures', 'Departures'], ['versions', 'Versions']].filter(Boolean), tab = useTab(T);
   useEffect(() => { if (s.data) { setP(s.data); setSaved(JSON.stringify(pstrip(s.data))); } }, [s.data]);
   const dirty = p && saved && JSON.stringify(pstrip(p)) !== saved, block = useLeave(dirty);
   if (s.error || !p) return <Load s={s}>{() => <Loading />}</Load>;

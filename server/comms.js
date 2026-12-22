@@ -46,7 +46,7 @@ export function mergeContext({ query_id, booking_id, customer_id, quote_id, itin
   return {
     name, first_name: name.split(' ')[0], company: c.name, company_phone: c.phone, consultant: owner?.name || c.name, consultant_phone: owner?.mobile || c.phone, query_ref: qr?.ref, destination: (b?.destinations || it?.destinations || qr?.destinations || []).join(', '),
     itinerary_title: it?.title, itinerary_link: it?.share_token ? `${BASE_URL}/i/${it.share_token}` : '', quote_ref: q?.ref, valid_until: fmtDate(q?.valid_until), booking_ref: b?.ref, trip: b?.title || it?.title, start_date: fmtDate(b?.start_date || it?.start_date || qr?.travel_date),
-    amount: b ? money(due ? due.amount - (due.paid || 0) : b.grand_total, b.currency) : q ? money(q.grand_total, q.currency) : '', balance: b ? money(b.grand_total - (b.paid_total || 0), b.currency) : '', due_date: fmtDate(due?.due_date), payment_link: link ? `${BASE_URL}/pay/${link.token}` : `${BASE_URL}/portal`,
+    amount: b ? money(due ? due.amount - (due.paid || 0) : b.grand_total, b.currency) : q ? money(q.grand_total, q.currency) : '', balance: b ? money(b.grand_total - (b.paid_total || 0), b.currency) : '', due_date: fmtDate(due?.due_date || b?.start_date), payment_link: link ? `${BASE_URL}/pay/${link.token}` : `${BASE_URL}/portal`,
     invoice_ref: inv?.ref, kit_link: b?.kit_token ? `${BASE_URL}/kit/${b.kit_token}` : '', feedback_link: fb ? `${BASE_URL}/f/${fb.token}` : '', review_link: c.google_review_url || c.social_review_url || '', portal_link: `${BASE_URL}/portal`, website: `${BASE_URL}/site`, ...extra
   };
 }

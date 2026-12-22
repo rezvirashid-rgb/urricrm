@@ -3,7 +3,7 @@ import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-ro
 import { Bell, Menu as MenuIcon, Plus, Search, LayoutDashboard, Inbox, KanbanSquare, CheckSquare, Phone, Users, Map, Route as RouteIcon, FileText, Ticket, BedDouble, Bus, Camera, CalendarRange, Plane, Stamp, Handshake, Compass, Star, IndianRupee, Megaphone, BarChart3, UserCog, MapPin, Workflow, CheckCheck, FolderOpen, Settings as Cog, Building2 } from 'lucide-react';
 import { Me, api, get, post, put, useApi, useEvent, useLive, useMe, setBase, t, ago, qs, run, localDate } from './lib.jsx';
 import { setLang } from './i18n.js';
-import { Avatar, Btn, Empty, Loading, Menu, Page } from './ui.jsx';
+import { Avatar, Btn, Empty, Loading, Menu, Page, DialogHost } from './ui.jsx';
 import { Softphone } from './phone.jsx';
 import { Login, ChangePassword, Setup2fa, ResetPage } from './pages/auth.jsx';
 import { newQuery, newTask, newCustomer, newPayment } from './pages/quick.jsx';
@@ -42,7 +42,7 @@ export default function App() {
   if (me === undefined) return <Loading />;
   if (!me) return <Login done={load} />;
   if (must) return <Me.Provider value={me}>{must === 'change_password' ? <ChangePassword done={load} /> : <Setup2fa done={load} />}</Me.Provider>;
-  return <Me.Provider value={me}><Shell key={me.user.lang} /></Me.Provider>;
+  return <Me.Provider value={me}><Shell key={me.user.lang} /><DialogHost /></Me.Provider>;
 }
 
 function Shell() {
