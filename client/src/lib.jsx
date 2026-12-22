@@ -8,7 +8,7 @@ export async function api(method, path, body, { background, base = '/api' } = {}
   const form = body instanceof FormData;
   let r; try { r = await fetch(base + path, { method, headers: { 'X-Requested-With': 'fetch', ...(background ? { 'X-Background': '1' } : {}), ...(body && !form ? { 'Content-Type': 'application/json' } : {}) }, body: form ? body : body ? JSON.stringify(body) : undefined }); } catch { throw new ApiError(t('The server cannot be reached. Check that the CRM is running.'), 0); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { if (r.status === 401 && base === '/api') window.dispatchEvent(new Event('signed-out')); if (j.code) window.dispatchEvent(new CustomEvent('must', { detail: j.code })); throw new ApiError(j.error || 'Something went wrong', r.status, j); }
+  if (!r.ok) { if (r.status === 401 && base === '/api') window.dispatchEvent(new Event('signed-out')); if (['change_password', 'setup_2fa'].includes(j.code)) window.dispatchEvent(new CustomEvent('must', { detail: j.code })); throw new ApiError(j.error || 'Something went wrong', r.status, j); }
   return j;
 }
 export const get = (p, o) => api('GET', p, null, o), post = (p, b = {}, o) => api('POST', p, b, o), put = (p, b, o) => api('PUT', p, b, o), del = p => api('DELETE', p);
