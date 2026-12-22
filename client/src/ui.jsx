@@ -124,7 +124,7 @@ export function Field({ f: d, value: v, onChange, all = {}, patch }) {
   else c = <input {...p} type={type === 'text' ? 'text' : type} min={d.min} max={d.max} list={options.length ? `${id}l` : undefined} autoComplete={d.auto || (type === 'password' ? 'new-password' : 'off')} value={v ?? ''} onChange={tx} />;
   const wide = d.full ?? ['area', 'html', 'lines', 'rows', 'obj', 'checks', 'image'].includes(type);
   const group = ['rows', 'obj', 'checks', 'image'].includes(type);
-  return <div className={`field ${wide ? 'full' : ''}`} role={group ? 'group' : undefined} aria-labelledby={group ? `${id}g` : undefined}>{d.l && (group ? <span className="lab" id={`${id}g`}>{t(d.l)}</span> : <label htmlFor={id}>{t(d.l)}{d.req && <i aria-hidden> *</i>}</label>)}{c}{type === 'text' && options.length > 0 && <datalist id={`${id}l`}>{options.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</datalist>}{d.hint && <small id={`${id}h`}>{typeof d.hint === 'function' ? d.hint(all) : t(d.hint)}</small>}</div>;
+  return <div className={`field ${wide ? 'full' : ''}`} role={group ? 'group' : undefined} aria-labelledby={group ? `${id}g` : undefined}>{d.l && (group ? <span className="lab" id={`${id}g`}>{t(d.l)}</span> : <label htmlFor={id}>{t(d.l)}{!!d.req && <i aria-hidden> *</i>}</label>)}{c}{type === 'text' && options.length > 0 && <datalist id={`${id}l`}>{options.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</datalist>}{d.hint && <small id={`${id}h`}>{typeof d.hint === 'function' ? d.hint(all) : t(d.hint)}</small>}</div>;
 }
 const iso2local = v => { const d = new Date(v); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
 export function Form({ fields, value = {}, onSubmit, id, children, onChange }) {
