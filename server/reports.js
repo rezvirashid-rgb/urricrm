@@ -165,7 +165,7 @@ export function dashboard(f, u) {
     out.queries = { count: k.n, conversion: pct(k.won || 0, k.n), prev_count: k2.n, prev_conversion: pct(k2.won || 0, k2.n) };
     out.pipeline = REPORTS.pipeline_value.run({ ...F, by: 'stage' }, u).rows; out.pipeline_value = round2(out.pipeline.reduce((a, r) => a + r.value, 0));
     out.sources = REPORTS.lead_sources.run(F, u).rows.slice(0, 7);
-    out.my_queries = withLabels('queries', rows('queries', `WHERE assigned_to=? AND closed_at IS NULL AND ${Q} ORDER BY first_response_at IS NOT NULL, score DESC LIMIT 8`, u.id)).map(q => ({ id: q.id, ref: q.ref, name: q.name, destinations: q.destinations, temperature: q.temperature, stage: q._stage_id, sla_due_at: q.first_response_at ? null : q.sla_due_at }));
+    out.my_queries = withLabels('queries', rows('queries', `WHERE assigned_to=? AND closed_at IS NULL AND ${Q} ORDER BY first_response_at IS NOT NULL, score DESC LIMIT 8`, u.id)).map(q => ({ id: q.id, ref: q.ref, name: q.name, destinations: q.destinations, temperature: q.temperature, mobile: q.mobile, customer_id: q.customer_id, stage: q._stage_id, sla_due_at: q.first_response_at ? null : q.sla_due_at }));
     out.my_queries_count = val(`SELECT COUNT(*) FROM queries WHERE assigned_to=? AND closed_at IS NULL AND ${Q}`, u.id);
   }
   const end = new Date(t + 'T23:59:59').toISOString();

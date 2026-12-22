@@ -26,7 +26,7 @@ export function useApi(path, { on, every, base } = {}) {
   useEffect(() => { if (!every) return; const i = setInterval(() => load('bg'), every); return () => clearInterval(i); }, [every, load]);
   return { ...s, reload: () => load(true), setData: d => set(x => ({ ...x, data: typeof d === 'function' ? d(x.data) : d })) };
 }
-const LIVE = ['notification', 'message', 'query', 'booking', 'activity', 'call', 'incoming_call', 'call_answer', 'call_ended'];
+const LIVE = ['notification', 'message', 'query', 'booking', 'activity', 'call', 'incoming_call', 'call_answer'];
 export function useLive() {
   useEffect(() => { const es = new EventSource('/api/stream'); for (const e of LIVE) es.addEventListener(e, m => { let d = {}; try { d = JSON.parse(m.data); } catch { /* ignore */ } window.dispatchEvent(new CustomEvent(`live:${e}`, { detail: d })); }); return () => es.close(); }, []);
 }

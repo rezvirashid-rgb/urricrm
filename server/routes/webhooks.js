@@ -2,7 +2,7 @@
 import express from 'express';
 import { get, update, row, run, now, setting } from '../db.js';
 import { limit, clientIp, sendTo } from '../core.js';
-import { cfg, live, stripeSignatureOk, hmacOk, twilioSignatureOk, fetchMetaLead, waDownload, downloadRecording, saveIntegration } from '../integrations.js';
+import { cfg, live, minorUnits, stripeSignatureOk, hmacOk, twilioSignatureOk, fetchMetaLead, waDownload, downloadRecording, saveIntegration } from '../integrations.js';
 import { receiveMessage, deliveryStatus, incomingCall, finishCall, callTargets, normPhone } from '../comms.js';
 import { linkPaid } from '../finance.js';
 import { createQuery } from '../sales.js';
@@ -58,7 +58,7 @@ hooksIn.post('/leads', safe((req, res) => {
 }));
 
 // ── Payments ────────────────────────────────────────────────────
-const settle = (l, id, gateway, amount, currency) => { if (!l || l.status === 'paid') return; if (currency && String(currency).toUpperCase() !== l.currency) throw new Error('Currency does not match'); void amount; linkPaid(l, { gateway, gateway_id: id }); };
+const settle = (l, id, gateway, amount, currency) => { if (!l || l.status === 'paid') return; if (currency && String(currency).toUpperCase() !== l.currency) throw new Error('Currency does not match'); if (amount !== undefined && Number(amount) !== minorUnits(l.amount, l.currency)) throw new Error('Amount does not match the payment link'); linkPaid(l, { gateway, gateway_id: id }); };
 hooksIn.post('/stripe', safe((req, res) => { const c = cfg('payments'); if (!c.stripe_webhook_secret || !stripeSignatureOk(raw(req), req.headers['stripe-signature'], c.stripe_webhook_secret)) return fail(res, 400); const e = req.body, s = e.data?.object || {}; if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(e.type) && s.payment_status === 'paid') settle(row('payment_links', 'WHERE gateway_id=? OR token=?', s.id, s.client_reference_id || '-'), s.payment_intent || s.id, 'stripe', s.amount_total, s.currency); res.json({ received: true }); }));
 hooksIn.post('/razorpay', safe((req, res) => { const c = cfg('payments'); if (!c.razorpay_webhook_secret || !hmacOk(raw(req), req.headers['x-razorpay-signature'], c.razorpay_webhook_secret)) return fail(res, 400); if (req.body.event === 'payment_link.paid') { const pl = req.body.payload.payment_link.entity, p = req.body.payload.payment?.entity; settle(row('payment_links', 'WHERE gateway_id=?', pl.id), p?.id || pl.id, 'razorpay', pl.amount_paid, pl.currency); } res.json({ received: true }); }));
 
@@ -76,7 +76,7 @@ hooksIn.post('/voice', tw('voice'), safe((req, res) => {
 hooksIn.post('/voice/bridge', tw('voice'), safe((req, res) => { const c = get('calls', req.query.call); if (!c) return xml(res, '<Hangup/>'); update('calls', c.id, { status: 'in_progress' }); xml(res, `<Dial callerId="${esc(cfg('voice').from)}" record="record-from-answer" recordingStatusCallback="${BASE_URL}/webhooks/voice/status?call=${c.id}" action="${BASE_URL}/webhooks/voice/status?call=${c.id}&amp;end=1"><Number>${esc(c.number)}</Number></Dial>`); }));
 hooksIn.post('/voice/status', tw('voice'), safe(async (req, res) => {
   const c = get('calls', req.query.call), b = req.body; if (!c) return xml(res, '');
-  if (b.RecordingUrl && b.RecordingSid) { try { const f = await downloadRecording(b.RecordingUrl), d = storeFile(f.buffer || f, `call-${c.id}.mp3`, { entity_type: 'calls', entity_id: c.id, category: 'Voice note' }); update('calls', c.id, { recording_id: d.id }); } catch (e) { console.error('Recording not saved:', e.message); } }
+  if (b.RecordingUrl && b.RecordingSid) { try { const f = await downloadRecording(b.RecordingUrl), d = storeFile(f, `call-${c.id}.mp3`, { entity_type: 'calls', entity_id: c.id, category: 'Voice note' }); update('calls', c.id, { recording_id: d.id }); } catch (e) { console.error('Recording not saved:', e.message); } }
   const st = b.DialCallStatus || (['failed', 'busy', 'no-answer', 'canceled'].includes(b.CallStatus) ? b.CallStatus : null);
   if (st && !get('calls', c.id).ended_at) { const ok = st === 'completed' || st === 'answered'; finishCall(c.id, { status: ok ? 'completed' : c.direction === 'in' ? 'missed' : st === 'busy' ? 'busy' : st === 'failed' ? 'failed' : 'no_answer', duration: Number(b.DialCallDuration) || 0 }); }
   xml(res, '');

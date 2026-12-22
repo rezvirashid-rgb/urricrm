@@ -1,6 +1,6 @@
 // Queries, customers, packages, itineraries, quotations.
 import express from 'express';
-import { get, insert, update, row, rows, val, run, all, now, setting, withLabels, localDate, addDays, meta, decodeRow, convert, round2 } from '../db.js';
+import { get, insert, update, row, rows, val, run, all, now, setting, withLabels, localDate, addDays, meta, decodeRow, convert, round2, tx } from '../db.js';
 import { need, can, fetchVisible, canSee, scopeSql, bad, must, activity, notify, audit, forbidden, isAdmin } from '../core.js';
 import { buildWhere, publicRow, updateRecord } from '../crud.js';
 import { upload, storeFile } from '../files.js';
@@ -140,6 +140,13 @@ r.get('/customers/:id/full', need('customers'), (req, res) => {
     loyalty: rows('loyalty_tx', 'WHERE customer_id=? ORDER BY id DESC', id), referrals: rows('customers', 'WHERE referred_by=?', id).map(x => ({ id: x.id, name: x.name, created_at: x.created_at })), members: rows('customers', 'WHERE company_id=?', id).map(x => ({ id: x.id, name: x.name, mobile: x.mobile })), visas: rows('visa_applications', 'WHERE customer_id=?', id),
     stats: { trips: bk.filter(b => b.status !== 'cancelled').length, value: round2(bk.filter(b => b.status !== 'cancelled').reduce((a, b) => a + b.grand_total * b.fx_rate, 0)), outstanding: round2(bk.filter(b => b.status !== 'cancelled').reduce((a, b) => a + (b.grand_total - (b.paid_total || 0)) * b.fx_rate, 0)), currency: base }
   });
+});
+
+r.post('/customers/:id/points', need('customers', 'edit'), (req, res) => {
+  const c = fetchVisible(req.user, 'customers', req.params.id, 'Customer'), n = Math.trunc(Number(req.body.points)), reason = String(req.body.reason || '').trim();
+  if (!n) throw bad('Enter the number of points'); if (!reason) throw bad('Enter a reason'); if ((c.loyalty_points || 0) + n < 0) throw bad(`This customer has only ${c.loyalty_points || 0} points`);
+  tx(() => { insert('loyalty_tx', { customer_id: c.id, points: n, reason: reason.slice(0, 200) }); update('customers', c.id, { loyalty_points: (c.loyalty_points || 0) + n }); });
+  audit(req, 'update', 'customers', c.id, `${n > 0 ? 'Added' : 'Removed'} ${Math.abs(n)} points: ${reason}`); res.json(get('customers', c.id));
 });
 
 // ── Packages ────────────────────────────────────────────────────

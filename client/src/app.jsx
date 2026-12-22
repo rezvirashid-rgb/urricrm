@@ -1,0 +1,95 @@
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Bell, Menu as MenuIcon, Plus, Search, LayoutDashboard, Inbox, KanbanSquare, CheckSquare, Phone, Users, Map, Route as RouteIcon, FileText, Ticket, BedDouble, Bus, Camera, CalendarRange, Plane, Stamp, Handshake, Compass, Star, IndianRupee, Megaphone, BarChart3, UserCog, MapPin, Workflow, CheckCheck, FolderOpen, Settings as Cog, Building2 } from 'lucide-react';
+import { Me, api, get, post, put, useApi, useEvent, useLive, useMe, setBase, t, ago, qs, run, localDate } from './lib.jsx';
+import { setLang } from './i18n.js';
+import { Avatar, Btn, Empty, Loading, Menu, Page } from './ui.jsx';
+import { Softphone } from './phone.jsx';
+import { Login, ChangePassword, Setup2fa, ResetPage } from './pages/auth.jsx';
+import { newQuery, newTask, newCustomer, newPayment } from './pages/quick.jsx';
+
+const L = (f, n = 'default') => lazy(() => f().then(m => ({ default: m[n] })));
+const S = () => import('./pages/sales.jsx'), P = () => import('./pages/product.jsx'), I = () => import('./pages/inventory.jsx'), B = () => import('./pages/bookings.jsx'), F = () => import('./pages/finance.jsx'), C = () => import('./pages/comms.jsx'), T = () => import('./pages/team.jsx'), A = () => import('./pages/admin.jsx');
+const Dashboard = L(() => import('./pages/dashboard.jsx')), Queries = L(S, 'Queries'), Query = L(S, 'Query'), Tasks = L(S, 'Tasks'), Customers = L(S, 'Customers'), Customer = L(S, 'Customer');
+const Packages = L(P, 'Packages'), PackageEdit = L(P, 'PackageEdit'), Itineraries = L(P, 'Itineraries'), Builder = L(P, 'Builder'), Quotes = L(P, 'Quotes'), Quote = L(P, 'Quote'), Compare = L(P, 'Compare');
+const Bookings = L(B, 'Bookings'), Booking = L(B, 'Booking'), Operations = L(B, 'Operations'), Feedback = L(B, 'Feedback');
+const Hotels = L(I, 'Hotels'), Hotel = L(I, 'Hotel'), Transport = L(I, 'Transport'), Activities = L(I, 'Activities'), Departures = L(I, 'Departures'), Departure = L(I, 'Departure'), Flights = L(I, 'Flights'), Visa = L(I, 'Visa'), Suppliers = L(I, 'Suppliers'), Supplier = L(I, 'Supplier');
+const Finance = L(F, 'Finance'), Agents = L(F, 'Agents'), Agent = L(F, 'Agent'), InboxPage = L(C, 'Inbox'), Calls = L(C, 'Calls'), Marketing = L(C, 'Marketing');
+const Staff = L(T, 'Staff'), Tracking = L(T, 'Tracking'), Profile = L(T, 'Profile'), Approvals = L(T, 'Approvals');
+const Automation = L(A, 'Automation'), Documents = L(A, 'Documents'), Reports = L(A, 'Reports'), Settings = L(A, 'Settings');
+
+const NAV = [
+  ['', [['/', 'Dashboard', LayoutDashboard], ['/inbox', 'Inbox', Inbox, 'communication', 'messages'], ['/tasks', 'Tasks', CheckSquare, 'tasks'], ['/calls', 'Calls', Phone, 'communication'], ['/approvals', 'Approvals', CheckCheck, 'approvals']]],
+  ['Sales', [['/queries', 'Queries', KanbanSquare, 'queries'], ['/customers', 'Customers', Users, 'customers'], ['/itineraries', 'Itineraries', RouteIcon, 'itineraries'], ['/quotes', 'Quotations', FileText, 'quotes'], ['/packages', 'Packages', Map, 'packages'], ['/agents', 'B2B agents', Building2, 'agents'], ['/marketing', 'Marketing', Megaphone, 'marketing']]],
+  ['Trips', [['/bookings', 'Bookings', Ticket, 'bookings'], ['/operations', 'Operations', Compass, 'operations'], ['/departures', 'Departures', CalendarRange, 'departures'], ['/feedback', 'Feedback', Star, 'feedback']]],
+  ['Inventory', [['/hotels', 'Hotels', BedDouble, 'hotels'], ['/transport', 'Transport', Bus, 'transport'], ['/activities', 'Activities', Camera, 'activities'], ['/flights', 'Flights', Plane, 'flights'], ['/visa', 'Visa & insurance', Stamp, 'visa'], ['/suppliers', 'Suppliers', Handshake, 'suppliers']]],
+  ['Business', [['/finance', 'Finance', IndianRupee, 'finance'], ['/reports', 'Reports', BarChart3, 'reports'], ['/documents', 'Documents', FolderOpen, 'documents'], ['/staff', 'Staff', UserCog, 'staff'], ['/tracking', 'Staff tracking', MapPin, 'tracking'], ['/automation', 'Automation', Workflow, 'workflows'], ['/settings', 'Settings', Cog, 'settings']]]
+];
+
+class Guard extends Component {
+  state = {};
+  static getDerivedStateFromError(e) { return { e }; }
+  componentDidUpdate(p) { if (p.at !== this.props.at && this.state.e) this.setState({ e: null }); }
+  render() { return this.state.e ? <Page title="This page could not be shown"><Empty action={<Btn onClick={() => window.location.reload()}>Reload</Btn>}>{String(this.state.e.message)}</Empty></Page> : this.props.children; }
+}
+
+export default function App() {
+  const [me, set] = useState(undefined), [must, setMust] = useState(null), loc = useLocation();
+  const load = useCallback(async () => { try { const m = await api('GET', '/auth/me'); setBase(m.company.base_currency); setLang(m.user.lang); document.documentElement.style.setProperty('--navy', m.company.accent || '#0f2a44'); setMust(m.user.must_change_password ? 'change_password' : m.need_2fa_setup ? 'setup_2fa' : null); set(m); } catch (e) { if (e.status === 401) set(null); else setTimeout(load, 2500); } }, []);
+  useEffect(() => { load(); }, [load]);
+  useEvent('signed-out', () => set(null)); useEvent('must', setMust); useEvent('me-changed', load);
+  if (loc.pathname === '/reset') return <ResetPage />;
+  if (me === undefined) return <Loading />;
+  if (!me) return <Login done={load} />;
+  if (must) return <Me.Provider value={me}>{must === 'change_password' ? <ChangePassword done={load} /> : <Setup2fa done={load} />}</Me.Provider>;
+  return <Me.Provider value={me}><Shell key={me.user.lang} /></Me.Provider>;
+}
+
+function Shell() {
+  const me = useMe(), loc = useLocation(), [open, setOpen] = useState(false), [un, setUn] = useState(me.unread), main = useRef();
+  useLive();
+  const recount = async () => { try { setUn((await api('GET', '/auth/me', null, { background: true })).unread); } catch { /* next event tries again */ } };
+  const tm = useRef(); const soon = () => { clearTimeout(tm.current); tm.current = setTimeout(recount, 900); };
+  useEvent('live:message', soon); useEvent('live:notification', soon); useEvent('unread', soon);
+  useEffect(() => { setOpen(false); main.current?.scrollTo(0, 0); }, [loc.pathname]);
+  // Any real activity keeps the session alive; background refreshes do not.
+  useEffect(() => { let last = Date.now(); const h = () => { if (Date.now() - last > 240000) { last = Date.now(); get('/auth/me').catch(() => {}); } }; for (const e of ['pointerdown', 'keydown']) window.addEventListener(e, h); return () => { for (const e of ['pointerdown', 'keydown']) window.removeEventListener(e, h); }; }, []);
+  const box = !me.live.whatsapp || !me.live.email;
+  const need = (m, el) => (me.can(m) ? el : <Page title="No access"><Empty>Your role does not include this area. Ask your administrator if you need it.</Empty></Page>);
+  const R = [['queries', 'queries', <Queries />], ['queries/:id', 'queries', <Query />], ['tasks', 'tasks', <Tasks />], ['customers', 'customers', <Customers />], ['customers/:id', 'customers', <Customer />], ['packages', 'packages', <Packages />], ['packages/:id', 'packages', <PackageEdit />], ['itineraries', 'itineraries', <Itineraries />], ['itineraries/:id', 'itineraries', <Builder />], ['quotes', 'quotes', <Quotes />], ['quotes/compare', 'quotes', <Compare />], ['quotes/:id', 'quotes', <Quote />], ['bookings', 'bookings', <Bookings />], ['bookings/:id', 'bookings', <Booking />], ['operations', 'operations', <Operations />], ['feedback', 'feedback', <Feedback />], ['hotels', 'hotels', <Hotels />], ['hotels/:id', 'hotels', <Hotel />], ['transport', 'transport', <Transport />], ['activities', 'activities', <Activities />], ['departures', 'departures', <Departures />], ['departures/:id', 'departures', <Departure />], ['flights', 'flights', <Flights />], ['visa', 'visa', <Visa />], ['suppliers', 'suppliers', <Suppliers />], ['suppliers/:id', 'suppliers', <Supplier />], ['finance', 'finance', <Finance />], ['agents', 'agents', <Agents />], ['agents/:id', 'agents', <Agent />], ['inbox', 'communication', <InboxPage />], ['calls', 'communication', <Calls />], ['marketing', 'marketing', <Marketing />], ['staff', 'staff', <Staff />], ['approvals', 'approvals', <Approvals />], ['automation', 'workflows', <Automation />], ['documents', 'documents', <Documents />], ['reports', 'reports', <Reports />], ['settings', 'settings', <Settings />]];
+  return <div className="shell">
+    {open && <div className="scrim" onClick={() => setOpen(false)} />}
+    <aside className={`side ${open ? 'open' : ''}`}><Link to="/" className="brand"><img src={me.company.logo || '/icon.svg'} alt="" />{me.company.name}</Link><nav aria-label={t('Main')}>{NAV.map(([g, l]) => { const x = l.filter(i => !i[3] || me.can(i[3])); return x.length > 0 && <div key={g}>{g && <h3>{t(g)}</h3>}{x.map(([to, name, Ic, , badge]) => <NavLink key={to} to={to} end={to === '/'}><Ic size={17} aria-hidden />{t(name)}{badge && un[badge] > 0 && <em>{un[badge]}</em>}</NavLink>)}</div>; })}</nav></aside>
+    <div className="main">
+      <header className="bar"><span className="only-m"><Btn icon={MenuIcon} kind="quiet" title="Menu" onClick={() => { setOpen(true); }} /></span><GlobalSearch /><QuickAdd /><Bells n={un.notifications} /><UserMenu /></header>
+      {box && me.admin && <div className="sandboxbar hide-m"><b>{t('Sandbox')}</b>{t('WhatsApp, email, calls and payments are simulated until you add your own accounts.')} <Link to="/settings?tab=integrations">{t('Connect accounts')}</Link></div>}
+      <main className="content" ref={main}><Guard at={loc.pathname}><Suspense fallback={<Loading />}><Routes><Route index element={<Dashboard />} />{R.map(([p, m, el]) => <Route key={p} path={p} element={need(m, el)} />)}<Route path="tracking" element={<Tracking />} /><Route path="profile" element={<Profile />} /><Route path="*" element={<Page title="Page not found"><Empty action={<Btn to="/">Go to the dashboard</Btn>}>This address does not exist.</Empty></Page>} /></Routes></Suspense></Guard></main>
+      <nav className="botnav" aria-label={t('Quick links')}>{[['/', 'Home', LayoutDashboard], ['/queries', 'Queries', KanbanSquare, 'queries'], ['/inbox', 'Inbox', Inbox, 'communication'], ['/tasks', 'Tasks', CheckSquare, 'tasks'], ['/bookings', 'Bookings', Ticket, 'bookings'], ['/operations', 'Operations', Compass, 'operations'], ['/customers', 'Customers', Users, 'customers']].filter(x => !x[3] || me.can(x[3])).slice(0, 5).map(([to, n, Ic]) => <NavLink key={to} to={to} end={to === '/'}><Ic size={20} />{t(n)}{to === '/inbox' && un.messages > 0 && <em>{un.messages}</em>}</NavLink>)}</nav>
+    </div>
+    <Softphone />
+  </div>;
+}
+
+function GlobalSearch() {
+  const [q, setQ] = useState(''), [r, setR] = useState(null), [i, setI] = useState(0), nav = useNavigate(), inp = useRef(), box = useRef();
+  useEffect(() => { if (q.trim().length < 2) return setR(null); let on = true; const tm = setTimeout(() => get(`/search${qs({ q })}`).then(x => { if (on) { setR(x); setI(0); } }).catch(() => {}), 200); return () => { on = false; clearTimeout(tm); }; }, [q]);
+  useEffect(() => { const k = e => { if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) { e.preventDefault(); inp.current.focus(); } }, m = e => { if (!box.current?.contains(e.target)) setR(null); }; window.addEventListener('keydown', k); window.addEventListener('mousedown', m); return () => { window.removeEventListener('keydown', k); window.removeEventListener('mousedown', m); }; }, []);
+  const go = x => { setQ(''); setR(null); inp.current.blur(); nav(x.link); };
+  return <div className="gsearch" ref={box} role="search"><label className="searchbox"><Search size={16} aria-hidden /><input ref={inp} type="search" value={q} aria-label={t('Search everything')} placeholder={t('Search everything')} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); setI(Math.min(i + 1, (r?.length || 1) - 1)); } if (e.key === 'ArrowUp') { e.preventDefault(); setI(Math.max(0, i - 1)); } if (e.key === 'Enter' && r?.[i]) go(r[i]); if (e.key === 'Escape') setR(null); }} /></label>{r && <div className="pop">{!r.length && <Empty>No match</Empty>}{r.map((x, k) => <div key={k}>{x.group !== r[k - 1]?.group && <h3>{t(x.group)}</h3>}<a href={x.link} className={k === i ? 'on' : ''} onClick={e => { e.preventDefault(); go(x); }}>{x.title}<small>{x.sub}</small></a></div>)}</div>}</div>;
+}
+function QuickAdd() {
+  const me = useMe(), nav = useNavigate(), c = m => me.can(m, 'create');
+  return <Menu icon={Plus} label="Add" kind="primary" items={[c('queries') && ['Query', () => newQuery().then(r => r?.id && nav(`/queries/${r.id}`))], c('tasks') && ['Task', () => newTask()], c('customers') && ['Customer', () => newCustomer().then(r => r?.id && nav(`/customers/${r.id}`))], c('itineraries') && ['Itinerary', () => nav('/itineraries?new=1')], c('bookings') && ['Booking from a package', () => nav('/bookings?new=1')], c('finance') && ['Payment received', () => newPayment()]]} />;
+}
+function Bells({ n }) {
+  const [open, set] = useState(false), s = useApi(open ? '/notifications' : null, { on: 'notification' }), nav = useNavigate(), ref = useRef();
+  useEffect(() => { if (!open) return; const h = e => { if (!ref.current?.contains(e.target)) set(false); }; document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h); }, [open]);
+  const read = async id => { await run(() => post('/notifications/read', id ? { id } : {})); s.reload(); window.dispatchEvent(new Event('unread')); }, l = s.data?.rows || s.data || [];
+  return <div className="bell" ref={ref}><Btn icon={Bell} kind="quiet" title="Notifications" aria-expanded={open} onClick={() => { set(!open); }} />{n > 0 && <em aria-hidden style={{ pointerEvents: 'none' }} className="cnt">{n > 99 ? '99+' : n}</em>}{open && <div className="pop"><header><b>{t('Notifications')}</b><Btn sm kind="quiet" onClick={() => read()}>Mark all read</Btn></header>{!s.data ? <Loading /> : !l.length ? <Empty icon={Bell}>No notifications yet</Empty> : <ul>{l.map(x => <li key={x.id} className={x.read ? '' : 'un'}><a href={x.link || '#'} onClick={e => { e.preventDefault(); set(false); if (!x.read) read(x.id); if (x.link) nav(x.link); }}><b>{x.title}</b>{x.body && <span className="mute">{x.body}</span>}<small>{ago(x.created_at)}</small></a></li>)}</ul>}</div>}</div>;
+}
+function UserMenu() {
+  const me = useMe(), nav = useNavigate(), [p, setP] = useState(me.user.presence);
+  const pres = v => run(async () => { await put('/auth/profile', { presence: v }); setP(v); window.dispatchEvent(new Event('me-changed')); });
+  return <span className="usermenu"><Avatar name={me.user.name} color={me.user.avatar_color} presence={p} size={32} /><Menu title="Your account" items={[['Profile and settings', () => nav('/profile')], ['Attendance and leave', () => nav('/tracking')], p !== 'online' && ['Set as available', () => pres('online')], p !== 'busy' && ['Set as busy', () => pres('busy')], ['Sign out', async () => { await run(() => post('/auth/logout')); window.dispatchEvent(new Event('signed-out')); }]]} /></span>;
+}
+export { localDate };
