@@ -96,11 +96,11 @@ r.get('/finance/export/:system', need('finance', 'export'), (req, res) => { cons
 
 // PDFs: each follows the visibility of the record it prints.
 r.get('/pdf/:kind/:id', async (req, res) => {
-  const { kind, id } = req.params, u = req.user, T = { itinerary: ['itineraries', 'itineraries'], quote: ['quotes', 'quotes'], invoice: ['invoices', 'finance'], receipt: ['payments', 'finance'], kit: ['bookings', 'bookings'], rooming: ['departures', 'departures'], manifest: ['departures', 'departures'], voucher: ['booking_services', 'bookings'] }[kind];
+  const { kind, id } = req.params, u = req.user, T = { package: ['packages', 'packages'], itinerary: ['itineraries', 'itineraries'], quote: ['quotes', 'quotes'], invoice: ['invoices', 'finance'], receipt: ['payments', 'finance'], kit: ['bookings', 'bookings'], rooming: ['departures', 'departures'], manifest: ['departures', 'departures'], voucher: ['booking_services', 'bookings'] }[kind];
   if (!T) throw bad('Unknown document'); const [table, mod] = T;
   if (!can(u, mod) && !(mod === 'finance' && can(u, 'bookings'))) throw forbidden();
   const rec = fetchVisible(u, table, id); if (kind === 'voucher' && !rec.voucher_issued_at) throw bad('The voucher has not been issued yet');
-  sendBuffer(res, await renderPdf(kind, id), `${String(rec.ref || rec.voucher_no || rec.name || kind).replace(/\W+/g, '-')}${['kit', 'rooming', 'manifest'].includes(kind) ? '-' + kind : ''}.pdf`, 'application/pdf', !req.query.download);
+  sendBuffer(res, await renderPdf(kind, id), `${String(rec.ref || rec.voucher_no || rec.code || rec.name || kind).replace(/\W+/g, '-')}${['kit', 'rooming', 'manifest'].includes(kind) ? '-' + kind : ''}.pdf`, 'application/pdf', !req.query.download);
 });
 
 // ── Departures ──────────────────────────────────────────────────

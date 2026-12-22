@@ -9,6 +9,7 @@ import { must } from './core.js';
 import { money as fmtMoney, fmtDate, fmtDateTime, color, symbol } from './html.js';
 import { readFile } from './files.js';
 import { tr } from '../shared/i18n.js';
+import { PRICE_KEYS } from '../shared/pricing.js';
 import { priceItinerary } from './itineraries.js';
 import { allocationFields } from './bookings.js';
 
@@ -136,6 +137,18 @@ const R = {
     for (const [i, o] of it.options.entries()) { if (it.options.length > 1) p.heading(o.name); await days(p, o, { cover: i ? null : it.cover_image, lang: l }); const x = prices[i]; if (x.sell) { if (it.show_breakup) { p.table([tr(l, 'itinerary'), tr(l, 'price')], x.services.map(s => [s.title, money(s.sell, it.currency)]), [4, 1], ['left', 'right']); } priceTotals(p, x, it.currency, l); } }
     lists(p, it, l);
     const o = get('users', it.owner_id); if (o && !brand) { p.gap(8); p.text(`${tr(l, 'consultant')}: ${o.name}${o.mobile ? ` · ${o.mobile}` : ''}`, { size: 10, bold: true }); }
+    return p.finish();
+  },
+  async package(id) {
+    const k = must(get('packages', id), 'Package'), p = new Pdf('itinerary', { title: k.name }), price = k.pricing || {};
+    await p.header('Holiday brochure', k.code);
+    p.text(k.name, { size: 19, bold: true, color: p.accent }); p.gap(4);
+    p.text([(k.destinations || []).join(', '), `${k.nights} nights, ${k.days} days`].filter(Boolean).join(' · '), { size: 10, color: MUTED }); p.gap(8);
+    if (k.highlights?.length) { p.heading('Highlights'); p.bullets([].concat(k.highlights)); p.gap(6); }
+    const keys = PRICE_KEYS.filter(([x]) => k.options.some(o => Number(price[o.name]?.[x])));
+    if (keys.length) { p.heading('Price per person'); p.table(['Category', ...keys.map(x => x[1])], k.options.map(o => [o.name, ...keys.map(([x]) => (price[o.name]?.[x] ? money(price[o.name][x], k.currency) : '-'))]), [2, ...keys.map(() => 1.4)], ['left', ...keys.map(() => 'right')]); p.text('Prices depend on the travel date. Taxes are extra.', { size: 8.5, color: MUTED }); }
+    p.heading('Day by day'); await days(p, k.options[0] || {}, { cover: k.cover_image, lang: 'en' });
+    lists(p, k, 'en');
     return p.finish();
   },
   async quote(id) {

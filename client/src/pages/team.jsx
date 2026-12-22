@@ -55,8 +55,8 @@ export function MyDay() {
     <h3>{t('Leave')}</h3><ul className="simple">{d.leaves.map(l => <li key={l.id}><span>{l.type}, {range(l.from_date, l.to_date)}</span><Badge v={l.status} /></li>)}</ul><Btn onClick={() => leaveForm().then(r => r && s.reload())}>Ask for leave</Btn>{d.holidays.length > 0 && <><h3>{t('Next holidays')}</h3><ul className="simple">{d.holidays.map(h => <li key={h.id}><span>{h.name}</span><span className="mute">{date(h.date)}</span></li>)}</ul></>}</>; }}</Load></Card>;
 }
 export function Tracking() {
-  const me = useMe(), all = me.user.visibility === 'all' || me.admin, T = [['day', 'Team today'], ['attendance', 'Attendance'], ['visits', 'Visits'], ['leaves', 'Leave'], ['holidays', 'Holidays'], all && ['logins', 'Sign-ins'], all && ['sessions', 'Signed in now']], tab = useTab(T), [d, setD] = useState(me.today);
-  return <Page title="Staff tracking"><Tabs items={T} />{tab === 'day' ? <Overview d={d} setD={setD} /> : tab === 'sessions' ? <Sessions path="/sessions" /> : <Records key={tab} e={{ attendance: 'attendance', visits: 'visits', leaves: 'leaves', holidays: 'holidays', logins: 'login_history' }[tab]} />}</Page>;
+  const me = useMe(), see = me.can('tracking'), all = see && (me.user.visibility === 'all' || me.admin), T = [['me', 'My day'], see && ['day', 'Team today'], see && ['attendance', 'Attendance'], see && ['visits', 'Visits'], see && ['leaves', 'Leave'], see && ['holidays', 'Holidays'], all && ['logins', 'Sign-ins'], all && ['sessions', 'Signed in now']], tab = useTab(T), [d, setD] = useState(me.today);
+  return <Page title={see ? 'Staff tracking' : 'My day'}>{see && <Tabs items={T} />}{tab === 'me' ? <MyDay /> : tab === 'day' ? <Overview d={d} setD={setD} /> : tab === 'sessions' ? <Sessions path="/sessions" /> : <Records key={tab} e={{ attendance: 'attendance', visits: 'visits', leaves: 'leaves', holidays: 'holidays', logins: 'login_history' }[tab]} />}</Page>;
 }
 function Overview({ d, setD }) {
   const s = useApi(`/tracking/overview?date=${d}`, { every: 60000 }), min = x => (x === null || x === undefined ? '–' : x < 90 ? `${Math.round(x)} ${t('min')}` : `${num(x / 60)} ${t('h')}`);

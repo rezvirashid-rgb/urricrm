@@ -50,7 +50,7 @@ export const run = async (fn, done) => { try { const r = await fn(); if (done) t
 const loc = () => ({ hi: 'hi-IN', bn: 'bn-IN', es: 'es', fr: 'fr' }[document.documentElement.lang] || 'en-IN');
 let base = 'INR'; export const setBase = c => { base = c; };
 export const baseCurrency = () => base;
-export const money = (v, c = base, digits) => { if (v === null || v === undefined || v === '') return ''; const n = Number(v), d = digits ?? (Number.isInteger(n) || Math.abs(n) >= 1000 ? 0 : 2); try { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: c || base, minimumFractionDigits: 0, maximumFractionDigits: d }).format(n); } catch { return `${c} ${num(n)}`; } };
+export const money = (v, c = base, digits) => { if (v === null || v === undefined || v === '') return ''; const n = Number(v), d = digits ?? (Number.isInteger(n) || Math.abs(n) >= 1000 ? 0 : 2); try { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: c || base, minimumFractionDigits: d && !Number.isInteger(Math.round(n * 100) / 100) ? d : 0, maximumFractionDigits: d }).format(n); } catch { return `${c} ${num(n)}`; } };
 export const exact = (v, c) => money(v, c, 2);
 export const short = v => { const n = Math.abs(v || 0); const f = x => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 1 }).format(x); const s = v < 0 ? '-' : ''; if (base === 'INR') return s + (n >= 1e7 ? `${f(n / 1e7)}Cr` : n >= 1e5 ? `${f(n / 1e5)}L` : n >= 1e3 ? `${f(n / 1e3)}K` : f(n)); return s + (n >= 1e6 ? `${f(n / 1e6)}M` : n >= 1e3 ? `${f(n / 1e3)}K` : f(n)); };
 export const num = v => (v === null || v === undefined || v === '' ? '' : new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(v));

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { t, num, money, date, baseCurrency } from './lib.jsx';
 import { Btn, Table } from './ui.jsx';
@@ -16,15 +16,16 @@ export function Bars({ items, fmt = num, color = TEAL, label }) {
 const nice = m => { if (m <= 0) return 1; const p = 10 ** Math.floor(Math.log10(m)), x = m / p; return (x <= 1 ? 1 : x <= 2 ? 2 : x <= 5 ? 5 : 10) * p; };
 // Vertical columns or a line over time. series: [{ key, name, color }]. Every chart can be read as a table.
 export function Trend({ data, series, fmt = num, xfmt = x => x, type = 'line', height = 210, label = 'Trend' }) {
-  const [hit, set] = useState(null), [tab, setTab] = useState(false), W = 720, H = height, L = 52, R = 10, T = 10, B = 26;
+  const [hit, set] = useState(null), [tab, setTab] = useState(false), [W, setW] = useState(720), box = useRef(), H = height, L = 52, R = 10, T = 10, B = 26;
   const max = nice(Math.max(...data.flatMap(d => series.map(s => Number(d[s.key]) || 0)), 0)), iw = W - L - R, ih = H - T - B, n = data.length, step = iw / Math.max(1, n);
   const x = i => L + step * (i + 0.5), y = v => T + ih - (Math.max(0, Number(v) || 0) / max) * ih, col = (s, i) => s.color || (series.length === 1 ? TEAL : COLORS[i]);
-  const every = Math.ceil(n / 8), bw = Math.min(24, Math.max(3, (step * 0.7 - 2 * (series.length - 1)) / series.length));
+  const every = Math.ceil(n / Math.max(2, Math.floor(iw / 78))), bw = Math.min(24, Math.max(3, (step * 0.7 - 2 * (series.length - 1)) / series.length));
   const move = e => { const b = e.currentTarget.getBoundingClientRect(), i = Math.floor((((e.clientX - b.left) / b.width) * W - L) / step); set(i >= 0 && i < n ? i : null); };
+  useEffect(() => { if (!box.current) return; const o = new ResizeObserver(([e]) => setW(Math.max(260, Math.round(e.contentRect.width)))); o.observe(box.current); return () => o.disconnect(); }, [tab]);
   if (tab) return <><div className="acts" style={{ justifyContent: 'flex-end' }}><Btn sm kind="quiet" onClick={() => setTab(false)}>Show chart</Btn></div><Table dense rows={data.map((d, i) => ({ ...d, id: i }))} cols={[['name', 'Period', r => xfmt(r.name)], ...series.map(s => [s.key, s.name, r => fmt(r[s.key]), { num: 1 }])]} /></>;
   return <div className="chart">
     <div className="legend">{series.length > 1 && series.map((s, i) => <span key={s.key}><i style={{ background: col(s, i) }} />{t(s.name)}</span>)}<span style={{ marginLeft: 'auto' }}><Btn sm kind="quiet" onClick={() => setTab(true)}>Show table</Btn></span></div>
-    <div style={{ position: 'relative' }}>
+    <div style={{ position: 'relative' }} ref={box}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t(label)} onPointerMove={move} onPointerLeave={() => set(null)}>
         {[0, 0.5, 1].map(k => <g key={k}><line x1={L} x2={W - R} y1={y(max * k)} y2={y(max * k)} stroke="#e1e7ed" /><text x={L - 8} y={y(max * k) + 4} textAnchor="end">{fmt(max * k)}</text></g>)}
         {data.map((d, i) => i % every === 0 && <text key={i} x={x(i)} y={H - 7} textAnchor="middle">{xfmt(d.name)}</text>)}
