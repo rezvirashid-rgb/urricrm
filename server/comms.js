@@ -1,6 +1,7 @@
 // One message pipeline for WhatsApp, SMS and email: render → store → send → track → timeline.
 import crypto from 'node:crypto';
-import webpush from 'web-push';
+import * as webpushNs from 'web-push';
+const webpush = webpushNs.default || webpushNs['module.exports'] || webpushNs;
 import { get, insert, update, row, rows, val, run, one, all, now, setting, setSetting, minutesFromNow, addDays, localDate } from './db.js';
 import { activity, notify, onNotify, broadcast, sendTo, isConnected, managersOf, usersWithRole, bad } from './core.js';
 import { live, sendEmail, sendWhatsApp, sendSms, placeCall, cfg } from './integrations.js';
@@ -123,7 +124,7 @@ async function doDispatch(id) {
   } else if (m.channel === 'email') {
     const files = await mediaFiles(m.media);
     const inner = isHtml(m.body) ? m.body : linkify(nl2br(m.body));
-    const pid = await sendEmail({ to: m.address, subject: m.subject, html: trackLinks(emailLayout(inner, sender), m.token), text: stripHtml(m.body), attachments: files.map(f => ({ filename: f.name, content: f.buffer, contentType: f.mime })), fromName: sender ? `${sender.name}, ${setting('company').name}` : undefined });
+    const pid = await sendEmail({ to: m.address, subject: m.subject, html: trackLinks(emailLayout(inner + (m.campaign_id ? `<p style="margin-top:24px;font-size:12px;color:#6b7b8c">You receive this because you agreed to hear from us. <a href="${BASE_URL}/t/u/${m.token}?s=${signUrl(m.token, 'unsubscribe')}">Unsubscribe</a></p>` : ''), sender), m.token), text: stripHtml(m.body), attachments: files.map(f => ({ filename: f.name, content: f.buffer, contentType: f.mime })), fromName: sender ? `${sender.name}, ${setting('company').name}` : undefined });
     update('messages', id, { status: 'sent', provider: 'smtp', provider_id: pid });
   } else if (m.channel === 'whatsapp') {
     const conv = get('conversations', m.conversation_id), tpl = (m.media || []).find(x => x.type === 'template'), files = await mediaFiles(m.media);

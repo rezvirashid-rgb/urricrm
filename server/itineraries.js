@@ -112,18 +112,27 @@ hook('itineraries', {
     if (SNAP.some(k => d[k] !== undefined && JSON.stringify(d[k]) !== JSON.stringify(old[k]))) d.version = (old.version || 1) + 1;
     return d;
   },
-  afterUpdate(it, old, req) { if (it.version !== old.version) saveVersion(it, req.user); },
-  afterRead(it) { it.pricing = priceItinerary(it); },
+  afterUpdate(it, old, req) {
+    if (it.version !== old.version) saveVersion(it, req.user);
+    // A live link must never show a price that still needs approval.
+    if (it.share_enabled && it.version !== old.version && breaches(it).some(b => !approvedFor(it.id, b))) { update('itineraries', it.id, { share_enabled: false }); activity('itinerary', 'Customer link paused: the new price needs approval. Share it again to ask for it.', { query_id: it.query_id, customer_id: it.customer_id }, { user_id: req.user?.id }); }
+  },
+  afterRead(it) { it.link_paused = !it.share_enabled && !!it.shared_at; it.pricing = priceItinerary(it); },
   beforeDelete(it) { if (val('SELECT COUNT(*) FROM quotes WHERE itinerary_id=?', it.id)) throw bad('This itinerary has quotations and cannot be deleted'); }
 });
 
 // ── Approval rules ──────────────────────────────────────────────
+function breaches(it, prices = priceItinerary(it)) {
+  const s = setting('sales'), w = prices.filter(p => p.sell > 0).sort((a, b) => a.margin_pct - b.margin_pct)[0], out = [];
+  if (!w) return out;
+  if (w.discount_pct > s.max_discount_pct) out.push({ type: 'discount', title: `${w.discount_pct}% discount on ${it.title}`, percent: w.discount_pct, amount: w.discount, key: `d${w.discount_pct}` });
+  if (s.low_margin_approval && w.margin_pct < s.min_margin_pct) out.push({ type: 'low_margin', title: `${w.margin_pct}% margin on ${it.title}`, percent: w.margin_pct, amount: w.margin, key: `m${w.margin_pct}` });
+  return out;
+}
+const approvedFor = (id, b) => { const a = row('approvals', "WHERE type=? AND entity='itineraries' AND entity_id=? ORDER BY id DESC", b.type, id); return a?.status === 'approved' && a.details?.key === b.key; };
 function checkPrice(it, prices, user) {
-  const s = setting('sales');
-  const worst = prices.filter(p => p.sell > 0).sort((a, b) => a.margin_pct - b.margin_pct)[0];
-  if (!worst) throw bad('Add at least one priced service first');
-  if (worst.discount_pct > s.max_discount_pct) gate({ type: 'discount', entity: 'itineraries', entity_id: it.id, title: `${worst.discount_pct}% discount on ${it.title}`, percent: worst.discount_pct, amount: worst.discount, key: `d${worst.discount_pct}`, user });
-  if (s.low_margin_approval && worst.margin_pct < s.min_margin_pct) gate({ type: 'low_margin', entity: 'itineraries', entity_id: it.id, title: `${worst.margin_pct}% margin on ${it.title}`, percent: worst.margin_pct, amount: worst.margin, key: `m${worst.margin_pct}`, user });
+  if (!prices.some(p => p.sell > 0)) throw bad('Add at least one priced service first');
+  for (const b of breaches(it, prices)) gate({ ...b, entity: 'itineraries', entity_id: it.id, user });
 }
 onDecision.discount = onDecision.low_margin = (a, ok, user) => { const it = get('itineraries', a.entity_id); activity('approval', `${a.title}: ${ok ? 'approved' : 'rejected'} by ${user.name}`, { query_id: it?.query_id, customer_id: it?.customer_id }, { user_id: user.id }); };
 
@@ -213,6 +222,7 @@ export function acceptQuote(id, { user, by = 'customer' } = {}) {
   if (existing) return existing;
   if (q.status === 'rejected') throw bad('This quotation was rejected');
   if (q.status === 'expired' || (q.valid_until && q.valid_until < localDate())) throw bad('This quotation has expired. Please ask for an updated one.');
+  if (by === 'staff') checkPrice(get('itineraries', q.itinerary_id), [q.snapshot.price], user);
   return tx(() => {
     update('quotes', id, { status: 'accepted', decided_at: now() });
     update('itineraries', q.itinerary_id, { status: 'accepted', accepted_option: q.snapshot.option.id });

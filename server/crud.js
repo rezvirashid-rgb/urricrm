@@ -100,12 +100,9 @@ crud.get('/:entity/:id', (req, res) => {
   res.json(r);
 });
 
-crud.post('/:entity', async (req, res) => {
-  const m = tableOf(req);
-  if (m.readOnly || m.noCreate) throw forbidden('This record is created by the system');
+export async function createRecord(m, body, req) {
   const h = hooks[m.name] || {};
-  if (!can(req.user, m.module, 'create') && !h.allowCreate?.(req)) throw forbidden();
-  let data = restoreHidden(req.user, clean(m, req.body, true), null);
+  let data = restoreHidden(req.user, clean(m, body, true), null);
   if (m.scope?.owner && data[m.scope.owner] === undefined && !['queries', 'tasks', 'conversations'].includes(m.name)) data[m.scope.owner] = req.user.id;
   if (m.scope?.branch && !data[m.scope.branch]) data[m.scope.branch] = req.user.branch_id;
   if (m.cols.created_by) data.created_by = req.user.id;
@@ -117,7 +114,13 @@ crud.post('/:entity', async (req, res) => {
   try { r = data.__created || insert(m.name, data); } catch (e) { throw /UNIQUE/.test(e.message) ? bad('A record with the same unique value already exists') : e; }
   if (!data.__created) audit(req, 'create', m.name, r.id, `Created ${m.name.replace(/_/g, ' ')} ${nameOf(r)}`);
   await h.afterCreate?.(r, req);
-  res.status(201).json(withLabels(m.name, publicRow(m.name, get(m.name, r.id) || r)));
+  return get(m.name, r.id) || r;
+}
+crud.post('/:entity', async (req, res) => {
+  const m = tableOf(req);
+  if (m.readOnly || m.noCreate) throw forbidden('This record is created by the system');
+  if (!can(req.user, m.module, 'create') && !hooks[m.name]?.allowCreate?.(req)) throw forbidden();
+  res.status(201).json(withLabels(m.name, publicRow(m.name, await createRecord(m, req.body, req))));
 });
 
 export async function updateRecord(m, id, body, req) {
