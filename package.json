@@ -16,24 +16,22 @@
     "test": "node --test --test-concurrency=1 tests/"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@vitejs/plugin-react": "^6.4.0",
     "express": "^5.3.0",
     "fflate": "^0.8.4",
     "imapflow": "^2.15.1",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^1.95.0",
     "mailparser": "^3.15.8",
     "multer": "^2.5.0",
     "nodemailer": "^11.1.0",
     "pdfkit": "^0.21.0",
     "qrcode": "^1.5.4",
-    "web-push": "^4.0.0"
-  },
-  "devDependencies": {
-    "@fontsource-variable/inter": "^5.3.2",
-    "@vitejs/plugin-react": "^6.4.0",
-    "leaflet": "^1.9.4",
-    "lucide-react": "^1.95.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8",
-    "vite": "^8.4.5"
+    "vite": "^8.4.5",
+    "web-push": "^4.0.0"
   }
 }

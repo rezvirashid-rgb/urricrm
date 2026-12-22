@@ -110,6 +110,18 @@ const portalAccess = (table, module, col, path) => (req, res) => {
 r.post('/suppliers/:id/portal', portalAccess('suppliers', 'suppliers', 'portal_password', '/supplier'));
 r.post('/agents/:id/portal', portalAccess('agents', 'agents', 'password_hash', '/agent'));
 
+r.post('/agents/:id/status', need('agents', 'approve'), (req, res) => {
+  const a = fetchVisible(req.user, 'agents', req.params.id, 'Agent'), st = req.body.status; if (!['approved', 'rejected', 'suspended'].includes(st)) throw bad('Choose a status'); if (st === a.status) return res.json({ ok: true });
+  const pw = st === 'approved' && !a.password_hash ? tempPassword() : null; update('agents', a.id, { status: st, ...(pw ? { password_hash: hashPassword(pw) } : {}) }); if (st !== 'approved') endAllSessions('agent', a.id);
+  if (live('email')) sendEmail({ to: a.email, subject: `Your ${setting('company').name} agent account`, text: st === 'approved' ? `Hi ${a.contact_name},\n\nYour agent account is approved. Sign in at ${BASE_URL}/agent with ${a.email}${pw ? ` and the password ${pw}` : ''}.` : `Hi ${a.contact_name},\n\nYour agent account is ${st}.${req.body.note ? `\n\n${String(req.body.note).slice(0, 500)}` : ''}` }).catch(() => {});
+  audit(req, 'update', 'agents', a.id, `${a.company}: ${st}${req.body.note ? ` (${String(req.body.note).slice(0, 200)})` : ''}`); res.json({ ok: true, password: pw, email: a.email, emailed: live('email') });
+});
+// Photos for packages, hotels and pages. These are public because customers see them.
+r.post('/photos', upload.single('files'), (req, res) => {
+  if (!['packages', 'itineraries', 'hotels', 'activities', 'marketing', 'settings'].some(m => can(req.user, m, 'edit'))) throw forbidden(); if (!req.file || !/^image\/(png|jpeg|webp)$/.test(req.file.mimetype)) throw bad('Choose a JPG, PNG or WebP photo');
+  const d = storeFile(req.file.buffer, req.file.originalname, { entity_type: 'public', category: 'Photo', uploaded_by: req.user.id }); res.json({ url: `/media/${d.id}` });
+});
+
 // ── Settings ────────────────────────────────────────────────────
 const SECTIONS = ['company', 'numbering', 'leads', 'sales', 'payment', 'cancellation_policy', 'terms', 'approvals', 'dropdowns', 'loyalty', 'security', 'chatbot', 'ivr', 'automation'];
 r.get('/settings', need('settings'), (req, res) => res.json({ ...Object.fromEntries(SECTIONS.map(k => [k, k === 'leads' && !can(req.user, 'settings', 'edit') ? { ...setting(k), api_key: '' } : setting(k)])), integrations: describeIntegrations(), base_url: BASE_URL, backups: isAdmin(req.user) ? backups() : [] }));

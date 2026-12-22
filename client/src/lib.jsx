@@ -1,0 +1,74 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { t } from './i18n.js';
+
+// ── Server calls ────────────────────────────────────────────────
+export class ApiError extends Error { constructor(msg, status, body) { super(msg); this.status = status; this.body = body || {}; } }
+export const qs = o => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o || {})) if (v !== undefined && v !== null && v !== '') p.set(k, typeof v === 'object' ? JSON.stringify(v) : v); const s = p.toString(); return s ? `?${s}` : ''; };
+export async function api(method, path, body, { background, base = '/api' } = {}) {
+  const form = body instanceof FormData;
+  let r; try { r = await fetch(base + path, { method, headers: { 'X-Requested-With': 'fetch', ...(background ? { 'X-Background': '1' } : {}), ...(body && !form ? { 'Content-Type': 'application/json' } : {}) }, body: form ? body : body ? JSON.stringify(body) : undefined }); } catch { throw new ApiError(t('The server cannot be reached. Check that the CRM is running.'), 0); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { if (r.status === 401 && base === '/api') window.dispatchEvent(new Event('signed-out')); if (j.code) window.dispatchEvent(new CustomEvent('must', { detail: j.code })); throw new ApiError(j.error || 'Something went wrong', r.status, j); }
+  return j;
+}
+export const get = (p, o) => api('GET', p, null, o), post = (p, b = {}, o) => api('POST', p, b, o), put = (p, b, o) => api('PUT', p, b, o), del = p => api('DELETE', p);
+
+// Loads a path, keeps the old data while refreshing, and reloads when one of the live events arrives.
+export function useApi(path, { on, every, base } = {}) {
+  const [s, set] = useState({ data: null, error: null, loading: !!path }), seq = useRef(0), cur = useRef(path);
+  const load = useCallback(async quiet => {
+    if (!path) return set({ data: null, error: null, loading: false }); const n = ++seq.current; if (!quiet) set(x => ({ ...x, loading: true, error: null }));
+    try { const data = await api('GET', path, null, { background: quiet === 'bg', base }); if (n === seq.current) set({ data, error: null, loading: false }); return data; } catch (e) { if (n === seq.current) set(x => ({ data: quiet ? x.data : null, error: quiet ? x.error : e, loading: false })); }
+  }, [path, base]);
+  useEffect(() => { if (cur.current?.split('?')[0] !== path?.split('?')[0]) set({ data: null, error: null, loading: !!path }); cur.current = path; load(); }, [load, path]);
+  const key = [].concat(on || []).join();
+  useEffect(() => { if (!key) return; let tm; const f = () => { clearTimeout(tm); tm = setTimeout(() => load('bg'), 400); }; key.split(',').forEach(e => window.addEventListener(`live:${e}`, f)); return () => { clearTimeout(tm); key.split(',').forEach(e => window.removeEventListener(`live:${e}`, f)); }; }, [key, load]);
+  useEffect(() => { if (!every) return; const i = setInterval(() => load('bg'), every); return () => clearInterval(i); }, [every, load]);
+  return { ...s, reload: () => load(true), setData: d => set(x => ({ ...x, data: typeof d === 'function' ? d(x.data) : d })) };
+}
+const LIVE = ['notification', 'message', 'query', 'booking', 'activity', 'call', 'incoming_call', 'call_answer', 'call_ended'];
+export function useLive() {
+  useEffect(() => { const es = new EventSource('/api/stream'); for (const e of LIVE) es.addEventListener(e, m => { let d = {}; try { d = JSON.parse(m.data); } catch { /* ignore */ } window.dispatchEvent(new CustomEvent(`live:${e}`, { detail: d })); }); return () => es.close(); }, []);
+}
+export const useEvent = (name, fn) => { const f = useRef(fn); f.current = fn; useEffect(() => { const h = e => f.current(e.detail); window.addEventListener(name, h); return () => window.removeEventListener(name, h); }, [name]); };
+
+// ── Signed-in person ────────────────────────────────────────────
+export const Me = createContext(null);
+export function useMe() {
+  const m = useContext(Me); if (!m) return null; const u = m.user;
+  const admin = u.permissions === '*';
+  return { ...m, admin, can: (mod, a = 'view') => admin || !!u.permissions?.[mod]?.includes(a), sees: g => admin || !(u.hidden_fields || []).includes(g), userName: id => m.users.find(x => x.id === id)?.name };
+}
+
+// ── Messages at the bottom of the screen ────────────────────────
+export const toast = (text, kind = 'ok') => window.dispatchEvent(new CustomEvent('toast', { detail: { text: t(text), kind, id: Math.random() } }));
+export const oops = e => toast(e?.message || String(e), 'bad');
+// Runs an action, shows the result, and returns undefined when it failed.
+export const run = async (fn, done) => { try { const r = await fn(); if (done) toast(typeof done === 'function' ? done(r) : done); return r ?? true; } catch (e) { oops(e); return undefined; } };
+
+// ── Formatting ──────────────────────────────────────────────────
+const loc = () => ({ hi: 'hi-IN', bn: 'bn-IN', es: 'es', fr: 'fr' }[document.documentElement.lang] || 'en-IN');
+let base = 'INR'; export const setBase = c => { base = c; };
+export const baseCurrency = () => base;
+export const money = (v, c = base, digits) => { if (v === null || v === undefined || v === '') return ''; const n = Number(v), d = digits ?? (Number.isInteger(n) || Math.abs(n) >= 1000 ? 0 : 2); try { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: c || base, minimumFractionDigits: 0, maximumFractionDigits: d }).format(n); } catch { return `${c} ${num(n)}`; } };
+export const exact = (v, c) => money(v, c, 2);
+export const short = v => { const n = Math.abs(v || 0); const f = x => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 1 }).format(x); const s = v < 0 ? '-' : ''; if (base === 'INR') return s + (n >= 1e7 ? `${f(n / 1e7)}Cr` : n >= 1e5 ? `${f(n / 1e5)}L` : n >= 1e3 ? `${f(n / 1e3)}K` : f(n)); return s + (n >= 1e6 ? `${f(n / 1e6)}M` : n >= 1e3 ? `${f(n / 1e3)}K` : f(n)); };
+export const num = v => (v === null || v === undefined || v === '' ? '' : new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(v));
+const D = v => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T12:00:00`) : new Date(v));
+export const date = (v, o) => (v ? D(v).toLocaleDateString(loc(), o || { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+export const dayMonth = v => date(v, { day: 'numeric', month: 'short' });
+export const time = v => (v ? D(v).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) : '');
+export const dateTime = v => (v ? `${date(v)}, ${time(v)}` : '');
+export const range = (a, b) => (!a ? '' : !b || a === b ? date(a) : `${dayMonth(a)} – ${date(b)}`);
+export const ago = v => { if (!v) return ''; const s = (Date.now() - new Date(v)) / 1000, a = Math.abs(s), r = new Intl.RelativeTimeFormat(loc(), { numeric: 'auto', style: 'short' }), sg = s < 0 ? 1 : -1; if (a < 45) return t('now'); if (a < 3600) return r.format(sg * Math.round(a / 60), 'minute'); if (a < 86400) return r.format(sg * Math.round(a / 3600), 'hour'); if (a < 86400 * 14) return r.format(sg * Math.round(a / 86400), 'day'); return date(v); };
+export const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const addDays = (d, n) => { const x = D(d); x.setDate(x.getDate() + n); return localDate(x); };
+export const daysTo = d => Math.round((D(d) - D(localDate())) / 864e5);
+export const toLocalInput = v => { if (!v) return ''; const d = new Date(v); return `${localDate(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+export const duration = s => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '');
+export const list = v => (Array.isArray(v) ? v.join(', ') : v || '');
+export const human = s => { const x = String(s ?? '').replace(/[_.]/g, ' '); return x.charAt(0).toUpperCase() + x.slice(1); };
+export const wa = (num, text) => `https://wa.me/${String(num || '').replace(/\D/g, '')}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
+export const download = u => { const a = document.createElement('a'); a.href = u; a.download = ''; document.body.append(a); a.click(); a.remove(); };
+export const copy = async s => { try { await navigator.clipboard.writeText(s); toast('Copied'); } catch { window.prompt(t('Copy this'), s); } };
+export { t };
