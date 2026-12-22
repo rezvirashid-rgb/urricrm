@@ -1,0 +1,58 @@
+export const DEFAULT_SETTINGS = {
+  company: {
+    name: 'Urri Travels', legal_name: 'Urri Travels', tagline: 'Journeys, looked after end to end', address: '', phone: '', whatsapp: '', email: '', website: '', tax_no: '',
+    base_currency: 'INR', dial_code: '+91', color: '#0f8b7f', accent: '#0f2a44', logo: '', google_review_url: '', social_review_url: '', emergency_phone: '', home_country: 'India', bank_details: '', upi_id: ''
+  },
+  numbering: {
+    query: 'UTQ-{YY}{MM}-{SEQ:4}', customer: 'UTC-{SEQ:5}', itinerary: 'UTI-{YY}{MM}-{SEQ:4}', quote: 'UTQT-{YY}{MM}-{SEQ:4}', booking: 'UTB-{YY}{MM}-{SEQ:4}',
+    proforma: 'PI/{FY}/{SEQ:4}', invoice: 'INV/{FY}/{SEQ:4}', credit_note: 'CN/{FY}/{SEQ:4}', receipt: 'RCT/{FY}/{SEQ:4}', refund: 'RFD/{FY}/{SEQ:4}', voucher: 'V-{YY}{MM}-{SEQ:4}', complaint: 'TKT-{SEQ:5}', agent: 'AG-{SEQ:4}', package: 'PKG-{SEQ:4}'
+  },
+  leads: { sla_minutes: 15, auto_reassign: true, max_reassign: 3, duplicate_days: 90, spam_words: ['viagra', 'casino', 'crypto investment', 'seo services', 'backlinks', 'loan offer'], default_team_id: null, api_key: '',
+    source_scores: { Referral: 20, 'Repeat Customer': 20, 'Walk-in': 18, Phone: 16, Website: 14, WhatsApp: 14, 'Google Ads': 12, 'Facebook Ads': 9, 'Instagram Ads': 9, Email: 11, 'B2B Agent': 15, Marketplace: 7, 'Landing Page': 12, 'Bulk Upload': 5 } },
+  sales: { min_margin_pct: 10, max_discount_pct: 5, quote_validity_days: 7, default_markup_type: 'percent', default_markup_value: 15, low_margin_approval: true },
+  payment: { advance_pct: 30, balance_days_before: 21, reminder_days: [7, 3, 1], supplier_request_on: 'first_payment', supplier_reminder_hours: 24, modes: ['Bank Transfer', 'Cash', 'Cheque', 'UPI', 'Card', 'Net Banking', 'Wallet', 'Online Link'] },
+  cancellation_policy: [{ days: 30, pct: 10 }, { days: 15, pct: 25 }, { days: 7, pct: 50 }, { days: 0, pct: 100 }],
+  terms: {
+    booking: 'Prices are subject to availability at the time of confirmation.\nRooms and services are held only after the advance payment is received.\nCheck-in and check-out times follow the hotel policy.',
+    payment: '30% advance to confirm. Balance 21 days before departure.',
+    cancellation: '30+ days before travel: 10% of the trip cost.\n15-29 days: 25%.\n7-14 days: 50%.\nLess than 7 days: 100%.',
+    privacy: 'We use your details only to plan and operate your trip. You can ask for a copy or removal at any time.'
+  },
+  approvals: {
+    discount: [{ role: 'Sales Manager' }, { role: 'Branch Manager', above: 10 }],
+    low_margin: [{ role: 'Sales Manager' }, { role: 'Branch Manager', below: 5 }],
+    refund: [{ role: 'Finance' }, { role: 'Branch Manager', above_amount: 50000 }],
+    cancellation: [{ role: 'Branch Manager' }],
+    leave: [{ role: 'manager' }],
+    escalate_after_hours: 24
+  },
+  dropdowns: {
+    sources: ['Website', 'WhatsApp', 'Facebook Ads', 'Instagram Ads', 'Google Ads', 'Email', 'Phone', 'Landing Page', 'B2B Agent', 'Marketplace', 'Walk-in', 'Referral', 'Repeat Customer', 'Bulk Upload'],
+    trip_types: ['Honeymoon', 'Family', 'Group', 'Corporate', 'MICE', 'Pilgrimage', 'Adventure', 'Leisure', 'Cruise', 'Solo'],
+    lost_reasons: ['Price too high', 'Chose a competitor', 'Plan dropped', 'No response', 'Dates not available', 'Visa issue', 'Booked directly', 'Other'],
+    hotel_categories: ['Budget', '3 Star', '4 Star', '5 Star', 'Villa / Boutique'],
+    task_types: ['Call', 'WhatsApp', 'Email', 'Meeting', 'Document collection', 'Payment follow-up', 'Operations', 'Other'],
+    call_outcomes: ['Interested', 'Call back later', 'Not reachable', 'Not interested', 'Wrong number', 'Booked', 'Voicemail'],
+    expense_categories: ['Marketing', 'Travel', 'Courier', 'Bank charges', 'Guide', 'Office', 'Other'],
+    customer_tags: ['VIP', 'Repeat', 'Corporate', 'Honeymooner', 'Senior', 'Family'],
+    departments: ['Sales', 'Operations', 'Reservations', 'Finance', 'Marketing', 'Support', 'Management'],
+    document_categories: ['Passport', 'Visa', 'ID', 'Ticket', 'Voucher', 'Contract', 'Invoice', 'Rate sheet', 'Insurance', 'Photo', 'KYC', 'Attachment', 'Voice note', 'Other'],
+    supplier_types: ['Hotel', 'DMC', 'Transporter', 'Activity provider', 'Guide', 'Airline', 'Visa agent', 'Insurer', 'Other'],
+    themes: ['Beach', 'Mountains', 'Culture', 'Wildlife', 'City', 'Wellness', 'Food', 'Snow', 'Islands', 'Desert'],
+    leave_types: ['Casual', 'Sick', 'Earned', 'Unpaid', 'Comp-off']
+  },
+  loyalty: { enabled: true, points_per_1000: 10, point_value: 1, referral_points: 500 },
+  security: { session_timeout_minutes: 60, ip_allowlist: [], require_2fa: false, max_failed_logins: 5, lockout_minutes: 15, backup_hour: 2, backup_keep: 14 },
+  chatbot: { enabled: true, greeting: 'Hi! Welcome to Urri Travels. I can note a few details so a travel expert can help you faster.', questions: [
+    { key: 'destination', text: 'Which destination are you planning to visit?' },
+    { key: 'travel_month', text: 'When would you like to travel? (month or date)' },
+    { key: 'pax', text: 'How many adults and children are travelling? (e.g. 2 adults 1 child)' },
+    { key: 'budget', text: 'What is your approximate total budget?' }
+  ], done: 'Thank you! Your travel expert will message you here shortly.' },
+  ivr: { enabled: true, greeting: 'Welcome to Urri Travels.', options: [{ digit: '1', label: 'New holiday enquiry', department: 'Sales' }, { digit: '2', label: 'An existing booking', department: 'Operations' }, { digit: '3', label: 'Payments', department: 'Finance' }] },
+  automation: { drip_enabled: true, digest_hour: 9, digest_enabled: true, performance_report: 'weekly' },
+  exports: { audit: true },
+  // Values set here from the UI. Secrets are stored encrypted (see integrations.js).
+  integrations: {},
+  vapid: null
+};

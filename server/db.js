@@ -1,0 +1,160 @@
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { DATA_DIR } from './config.js';
+import { tables, labelColumn, uniqueIndexes, indexes } from './schema.js';
+import { encrypt, decrypt } from './crypto.js';
+
+// node:sqlite prints an "experimental" warning on Node 22; it is noise for the user.
+const emit = process.emitWarning;
+process.emitWarning = (w, ...a) => (String(w).includes('SQLite') ? undefined : emit.call(process, w, ...a));
+const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+
+export const DB_FILE = path.join(DATA_DIR, 'urri.db');
+export const db = new DatabaseSync(DB_FILE);
+db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=OFF; PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL;');
+
+const SQLTYPE = { i: 'INTEGER', n: 'REAL', b: 'INTEGER', j: 'TEXT', e: 'TEXT', t: 'TEXT' };
+export const meta = {};
+for (const [name, def] of Object.entries(tables)) {
+  const cols = { id: 'i' };
+  for (const c of def.cols.split(/\s+/)) { const [n, t = 't'] = c.split(':'); cols[n] = t; }
+  cols.created_at = 't'; cols.updated_at = 't';
+  meta[name] = { ...def, name, cols };
+  const ddl = Object.entries(cols).map(([n, t]) => (n === 'id' ? 'id INTEGER PRIMARY KEY AUTOINCREMENT' : `"${n}" ${SQLTYPE[t]}`));
+  db.exec(`CREATE TABLE IF NOT EXISTS ${name} (${ddl.join(', ')})`);
+  const have = new Set(db.prepare(`PRAGMA table_info(${name})`).all().map(r => r.name));
+  for (const [n, t] of Object.entries(cols)) if (!have.has(n)) db.exec(`ALTER TABLE ${name} ADD COLUMN "${n}" ${SQLTYPE[t]}`);
+  for (const u of uniqueIndexes[name] || []) db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ux_${name}_${u.replace(/\W+/g, '_')} ON ${name} (${u})`);
+  for (const u of indexes[name] || []) db.exec(`CREATE INDEX IF NOT EXISTS ix_${name}_${u.replace(/\W+/g, '_')} ON ${name} (${u})`);
+}
+
+const cache = new Map();
+const stmt = sql => { let s = cache.get(sql); if (!s) { s = db.prepare(sql); cache.set(sql, s); } return s; };
+const bind = p => p.map(v => (v === undefined ? null : typeof v === 'boolean' ? Number(v) : v));
+
+export const now = () => new Date().toISOString();
+export const localDate = (d = new Date()) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+export const addDays = (date, n) => { const d = new Date(String(date).slice(0, 10) + 'T12:00:00'); d.setDate(d.getDate() + n); return localDate(d); };
+export const daysBetween = (a, b) => Math.round((new Date(String(b).slice(0, 10) + 'T12:00:00') - new Date(String(a).slice(0, 10) + 'T12:00:00')) / 864e5);
+export const minutesFromNow = m => new Date(Date.now() + m * 60000).toISOString();
+export const round2 = n => Math.round((Number(n) || 0) * 100 + Number.EPSILON) / 100;
+
+function encode(type, v) {
+  if (v === undefined || v === null) return null;
+  switch (type) {
+    case 'j': return JSON.stringify(v);
+    case 'b': return v && v !== 'false' && v !== '0' ? 1 : 0;
+    case 'i': return v === '' || Number.isNaN(Number(v)) ? null : Math.trunc(Number(v));
+    case 'n': return v === '' || Number.isNaN(Number(v)) ? null : Number(v);
+    case 'e': return encrypt(v);
+    default: return typeof v === 'object' ? JSON.stringify(v) : String(v);
+  }
+}
+export function decodeRow(table, row) {
+  if (!row) return null;
+  const out = {};
+  const cols = meta[table].cols;
+  for (const k in row) {
+    const t = cols[k], v = row[k];
+    if (t === 'j') { try { out[k] = v == null ? null : JSON.parse(v); } catch { out[k] = null; } }
+    else if (t === 'b') out[k] = !!v;
+    else if (t === 'e') out[k] = decrypt(v);
+    else out[k] = v;
+  }
+  return out;
+}
+
+export const all = (sql, ...p) => stmt(sql).all(...bind(p));
+export const one = (sql, ...p) => stmt(sql).get(...bind(p)) || null;
+export const run = (sql, ...p) => stmt(sql).run(...bind(p));
+export const val = (sql, ...p) => { const r = one(sql, ...p); return r ? Object.values(r)[0] : null; };
+
+// rows('bookings', 'where status=? order by id', 'x') → decoded records
+export const rows = (table, tail = '', ...p) => all(`SELECT * FROM ${table} ${tail}`, ...p).map(r => decodeRow(table, r));
+export const row = (table, tail = '', ...p) => decodeRow(table, one(`SELECT * FROM ${table} ${tail} LIMIT 1`, ...p));
+export const get = (table, id) => (id == null ? null : decodeRow(table, one(`SELECT * FROM ${table} WHERE id=?`, Number(id))));
+
+export function insert(table, data) {
+  const cols = meta[table].cols;
+  const d = { ...data };
+  delete d.id;
+  d.created_at ||= now(); d.updated_at = d.created_at;
+  const keys = Object.keys(d).filter(k => cols[k] && d[k] !== undefined);
+  const r = run(`INSERT INTO ${table} (${keys.map(k => `"${k}"`).join(',')}) VALUES (${keys.map(() => '?').join(',')})`, ...keys.map(k => encode(cols[k], d[k])));
+  return get(table, Number(r.lastInsertRowid));
+}
+export function update(table, id, data) {
+  const cols = meta[table].cols;
+  const keys = Object.keys(data).filter(k => cols[k] && k !== 'id' && k !== 'created_at' && k !== 'updated_at' && data[k] !== undefined);
+  if (keys.length) run(`UPDATE ${table} SET ${keys.map(k => `"${k}"=?`).join(',')}, updated_at=? WHERE id=?`, ...keys.map(k => encode(cols[k], data[k])), now(), Number(id));
+  return get(table, id);
+}
+export const remove = (table, id) => run(`DELETE FROM ${table} WHERE id=?`, Number(id));
+
+let depth = 0;
+export function tx(fn) {
+  const sp = `sp${depth}`;
+  db.exec(depth ? `SAVEPOINT ${sp}` : 'BEGIN IMMEDIATE');
+  depth++;
+  try {
+    const r = fn();
+    if (r instanceof Promise) throw new Error('tx() callback must be synchronous');
+    depth--;
+    db.exec(depth ? `RELEASE ${sp}` : 'COMMIT');
+    return r;
+  } catch (e) {
+    depth--;
+    db.exec(depth ? `ROLLBACK TO ${sp}; RELEASE ${sp}` : 'ROLLBACK');
+    throw e;
+  }
+}
+
+// Adds "_customer_id": "Name" style labels for every reference column.
+export function withLabels(table, list) {
+  const arr = Array.isArray(list) ? list : [list];
+  for (const [col, target] of Object.entries(meta[table].refs)) {
+    const ids = [...new Set(arr.map(r => r?.[col]).filter(Boolean))];
+    if (!ids.length) continue;
+    const label = labelColumn[target] || (meta[target].cols.name ? 'name' : meta[target].cols.title ? 'title' : 'id');
+    const map = new Map();
+    for (let i = 0; i < ids.length; i += 500) {
+      const part = ids.slice(i, i + 500);
+      for (const r of db.prepare(`SELECT id, "${label}" l FROM ${target} WHERE id IN (${part.map(() => '?').join(',')})`).all(...part)) map.set(r.id, r.l);
+    }
+    for (const r of arr) if (r?.[col]) r['_' + col] = map.get(r[col]) ?? null;
+  }
+  return list;
+}
+
+// ── Settings & numbering ────────────────────────────────────────
+import { DEFAULT_SETTINGS } from './defaults.js';
+export function setting(key) {
+  const v = one('SELECT value FROM settings WHERE key=?', key);
+  if (!v) return structuredClone(DEFAULT_SETTINGS[key]);
+  const parsed = JSON.parse(v.value), d = DEFAULT_SETTINGS[key];
+  return d && typeof d === 'object' && !Array.isArray(d) ? { ...structuredClone(d), ...parsed } : parsed;
+}
+export function setSetting(key, value) {
+  const id = val('SELECT id FROM settings WHERE key=?', key);
+  if (id) update('settings', id, { value }); else insert('settings', { key, value });
+}
+export function nextNumber(kind) {
+  const fmt = setting('numbering')[kind] || `${kind.toUpperCase()}-{SEQ:5}`;
+  const d = new Date();
+  const fy = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1;
+  const base = fmt.replace('{YYYY}', d.getFullYear()).replace('{YY}', String(d.getFullYear()).slice(2)).replace('{MM}', String(d.getMonth() + 1).padStart(2, '0')).replace('{FY}', `${String(fy).slice(2)}${String(fy + 1).slice(2)}`);
+  const key = `${kind}:${base}`;
+  run('INSERT INTO counters (key, value) VALUES (?, 1) ON CONFLICT(key) DO UPDATE SET value=value+1', key);
+  const seq = val('SELECT value FROM counters WHERE key=?', key);
+  return base.replace(/\{SEQ(?::(\d+))?\}/, (_, w) => String(seq).padStart(Number(w || 4), '0'));
+}
+// Runs something once per key (e.g. one birthday greeting per customer per year).
+export function onceOnly(key) {
+  return run('INSERT OR IGNORE INTO daily_flags (key, created_at) VALUES (?, ?)', key, now()).changes > 0;
+}
+export function rateOf(code) {
+  const base = setting('company').base_currency;
+  if (!code || code === base) return 1;
+  return val('SELECT rate FROM currencies WHERE code=?', code) || 1; // base units per 1 unit of currency
+}
+export const convert = (amount, from, to) => (from === to || !from || !to ? round2(amount) : round2((Number(amount) || 0) * rateOf(from) / rateOf(to)));

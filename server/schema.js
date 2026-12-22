@@ -1,0 +1,159 @@
+// Every table in one place. Column DSL: "name:type" with type
+//   (none)=text  i=integer  n=number  b=boolean  j=json  e=encrypted text
+// id, created_at and updated_at are added automatically.
+// api:true exposes the table through the generic /api/r/:entity endpoints.
+
+const T = (module, cols, opt = {}) => ({ module, cols, api: true, search: [], refs: {}, ...opt });
+const internal = (cols, opt = {}) => ({ cols, api: false, search: [], refs: {}, ...opt });
+
+export const tables = {
+  // ── Configuration ─────────────────────────────────────────────
+  settings: internal('key value:j'),
+  counters: internal('key value:i'),
+  companies: T('settings', 'name legal_name tax_no address phone email website logo color', { search: ['name'] }),
+  branches: T('settings', 'company_id:i name code city state country currency phone email address whatsapp_number timezone active:b', { search: ['name', 'city'], refs: { company_id: 'companies' }, readAll: true }),
+  currencies: T('settings', 'code name symbol rate:n active:b', { search: ['code', 'name'], readAll: true, sort: 'code' }),
+  exchange_rates: T('settings', 'code rate:n source', { readOnly: true }),
+  tax_rules: T('settings', 'name type region rate:n scope applies_to active:b notes', { search: ['name'], readAll: true }),
+  pipeline_stages: T('settings', 'name color position:i type max_days:i probability:i', { search: ['name'], readAll: true, sort: 'position' }),
+  custom_fields: T('settings', 'entity key label type options:j required:b position:i', { search: ['label'], readAll: true, sort: 'position' }),
+  templates: T('communication', 'name channel kind category language subject body approved:b provider_name active:b', { search: ['name', 'body'], readAll: true, sort: 'name' }),
+  doc_templates: T('documents', 'type name title color logo header footer terms show_logo:b show_terms:b layout trip_type is_default:b', { search: ['name'], readAll: true }),
+  content_library: T('packages', 'type title city destination_id:i description image', { search: ['title', 'city'], refs: { destination_id: 'destinations' }, readAll: true }),
+  destinations: T('packages', 'name country region lat:n lng:n image description featured:b', { search: ['name', 'country'], readAll: true, sort: 'name' }),
+
+  // ── People ────────────────────────────────────────────────────
+  users: T('staff', 'name email mobile password_hash role_id:i branch_id:i team_id:i manager_id:i designation department skills:j languages:j destinations:j senior:b active:b twofa_secret:e twofa_enabled:b must_change_password:b presence last_seen_at signature notification_prefs:j dashboard_layout:j ical_token lang dob address joined_on avatar_color', {
+    search: ['name', 'email', 'mobile'], refs: { role_id: 'roles', branch_id: 'branches', team_id: 'teams', manager_id: 'users' }, private: ['password_hash', 'twofa_secret', 'ical_token'], readAll: true, sort: 'name' }),
+  roles: T('roles', 'name description permissions:j visibility hidden_fields:j dashboard system:b', { search: ['name'], readAll: true, sort: 'id' }),
+  teams: T('staff', 'name branch_id:i lead_id:i department', { search: ['name'], refs: { branch_id: 'branches', lead_id: 'users' }, readAll: true, sort: 'name' }),
+  sessions: internal('token_hash kind principal_id:i ip user_agent last_seen_at ended_at ended_reason'),
+  login_history: T('tracking', 'user_id:i email ip user_agent success:b reason', { search: ['email', 'ip'], refs: { user_id: 'users' }, readOnly: true }),
+  otps: internal('kind identifier code_hash expires_at attempts:i used:b'),
+  attendance: T('tracking', 'user_id:i date check_in check_out in_lat:n in_lng:n out_lat:n out_lng:n mode notes', { refs: { user_id: 'users' }, scope: { owner: 'user_id' }, sort: 'date desc', search: ['date'] }),
+  visits: T('tracking', 'user_id:i type customer_id:i supplier_id:i place purpose check_in check_out lat:n lng:n outcome', { refs: { user_id: 'users', customer_id: 'customers', supplier_id: 'suppliers' }, scope: { owner: 'user_id' }, search: ['place', 'purpose'] }),
+  leaves: T('tracking', 'user_id:i type from_date to_date reason status approver_id:i', { refs: { user_id: 'users', approver_id: 'users' }, scope: { owner: 'user_id' }, search: ['reason', 'type'] }),
+  holidays: T('tracking', 'name date branch_id:i', { refs: { branch_id: 'branches' }, search: ['name'], sort: 'date', readAll: true }),
+  targets: T('staff', 'scope user_id:i team_id:i branch_id:i period_type period metric value:n', { refs: { user_id: 'users', team_id: 'teams', branch_id: 'branches' }, search: ['period'], sort: 'period desc' }),
+  incentive_rules: T('staff', 'name metric threshold:n kind value:n role_id:i period_type active:b', { refs: { role_id: 'roles' }, search: ['name'] }),
+  audit_log: T('settings', 'user_id:i actor action entity entity_id:i summary changes:j ip', { refs: { user_id: 'users' }, search: ['summary', 'actor', 'entity'], readOnly: true }),
+
+  // ── Sales ─────────────────────────────────────────────────────
+  customers: T('customers', 'ref name type mobile email alt_mobile address city state country language opt_whatsapp:b opt_sms:b opt_email:b tags:j segment dob anniversary loyalty_points:i referral_code referred_by:i tax_no company_id:i billing_entities:j preferences:j owner_id:i branch_id:i source notes custom:j anonymised:b', {
+    search: ['name', 'mobile', 'email', 'ref', 'city'], refs: { owner_id: 'users', branch_id: 'branches', company_id: 'customers', referred_by: 'customers' }, scope: { owner: 'owner_id', branch: 'branch_id' } }),
+  travellers: T('customers', 'customer_id:i name relation gender dob nationality passport_no:e passport_issued passport_expiry id_type id_no:e meal seat room special_needs visa_records:j mobile email', { search: ['name'], refs: { customer_id: 'customers' }, parent: ['customer_id', 'customers'] }),
+  loyalty_tx: T('customers', 'customer_id:i points:i reason booking_id:i', { refs: { customer_id: 'customers', booking_id: 'bookings' }, parent: ['customer_id', 'customers'] }),
+  queries: T('queries', 'ref customer_id:i name mobile email city state country language destinations:j travel_date travel_month flexible:b nights:i adults:i children:i child_ages infants:i budget_min:n budget_max:n currency hotel_category trip_type departure_city special_requests source campaign_id:i referrer landing_page_id:i package_id:i agent_id:i stage_id:i stage_since priority tags:j temperature score:i spam:b duplicate_of:i merged_into:i assigned_to:i team_id:i branch_id:i value:n lost_reason lost_notes first_response_at sla_due_at escalation_level:i closed_at custom:j', {
+    search: ['name', 'mobile', 'email', 'ref', 'destinations'], refs: { customer_id: 'customers', assigned_to: 'users', team_id: 'teams', branch_id: 'branches', stage_id: 'pipeline_stages', package_id: 'packages', campaign_id: 'campaigns', agent_id: 'agents', duplicate_of: 'queries' }, scope: { owner: 'assigned_to', branch: 'branch_id' } }),
+  assignments: T('queries', 'query_id:i from_user:i to_user:i by_user:i reason rule_id:i', { refs: { from_user: 'users', to_user: 'users', by_user: 'users', rule_id: 'assignment_rules', query_id: 'queries' }, readOnly: true, parent: ['query_id', 'queries'] }),
+  assignment_rules: T('workflows', 'name priority:i active:b conditions:j strategy team_id:i user_ids:j match_language:b match_destination:b seniors_only:b skip_unavailable:b last_user_id:i', { refs: { team_id: 'teams' }, search: ['name'], sort: 'priority' }),
+  tasks: T('tasks', 'title type notes query_id:i customer_id:i booking_id:i supplier_id:i due_at remind_before:i priority assigned_to:i created_by:i status recurrence completed_at result reminded:b overdue_alerted:b calendar_uid', {
+    search: ['title', 'notes'], refs: { query_id: 'queries', customer_id: 'customers', booking_id: 'bookings', supplier_id: 'suppliers', assigned_to: 'users', created_by: 'users' }, scope: { owner: 'assigned_to' }, sort: 'due_at' }),
+  activities: internal('query_id:i customer_id:i booking_id:i supplier_id:i user_id:i type title body meta:j', { refs: { user_id: 'users' } }),
+  documents: T('documents', 'name category entity_type entity_id:i path mime size:i version:i group_id:i expiry_date restricted_roles:j uploaded_by:i shared_with_customer:b expiry_alerted:b', { search: ['name', 'category'], refs: { uploaded_by: 'users' }, private: ['path'], noCreate: true }),
+
+  // ── Product ───────────────────────────────────────────────────
+  packages: T('packages', 'code name type destinations:j nights:i days:i themes:j categories:j options:j pricing:j inclusions:j exclusions:j highlights:j terms cancellation_policy:j payment_policy visa_info cover_image gallery:j videos:j seasons:j blackout:j price_lists:j markup_type markup_value:n currency tax_mode early_bird:j publish_web:b publish_agent:b slug seo_title seo_description valid_from valid_to status views:i version:i created_by:i', {
+    search: ['name', 'code', 'destinations'], refs: { created_by: 'users' } }),
+  package_versions: T('packages', 'package_id:i version:i snapshot:j user_id:i', { refs: { user_id: 'users' }, readOnly: true }),
+  promo_codes: T('packages', 'code type value:n min_amount:n max_discount:n valid_from valid_to max_uses:i used:i active:b package_id:i', { search: ['code'], refs: { package_id: 'packages' } }),
+  itineraries: T('itineraries', 'ref query_id:i customer_id:i agent_id:i package_id:i title destinations:j start_date nights:i adults:i children:i infants:i child_ages cover_image options:j currency markup_type markup_value:n discount:n tax_mode tax_scope show_breakup:b inclusions:j exclusions:j terms notes status is_template:b trip_type language share_token share_password share_expires_at share_enabled:b shared_at version:i accepted_option owner_id:i branch_id:i reminder_sent:b', {
+    search: ['title', 'ref', 'destinations'], refs: { query_id: 'queries', customer_id: 'customers', owner_id: 'users', branch_id: 'branches', agent_id: 'agents' }, scope: { owner: 'owner_id', branch: 'branch_id' }, private: ['share_password'] }),
+  itinerary_versions: T('itineraries', 'itinerary_id:i version:i snapshot:j user_id:i', { refs: { user_id: 'users' }, readOnly: true, parent: ['itinerary_id', 'itineraries'] }),
+  link_views: T('itineraries', 'itinerary_id:i visitor seconds:i ip user_agent last_ping_at', { readOnly: true, parent: ['itinerary_id', 'itineraries'] }),
+  quotes: T('quotes', 'ref query_id:i customer_id:i agent_id:i itinerary_id:i version:i option_name title status valid_until currency fx_rate:n pax:i cost_total:n sell_total:n discount:n tax_total:n grand_total:n margin:n margin_pct:n taxes:j snapshot:j template_id:i terms notes sent_at viewed_at decided_at reject_reason owner_id:i branch_id:i expiry_reminded:b no_reply_flagged:b', {
+    search: ['ref', 'title'], refs: { query_id: 'queries', customer_id: 'customers', itinerary_id: 'itineraries', owner_id: 'users', branch_id: 'branches', agent_id: 'agents' }, scope: { owner: 'owner_id', branch: 'branch_id' } }),
+
+  // ── Inventory ─────────────────────────────────────────────────
+  hotels: T('hotels', 'name star:i category city destination_id:i address lat:n lng:n amenities:j photos:j description contacts:j preferred:b supplier_id:i check_in_time check_out_time active:b', { search: ['name', 'city'], refs: { destination_id: 'destinations', supplier_id: 'suppliers' }, sort: 'name' }),
+  room_types: T('hotels', 'hotel_id:i name max_adults:i max_children:i total_rooms:i description', { refs: { hotel_id: 'hotels' }, search: ['name'] }),
+  hotel_rates: T('hotels', 'hotel_id:i room_type_id:i meal_plan season kind date_from date_to weekday_rate:n weekend_rate:n extra_adult:n child_with_bed:n child_no_bed:n min_stay:i currency expiry_alerted:b', { refs: { hotel_id: 'hotels', room_type_id: 'room_types' }, search: ['season'], sort: 'date_from' }),
+  allotments: T('hotels', 'hotel_id:i room_type_id:i date total:i used:i release_days:i stop_sell:b', { refs: { hotel_id: 'hotels', room_type_id: 'room_types' }, sort: 'date' }),
+  contracts: T('suppliers', 'supplier_id:i hotel_id:i title kind valid_from valid_to terms document_id:i expiry_alerted:b', { refs: { supplier_id: 'suppliers', hotel_id: 'hotels' }, search: ['title'] }),
+  vehicle_types: T('transport', 'name seats:i luggage:i image description', { search: ['name'], readAll: true }),
+  vehicles: T('transport', 'vehicle_type_id:i name reg_no ownership supplier_id:i seats:i insurance_expiry permit_expiry active:b', { search: ['name', 'reg_no'], refs: { vehicle_type_id: 'vehicle_types', supplier_id: 'suppliers' } }),
+  transport_rates: T('transport', 'name kind vehicle_type_id:i from_place to_place city rate:n per_km:n min_km:n supplier_id:i currency valid_from valid_to', { search: ['name', 'from_place', 'to_place', 'city'], refs: { vehicle_type_id: 'vehicle_types', supplier_id: 'suppliers' } }),
+  drivers: T('transport', 'name mobile licence_no licence_expiry languages:j supplier_id:i active:b notes', { search: ['name', 'mobile'], refs: { supplier_id: 'suppliers' } }),
+  guides: T('transport', 'name mobile languages:j city daily_rate:n currency supplier_id:i active:b', { search: ['name', 'city'], refs: { supplier_id: 'suppliers' } }),
+  allocations: T('transport', 'booking_id:i service_id:i vehicle_id:i driver_id:i guide_id:i date_from date_to pickup_time pickup_place notes details_sent:b', { refs: { booking_id: 'bookings', vehicle_id: 'vehicles', driver_id: 'drivers', guide_id: 'guides' }, sort: 'date_from' }),
+  sightseeing: T('activities', 'name destination_id:i city category description duration timings inclusions:j photos:j shared_adult:n shared_child:n shared_infant:n private_price:n private_max:i seasons:j slots:j addons:j supplier_id:i currency active:b', { search: ['name', 'city'], refs: { destination_id: 'destinations', supplier_id: 'suppliers' } }),
+  departures: T('departures', 'package_id:i name start_date end_date seats:i price:n currency leader_id:i guide_id:i status notes', { refs: { package_id: 'packages', leader_id: 'users', guide_id: 'guides' }, search: ['name'], sort: 'start_date' }),
+  departure_seats: T('departures', 'departure_id:i booking_id:i customer_id:i name mobile seats:i status hold_until rooming:j notes', { refs: { departure_id: 'departures', booking_id: 'bookings', customer_id: 'customers' }, search: ['name'], noCreate: true }),
+  tickets: T('flights', 'booking_id:i kind carrier number from_place to_place departs_at arrives_at pnr ticket_no travel_class baggage passengers:j fare:n cost:n currency supplier_id:i status document_id:i air_block_id:i provider_order_id', { refs: { booking_id: 'bookings', supplier_id: 'suppliers', air_block_id: 'air_blocks' }, search: ['pnr', 'carrier', 'number'] }),
+  air_blocks: T('flights', 'airline flight_no from_place to_place departs_at arrives_at seats:i sold:i cost:n fare:n currency release_date supplier_id:i pnr', { refs: { supplier_id: 'suppliers' }, search: ['airline', 'flight_no', 'pnr'] }),
+  visa_requirements: T('visa', 'country visa_type documents:j processing_days:i fee:n service_charge:n currency validity notes', { search: ['country', 'visa_type'] }),
+  visa_applications: T('visa', 'booking_id:i customer_id:i traveller_id:i requirement_id:i country visa_type status checklist:j appointment_at appointment_reminded:b submitted_on decided_on fee:n service_charge:n currency visa_no valid_to notes', { refs: { booking_id: 'bookings', customer_id: 'customers', traveller_id: 'travellers', requirement_id: 'visa_requirements' }, search: ['country', 'visa_no'] }),
+  insurance_plans: T('visa', 'name insurer region coverage premiums:j currency supplier_id:i active:b', { refs: { supplier_id: 'suppliers' }, search: ['name', 'insurer'] }),
+  insurance_policies: T('visa', 'booking_id:i traveller_id:i plan_id:i policy_no premium:n currency from_date to_date document_id:i status', { refs: { booking_id: 'bookings', traveller_id: 'travellers', plan_id: 'insurance_plans' }, search: ['policy_no'] }),
+  suppliers: T('suppliers', 'name type contacts:j email mobile city country tax_no bank_details:e payment_terms_days:i preferred:b blacklisted:b portal_enabled:b portal_password rating:n currency notes active:b', { search: ['name', 'email', 'city'], private: ['portal_password'], sort: 'name' }),
+
+  // ── Bookings & operations ─────────────────────────────────────
+  bookings: T('bookings', 'ref query_id:i quote_id:i itinerary_id:i package_id:i departure_id:i customer_id:i agent_id:i owner_id:i branch_id:i title destinations:j source status payment_status supplier_status start_date end_date adults:i children:i infants:i currency fx_rate:n sell_total:n discount:n taxes:j tax_total:n grand_total:n cost_total:n commission_total:n paid_total:n refunded_total:n cancellation_policy:j cancellation_charge:n cancelled_at cancel_reason snapshot:j kit_token travel_kit_sent:b day_before_sent:b feedback_sent:b emergency_contact notes custom:j', {
+    search: ['ref', 'title', 'destinations'], refs: { customer_id: 'customers', query_id: 'queries', quote_id: 'quotes', itinerary_id: 'itineraries', package_id: 'packages', departure_id: 'departures', agent_id: 'agents', owner_id: 'users', branch_id: 'branches' }, scope: { owner: 'owner_id', branch: 'branch_id' }, noCreate: true }),
+  booking_travellers: T('bookings', 'booking_id:i traveller_id:i lead:b room', { refs: { booking_id: 'bookings', traveller_id: 'travellers' }, parent: ['booking_id', 'bookings'] }),
+  booking_services: T('bookings', 'booking_id:i day:i type title date end_date supplier_id:i ref_id:i params:j details city cost:n sell:n currency status confirmation_no requested_at responded_at reminded:b reject_reason voucher_no voucher_issued_at inventory_held:b notes_customer notes_internal', { refs: { booking_id: 'bookings', supplier_id: 'suppliers' }, parent: ['booking_id', 'bookings'], sort: 'date', noCreate: true }),
+  booking_changes: T('bookings', 'booking_id:i type summary before:j after:j delta:n user_id:i', { refs: { user_id: 'users' }, readOnly: true, parent: ['booking_id', 'bookings'] }),
+  checklist_items: T('operations', 'booking_id:i label category done:b done_by:i done_at due_date', { refs: { booking_id: 'bookings', done_by: 'users' }, sort: 'id' }),
+  trip_issues: T('operations', 'booking_id:i title description severity status reported_by assigned_to:i resolution resolved_at', { refs: { booking_id: 'bookings', assigned_to: 'users' }, search: ['title'] }),
+  emergency_contacts: T('operations', 'name role mobile city country destination_id:i available', { refs: { destination_id: 'destinations' }, search: ['name', 'city', 'country'] }),
+  feedback: T('feedback', 'booking_id:i customer_id:i token overall:i hotel:i transport:i guide:i service:i comment submitted_at review_requested:b supplier_ratings:j', { refs: { booking_id: 'bookings', customer_id: 'customers' }, search: ['comment'], readOnly: true }),
+  complaints: T('feedback', 'ref kind booking_id:i customer_id:i supplier_id:i assigned_to:i title description priority status due_at escalated:b resolution closed_at channel', { refs: { booking_id: 'bookings', customer_id: 'customers', supplier_id: 'suppliers', assigned_to: 'users' }, search: ['ref', 'title'] }),
+
+  // ── Finance ───────────────────────────────────────────────────
+  invoices: T('finance', 'ref type booking_id:i customer_id:i agent_id:i date due_date items:j subtotal:n discount:n taxes:j tax_total:n total:n currency fx_rate:n status notes related_id:i owner_id:i branch_id:i billing_entity', { search: ['ref'], refs: { booking_id: 'bookings', customer_id: 'customers', agent_id: 'agents', branch_id: 'branches' }, scope: { owner: 'owner_id', branch: 'branch_id' }, noCreate: true }),
+  payment_schedules: T('finance', 'booking_id:i label due_date amount:n paid:n status reminded_at', { refs: { booking_id: 'bookings' }, parent: ['booking_id', 'bookings'], sort: 'due_date' }),
+  payments: T('finance', 'ref direction booking_id:i customer_id:i agent_id:i amount:n currency fx_rate:n mode reference gateway gateway_id status date notes reconciled:b owner_id:i branch_id:i recorded_by:i payer_name', { search: ['ref', 'reference'], refs: { booking_id: 'bookings', customer_id: 'customers', agent_id: 'agents', recorded_by: 'users', branch_id: 'branches' }, scope: { owner: 'owner_id', branch: 'branch_id' }, noCreate: true }),
+  payment_links: T('finance', 'token booking_id:i customer_id:i agent_id:i purpose amount:n currency description status expires_at gateway gateway_id paid_at payment_id:i', { refs: { booking_id: 'bookings', customer_id: 'customers' }, noCreate: true, search: ['token', 'description'] }),
+  refunds: T('finance', 'booking_id:i customer_id:i amount:n currency reason status approval_id:i payment_id:i processed_at', { refs: { booking_id: 'bookings', customer_id: 'customers' }, noCreate: true }),
+  supplier_bills: T('finance', 'supplier_id:i booking_id:i service_id:i bill_no amount:n tax:n paid:n currency fx_rate:n due_date status document_id:i notes', { refs: { supplier_id: 'suppliers', booking_id: 'bookings' }, search: ['bill_no'], sort: 'due_date' }),
+  supplier_payments: T('finance', 'bill_id:i supplier_id:i amount:n currency fx_rate:n date mode reference recorded_by:i reconciled:b', { refs: { supplier_id: 'suppliers', bill_id: 'supplier_bills', recorded_by: 'users' }, noCreate: true }),
+  expenses: T('finance', 'booking_id:i branch_id:i category description amount:n currency fx_rate:n date recorded_by:i campaign_id:i', { refs: { booking_id: 'bookings', branch_id: 'branches', recorded_by: 'users', campaign_id: 'campaigns' }, search: ['category', 'description'] }),
+  commissions: T('finance', 'kind agent_id:i user_id:i booking_id:i base:n rate:n amount:n currency status paid_on reference period', { refs: { agent_id: 'agents', user_id: 'users', booking_id: 'bookings' } }),
+  bank_transactions: T('finance', 'date description reference amount:n currency balance:n matched_type matched_id:i status', { search: ['description', 'reference'], sort: 'date desc' }),
+
+  // ── Communication ─────────────────────────────────────────────
+  channel_accounts: T('communication', 'channel name identifier phone_number_id branch_id:i department active:b is_default:b', { refs: { branch_id: 'branches' }, search: ['name', 'identifier'], readAll: true }),
+  conversations: T('communication', 'channel account_id:i address name customer_id:i query_id:i supplier_id:i assigned_to:i last_message last_at last_inbound_at unread:i bot_state:j status', { refs: { customer_id: 'customers', query_id: 'queries', assigned_to: 'users', account_id: 'channel_accounts' }, search: ['name', 'address', 'last_message'], scope: { owner: 'assigned_to', orNull: true }, noCreate: true, sort: 'last_at desc' }),
+  messages: T('communication', 'conversation_id:i channel direction address name subject body media:j status provider provider_id error query_id:i customer_id:i booking_id:i supplier_id:i user_id:i template_id:i campaign_id:i trigger_id:i token opened_at open_count:i clicked_at click_count:i delivered_at read_at replied_at send_at', { refs: { user_id: 'users', customer_id: 'customers', campaign_id: 'campaigns' }, search: ['address', 'subject', 'body'], readOnly: true }),
+  calls: T('communication', 'channel direction customer_id:i query_id:i booking_id:i user_id:i number status started_at answered_at ended_at duration:i outcome notes recording_id:i provider provider_id ivr_choice', { refs: { user_id: 'users', customer_id: 'customers', query_id: 'queries' }, search: ['number', 'notes'], scope: { owner: 'user_id', orNull: true }, noCreate: true }),
+  triggers: T('workflows', 'name event channels:j template_wa:i template_sms:i template_email:i active:b system:b delay_minutes:i', { search: ['name', 'event'], sort: 'id' }),
+  workflows: T('workflows', 'name event conditions:j actions:j delay_minutes:i active:b runs:i last_run_at', { search: ['name', 'event'], sort: 'id' }),
+  jobs: internal('kind run_at payload:j status attempts:i error dedupe_key'),
+  approvals: T('approvals', 'type entity entity_id:i title amount:n percent:n details:j requested_by:i status level:i levels:j history:j decided_at escalated:b booking_id:i', { refs: { requested_by: 'users' }, search: ['title', 'type'], noCreate: true }),
+  notifications: internal('user_id:i type title body link read:b'),
+  push_subscriptions: internal('user_id:i endpoint subscription:j'),
+
+  // ── Marketing ─────────────────────────────────────────────────
+  segments: T('marketing', 'name description filters:j', { search: ['name'] }),
+  campaigns: T('marketing', 'name channel segment_id:i template_id:i subject body status schedule_at sent_at spend:n currency source utm sent:i total:i kind', { refs: { segment_id: 'segments', template_id: 'templates' }, search: ['name'] }),
+  sequences: T('marketing', 'name audience active:b steps:j', { search: ['name'] }),
+  enrolments: T('marketing', 'sequence_id:i query_id:i customer_id:i step:i next_at status', { refs: { sequence_id: 'sequences', query_id: 'queries', customer_id: 'customers' }, readOnly: true }),
+  landing_pages: T('marketing', 'slug title headline subheadline hero_image body fields:j campaign_id:i package_id:i button_text thank_you active:b views:i submissions:i', { refs: { campaign_id: 'campaigns', package_id: 'packages' }, search: ['title', 'slug'] }),
+  ad_spend: T('marketing', 'source campaign_id:i month amount:n currency', { refs: { campaign_id: 'campaigns' }, search: ['source'] }),
+
+  // ── Partners ──────────────────────────────────────────────────
+  agents: T('agents', 'ref company contact_name email mobile city country password_hash status kyc:j markup_type markup_value:n commission_slabs:j price_list credit_limit:n wallet_balance:n currency branding:j parent_id:i manager_id:i branch_id:i notes', { search: ['company', 'contact_name', 'email', 'ref'], refs: { parent_id: 'agents', manager_id: 'users', branch_id: 'branches' }, private: ['password_hash'], scope: { owner: 'manager_id', branch: 'branch_id' } }),
+  wallet_tx: T('agents', 'agent_id:i type amount:n balance:n booking_id:i reference notes', { refs: { agent_id: 'agents', booking_id: 'bookings' }, noCreate: true }),
+
+  // ── Reports ───────────────────────────────────────────────────
+  report_defs: T('reports', 'name entity fields:j filters:j group_by aggregate aggregate_field chart user_id:i shared:b', { search: ['name'], refs: { user_id: 'users' } }),
+  report_schedules: T('reports', 'name report params:j format frequency hour:i recipients:j active:b last_sent_at user_id:i', { search: ['name'], refs: { user_id: 'users' } }),
+  daily_flags: internal('key')
+};
+
+// Columns used as the display label when a table is referenced by another one.
+export const labelColumn = {
+  customers: 'name', users: 'name', queries: 'ref', bookings: 'ref', quotes: 'ref', itineraries: 'title', invoices: 'ref', currencies: 'code',
+  agents: 'company', contracts: 'title', air_blocks: 'flight_no', supplier_bills: 'bill_no', visa_requirements: 'country', landing_pages: 'title'
+};
+
+export const uniqueIndexes = {
+  settings: ['key'], counters: ['key'], daily_flags: ['key'], currencies: ['code'], users: ['email'], allotments: ['room_type_id, date'],
+  packages: ['slug'], landing_pages: ['slug'], agents: ['email'], promo_codes: ['code']
+};
+export const indexes = {
+  queries: ['customer_id', 'assigned_to', 'stage_id', 'mobile', 'email', 'created_at'], customers: ['mobile', 'email'], messages: ['conversation_id', 'customer_id', 'query_id', 'status', 'token', 'provider_id'],
+  activities: ['query_id', 'customer_id', 'booking_id'], bookings: ['customer_id', 'start_date', 'status', 'query_id'], booking_services: ['booking_id', 'supplier_id'], payments: ['booking_id'],
+  tasks: ['assigned_to', 'due_at', 'status'], notifications: ['user_id, read'], jobs: ['status, run_at', 'dedupe_key'], sessions: ['token_hash'], documents: ['entity_type, entity_id'],
+  itineraries: ['share_token', 'query_id'], quotes: ['query_id', 'itinerary_id'], link_views: ['itinerary_id'], invoices: ['booking_id'], payment_links: ['token'], conversations: ['channel, address'], audit_log: ['entity, entity_id'], hotel_rates: ['hotel_id']
+};
