@@ -19,7 +19,7 @@ export async function boot({ demo = true, env = {} } = {}) {
   for (let i = 0; ; i++) { try { if ((await fetch(`${url}/health`)).ok) break; } catch { /* still starting */ } if (i > 100) throw new Error(`The server did not start\n${log}`); await new Promise(r => setTimeout(r, 100)); }
   after(() => { child.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true }); });
   const sql = (q, ...a) => { const d = new DatabaseSync(path.join(dir, 'urri.db'), { readOnly: true }); try { return d.prepare(q).all(...a); } finally { d.close(); } };
-  return { url, dir, seeded, sql, one: (q, ...a) => sql(q, ...a)[0], log: () => log, client: base => client(url, base), login: async (key, password = PASSWORD) => { const c = client(url, '/api'); await c.post('/auth/login', { email: `${key}@urritravels.example`, password }); return c; } };
+  return { url, dir, seeded, sql, one: (q, ...a) => sql(q, ...a)[0], log: () => log, module: async f => { process.env.DATA_DIR = path.join(dir, 'module'); process.env.URRI_IGNORE_ENV_FILE = '1'; return import(`../server/${f}`); }, client: base => client(url, base), login: async (key, password = PASSWORD) => { const c = client(url, '/api'); await c.post('/auth/login', { email: `${key}@urritravels.example`, password }); return c; } };
 }
 
 // A small browser: keeps cookies and turns failures into errors with the status code.
@@ -29,7 +29,7 @@ export function client(url, base = '') {
     const form = body instanceof FormData, raw = typeof body === 'string';
     const r = await fetch(url + base + p, { method, redirect: 'manual', headers: { 'X-Requested-With': 'fetch', Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; '), ...(body && !form && !raw ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: form || raw ? body : body ? JSON.stringify(body) : undefined });
     for (const c of r.headers.getSetCookie()) { const [k, ...v] = c.split(';')[0].split('='); if (v.join('=')) jar[k] = v.join('='); else delete jar[k]; }
-    const buf = Buffer.from(await r.arrayBuffer()), type = r.headers.get('content-type') || '', data = type.includes('json') ? JSON.parse(buf.toString() || 'null') : /text|xml|csv/.test(type) ? buf.toString() : buf;
+    const buf = Buffer.from(await r.arrayBuffer()), type = r.headers.get('content-type') || '', data = type.includes('json') ? JSON.parse(buf.toString() || 'null') : /^text|csv|\/xml/.test(type) ? buf.toString() : buf;
     if (r.status >= 400) throw Object.assign(new Error(data?.error || `HTTP ${r.status}`), { status: r.status, body: data });
     call.last = r; return data;
   };

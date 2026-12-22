@@ -3,7 +3,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { get, insert, update, row, rows, val, run, all, now, setting, setSetting, withLabels, localDate, addDays, meta, tx, decodeRow, round2, minutesFromNow } from '../db.js';
-import { need, can, isAdmin, fetchVisible, canSee, scopeSql, bad, must, audit, forbidden, notify, teamUserIds, endAllSessions, hiddenKeys, canField, activity, diff } from '../core.js';
+import { need, can, isAdmin, fetchVisible, canSee, scopeSql, bad, must, audit, forbidden, notify, teamUserIds, endAllSessions, hiddenKeys, canField, activity, diff, clientIp, ipAllowed, ipRuleOk } from '../core.js';
 import { buildWhere, orderBy, publicRow, createRecord } from '../crud.js';
 import { upload, storeFile, sendFile, sendBuffer, deleteFile } from '../files.js';
 import { runReport, customReport, REPORTS, REPORTABLE, fieldsOf, exportTable, dashboard, staffStats, targetRows } from '../reports.js';
@@ -127,7 +127,7 @@ const SECTIONS = ['company', 'numbering', 'leads', 'sales', 'payment', 'cancella
 r.get('/settings', need('settings'), (req, res) => res.json({ ...Object.fromEntries(SECTIONS.map(k => [k, k === 'leads' && !can(req.user, 'settings', 'edit') ? { ...setting(k), api_key: '' } : setting(k)])), integrations: describeIntegrations(), base_url: BASE_URL, backups: isAdmin(req.user) ? backups() : [] }));
 r.put('/settings/:key', need('settings', 'edit'), (req, res) => {
   const k = req.params.key, v = req.body.value, old = setting(k); if (!SECTIONS.includes(k)) throw bad('Unknown setting'); if (v === null || typeof v !== typeof old || Array.isArray(v) !== Array.isArray(old)) throw bad('Check the values');
-  if (k === 'security') { if (!isAdmin(req.user)) throw forbidden('Only a Super Admin can change security settings'); if ((v.session_timeout_minutes ?? 60) < 5) throw bad('Use a timeout of at least 5 minutes'); if ((v.max_failed_logins ?? 5) < 3) throw bad('Allow at least 3 attempts'); const ips = v.ip_allowlist || []; if (ips.length && !ips.some(x => x)) v.ip_allowlist = []; }
+  if (k === 'security') { if (!isAdmin(req.user)) throw forbidden('Only a Super Admin can change security settings'); if ((v.session_timeout_minutes ?? 60) < 5) throw bad('Use a timeout of at least 5 minutes'); if ((v.max_failed_logins ?? 5) < 3) throw bad('Allow at least 3 attempts'); v.ip_allowlist = (v.ip_allowlist || []).map(x => String(x).trim()).filter(Boolean); const wrong = v.ip_allowlist.find(x => !ipRuleOk(x)); if (wrong) throw bad(`"${wrong}" is not a network address`); if (!ipAllowed(clientIp(req), v.ip_allowlist)) throw bad(`Your own address ${clientIp(req)} is not in the list, so you would be locked out. Add it first.`); }
   if (k === 'company') { if (!String(v.name || '').trim()) throw bad('Enter the company name'); if (v.base_currency !== old.base_currency && val('SELECT COUNT(*) FROM payments')) throw bad('The base currency cannot change once payments exist'); if (v.color && !/^#[0-9a-f]{6}$/i.test(v.color)) throw bad('Use a colour such as #0f8b7f'); }
   if (k === 'numbering' && Object.values(v).some(p => !/\{SEQ:\d\}/.test(p))) throw bad('Each number format needs {SEQ:4}');
   const nv = Array.isArray(v) ? v : { ...old, ...v }; setSetting(k, nv); audit(req, 'settings', 'settings', null, `Changed ${k.replace(/_/g, ' ')} settings`, k === 'leads' ? undefined : diff(Array.isArray(old) ? { value: old } : old, Array.isArray(nv) ? { value: nv } : nv)); res.json(nv);

@@ -43,11 +43,18 @@ export function readSession(req, kind) {
 export function endSession(id, reason = 'logout') { run('UPDATE sessions SET ended_at=?, ended_reason=? WHERE id=?', now(), reason, id); }
 export function endAllSessions(kind, principalId, exceptId = 0) { run('UPDATE sessions SET ended_at=?, ended_reason=? WHERE kind=? AND principal_id=? AND ended_at IS NULL AND id<>?', now(), 'revoked', kind, principalId, exceptId); }
 
-export function ipAllowed(ip) {
-  const list = (setting('security').ip_allowlist || []).filter(Boolean);
-  if (!list.length || ['127.0.0.1', '::1'].includes(ip)) return true;
-  return list.some(rule => (rule.endsWith('*') ? ip.startsWith(rule.slice(0, -1)) : ip === rule));
+// Rules are a full address, a prefix ending in *, or an IPv4 range such as 203.0.113.0/24.
+const ipNumber = ip => (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip) ? ip.split('.').reduce((a, n) => a * 256 + Number(n), 0) : null);
+function ipMatches(ip, rule) {
+  if (rule.endsWith('*')) return ip.startsWith(rule.slice(0, -1));
+  const [base, bits] = rule.split('/'); if (bits === undefined) return ip === rule;
+  const a = ipNumber(ip), b = ipNumber(base), size = 2 ** (32 - Number(bits)); return a !== null && b !== null && Math.floor(a / size) === Math.floor(b / size);
 }
+export function ipAllowed(ip, list = setting('security').ip_allowlist) {
+  list = (list || []).filter(Boolean);
+  return !list.length || ['127.0.0.1', '::1'].includes(ip) || list.some(rule => ipMatches(ip, rule));
+}
+export const ipRuleOk = r => { const [base, bits, more] = r.split('/'); return more === undefined && (bits === undefined ? /^[\da-fA-F:.]+\*?$/.test(r) : ipNumber(base) !== null && /^\d{1,2}$/.test(bits) && Number(bits) <= 32); };
 
 export function loadUser(id) {
   const u = get('users', id);
