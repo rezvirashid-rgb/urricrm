@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { t, num } from './lib.jsx';
+import { t, num, money, date, baseCurrency } from './lib.jsx';
 import { Btn, Table } from './ui.jsx';
 
 // Fixed order. Colour follows the series, never its rank.
@@ -36,3 +36,7 @@ export function Trend({ data, series, fmt = num, xfmt = x => x, type = 'line', h
     </div>
   </div>;
 }
+
+// A report as a table. Column types come from the server.
+export const cell = (c, v, cur) => (v === null || v === undefined || v === '' ? '–' : c.type === 'money' ? money(v, cur || baseCurrency()) : c.type === 'pct' ? `${num(v)}%` : c.type === 'date' ? date(v) : typeof v === 'number' ? num(v) : String(v));
+export const RepTable = ({ d, to }) => <Table rows={d.rows.map((r, i) => ({ ...r, rid: r.id, id: i }))} link={to && d.rows.some(r => r.id) ? r => to({ ...r, id: r.rid }) : undefined} empty="Nothing in this period" cols={d.columns.map(c => [c.key, c.label, r => cell(c, r[c.key], c.type === 'money' ? r.currency : undefined), { num: ['money', 'num', 'int', 'pct'].includes(c.type) ? 1 : 0 }])} />;

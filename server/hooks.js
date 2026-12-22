@@ -60,7 +60,7 @@ hook('targets', { beforeCreate(d) { if (!(Number(d.value) > 0)) throw bad('Enter
 
 // ── Partners ────────────────────────────────────────────────────
 hook('agents', {
-  beforeCreate(d) { d.email = normEmail(d.email); if (!d.email) throw bad('Enter an email address'); return { currency: setting('company').base_currency, commission_slabs: [{ from: 0, percent: 5 }], price_list: 'b2b', credit_limit: 0, kyc: [], branding: {}, ...d, mobile: normPhone(d.mobile), ref: nextNumber('agent'), wallet_balance: 0, status: 'pending' }; },
+  beforeCreate(d) { d.email = normEmail(d.email); if (!d.email) throw bad('Enter an email address'); return { currency: setting('company').base_currency, commission_slabs: [{ from: 0, percent: 5 }], price_list: 'b2b', credit_limit: 0, kyc: {}, branding: {}, ...d, mobile: normPhone(d.mobile), ref: nextNumber('agent'), wallet_balance: 0, status: 'pending' }; },
   beforeUpdate(d) { if (d.email) d.email = normEmail(d.email); if (d.mobile) d.mobile = normPhone(d.mobile); return d; },
   beforeDelete(a) { if (val('SELECT COUNT(*) FROM bookings WHERE agent_id=?', a.id)) throw bad('This agent has bookings. Suspend the account instead.'); }
 });

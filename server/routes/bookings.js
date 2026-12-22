@@ -66,6 +66,12 @@ r.post('/bookings/:id/remind-payment', need('bookings', 'edit'), (req, res) => {
 r.post('/payments', (req, res) => { const b = req.body.booking_id && fetchVisible(req.user, 'bookings', req.body.booking_id, 'Booking'); if (!can(req.user, 'finance', 'create')) throw forbidden('Only people with finance access can record payments'); if (!b) throw bad('Choose a booking'); const { gateway, gateway_id, ...d } = req.body; res.status(201).json(F.recordPayment(d, req.user)); });
 r.post('/bookings/:id/redeem', need('finance', 'create'), (req, res) => res.json(F.redeemPoints(bk(req).id, req.body.points, req.user)));
 r.post('/bookings/:id/refund', need('bookings', 'edit'), (req, res) => { if (!req.body.reason) throw bad('Write a reason for the refund'); res.json(F.requestRefund({ booking_id: bk(req).id, amount: req.body.amount, reason: req.body.reason }, req.user)); });
+r.post('/invoices/:id/credit-note', need('finance', 'edit'), (req, res) => {
+  const i = must(get('invoices', req.params.id), 'Invoice'), amount = round2(req.body.amount); fetchVisible(req.user, 'bookings', i.booking_id, 'Invoice'); if (i.type !== 'tax' || i.status === 'cancelled') throw bad('Credit notes are issued against tax invoices'); if (!req.body.reason) throw bad('Write the reason');
+  const left = round2(i.total - val("SELECT COALESCE(SUM(total),0) FROM invoices WHERE booking_id=? AND type='credit_note' AND status<>'cancelled'", i.booking_id)); if (!(amount > 0) || amount > left + 0.01) throw bad(`The amount can be up to ${left} ${i.currency}`);
+  const taxes = (i.taxes || []).map(x => ({ ...x, amount: round2(x.amount * amount / i.total) })), tax_total = round2(taxes.reduce((a, x) => a + x.amount, 0));
+  res.status(201).json(B.issueInvoice(i.booking_id, 'credit_note', req.user, { items: [{ description: `${req.body.reason} (against ${i.ref})`, qty: 1, amount: round2(amount - tax_total) }], subtotal: round2(amount - tax_total), discount: 0, taxes, tax_total, total: amount }));
+});
 r.post('/refunds/:id/process', need('finance', 'edit'), (req, res) => res.json(F.processRefund(req.params.id, req.body, req.user)));
 r.post('/supplier-bills/:id/pay', need('finance', 'edit'), (req, res) => res.json(F.paySupplier(req.params.id, req.body, req.user)));
 r.post('/commissions/:id/pay', need('finance', 'edit'), (req, res) => res.json(F.payCommission(req.params.id, req.body, req.user)));
