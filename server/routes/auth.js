@@ -1,0 +1,109 @@
+// Sign-in, profile, sessions, notifications and everything the browser needs at start-up.
+import express from 'express';
+import QRCode from 'qrcode';
+import { get, insert, update, row, rows, val, run, all, now, setting, minutesFromNow, localDate } from '../db.js';
+import { bad, forbidden, HttpError, limit, clientIp, startSession, endSession, endAllSessions, requireStaff, ipAllowed, loadUser, audit, presenceOf, openStream, NOTIFICATION_TYPES, isAdmin, can } from '../core.js';
+import { hashPassword, verifyPassword, newTotpSecret, verifyTotp, token, sha256 } from '../crypto.js';
+import { normEmail, normPhone, vapid, emailLayout } from '../comms.js';
+import { describeIntegrations, live, sendEmail, gateway } from '../integrations.js';
+import { ratesMap } from '../itineraries.js';
+import { BASE_URL } from '../config.js';
+import { esc } from '../html.js';
+
+export const open = express.Router();   // before sign-in
+export const authed = express.Router(); // after sign-in
+
+const DUMMY = hashPassword('not-a-real-password');
+export function checkPassword(pw) {
+  if (String(pw || '').length < 10) throw bad('Use at least 10 characters');
+  if (!/[a-z]/i.test(pw) || !/\d/.test(pw)) throw bad('Use letters and at least one number');
+}
+const fails = (email, ip) => {
+  const s = setting('security'), since = minutesFromNow(-(s.lockout_minutes || 15));
+  const last = val('SELECT MAX(created_at) FROM login_history WHERE email=? AND success=1', email) || '';
+  return val('SELECT COUNT(*) FROM login_history WHERE email=? AND ip=? AND success=0 AND created_at>? AND created_at>?', email, ip, since, last) >= (s.max_failed_logins || 5);
+};
+const needHeader = (req, _res, next) => { if (!req.headers['x-requested-with']) throw forbidden('Missing request header'); next(); };
+
+open.post('/login', needHeader, (req, res) => {
+  const email = normEmail(req.body.email), ip = clientIp(req);
+  limit(`login:${ip}`, 30, 300); limit(`login:${email}`, 40, 300);
+  const u = row('users', 'WHERE lower(email)=?', email);
+  const log = (success, reason) => insert('login_history', { user_id: u?.id, email, ip, user_agent: String(req.headers['user-agent'] || '').slice(0, 200), success, reason });
+  if (fails(email, ip)) throw new HttpError(429, `Too many failed sign-ins. Try again in ${setting('security').lockout_minutes} minutes.`);
+  if (!verifyPassword(req.body.password, u?.password_hash || DUMMY) || !u) { log(false, 'Wrong email or password'); throw new HttpError(401, 'The email or password is not right'); }
+  if (!u.active) { log(false, 'Account deactivated'); throw new HttpError(401, 'This account is deactivated'); }
+  if (!ipAllowed(ip)) { log(false, 'Network not allowed'); throw forbidden('Sign-in from this network is not allowed'); }
+  if (u.twofa_enabled) {
+    if (!req.body.code) return res.json({ need_2fa: true });
+    if (!verifyTotp(u.twofa_secret, req.body.code)) { log(false, 'Wrong two-factor code'); throw new HttpError(401, 'The code is not right'); }
+  }
+  log(true); startSession(req, res, 'staff', u.id); update('users', u.id, { last_seen_at: now() });
+  res.json({ ok: true });
+});
+open.post('/forgot', needHeader, (req, res) => {
+  const email = normEmail(req.body.email); limit(`forgot:${clientIp(req)}`, 5, 900);
+  if (!live('email')) return res.json({ ok: true, message: 'Email is not connected yet. Ask an administrator to reset your password from Staff.' });
+  const u = row('users', 'WHERE lower(email)=? AND active=1', email);
+  if (u) {
+    const t = token(24); insert('otps', { kind: 'reset', identifier: String(u.id), code_hash: sha256(t), expires_at: minutesFromNow(60), attempts: 0 });
+    const link = `${BASE_URL}/reset?token=${t}`;
+    sendEmail({ to: u.email, subject: 'Reset your password', html: emailLayout(`<p>Hi ${esc(u.name)},</p><p><a href="${link}">Set a new password</a>. The link works for one hour.</p><p>If you did not ask for this, ignore this email.</p>`), text: `Set a new password: ${link}` }).catch(() => {});
+  }
+  res.json({ ok: true, message: 'If that address has an account, a reset link is on its way.' });
+});
+open.post('/reset', needHeader, (req, res) => {
+  limit(`reset:${clientIp(req)}`, 10, 900);
+  const o = row('otps', "WHERE kind='reset' AND code_hash=? AND expires_at>? AND (used IS NULL OR used=0)", sha256(String(req.body.token || '')), now());
+  if (!o) throw bad('This link has expired. Ask for a new one.');
+  checkPassword(req.body.password);
+  update('otps', o.id, { used: true }); const id = Number(o.identifier);
+  update('users', id, { password_hash: hashPassword(req.body.password), must_change_password: false }); endAllSessions('staff', id);
+  audit({ user: get('users', id) }, 'password', 'users', id, 'Password reset by email link');
+  res.json({ ok: true });
+});
+
+// ── Signed in ───────────────────────────────────────────────────
+const mini = u => ({ id: u.id, name: u.name, designation: u.designation, department: u.department, team_id: u.team_id, branch_id: u.branch_id, role_id: u.role_id, avatar_color: u.avatar_color, active: u.active, presence: presenceOf(u) });
+authed.get('/auth/me', (req, res) => {
+  const u = req.user, r = u.role, co = setting('company');
+  res.json({
+    user: { id: u.id, name: u.name, email: u.email, mobile: u.mobile, designation: u.designation || '', department: u.department, branch_id: u.branch_id, team_id: u.team_id, presence: u.presence || 'online', signature: u.signature, lang: u.lang || 'en', avatar_color: u.avatar_color, notification_prefs: u.notification_prefs || {}, dashboard_layout: u.dashboard_layout, twofa_enabled: u.twofa_enabled, must_change_password: u.must_change_password, role: r.name, permissions: r.permissions, visibility: r.visibility, hidden_fields: r.hidden_fields || [], dashboard: r.dashboard, calendar_url: `${BASE_URL}/calendar/${u.ical_token}.ics` },
+    need_2fa_setup: !!setting('security').require_2fa && !u.twofa_enabled, company: co, vapid: vapid().publicKey, base_url: BASE_URL,
+    dropdowns: setting('dropdowns'), rules: { leads: { ...setting('leads'), api_key: undefined }, sales: setting('sales'), payment: setting('payment'), loyalty: setting('loyalty'), terms: setting('terms'), cancellation_policy: setting('cancellation_policy'), ivr: setting('ivr').options }, session_minutes: setting('security').session_timeout_minutes,
+    live: Object.fromEntries(describeIntegrations().map(i => [i.key, i.live])), gateway: gateway(), rates: ratesMap(), notification_types: NOTIFICATION_TYPES,
+    users: rows('users', 'ORDER BY name').map(mini), teams: rows('teams', 'ORDER BY name'), roles: rows('roles', 'ORDER BY id').map(x => ({ id: x.id, name: x.name, system: x.system })), branches: rows('branches', 'ORDER BY id'), stages: rows('pipeline_stages', 'ORDER BY position'), currencies: rows('currencies', 'WHERE active=1 ORDER BY code'), destinations: rows('destinations', 'ORDER BY name').map(d => ({ id: d.id, name: d.name, country: d.country, lat: d.lat, lng: d.lng, image: d.image })), custom_fields: rows('custom_fields', 'ORDER BY position'), tax_rules: rows('tax_rules', 'WHERE active=1'),
+    unread: { notifications: val('SELECT COUNT(*) FROM notifications WHERE user_id=? AND (read IS NULL OR read=0)', u.id), messages: can(u, 'communication') ? val(`SELECT COALESCE(SUM(unread),0) FROM conversations WHERE status='open' AND (assigned_to=? OR (assigned_to IS NULL AND ?))`, u.id, isAdmin(u) ? 1 : 0) : 0 }, today: localDate()
+  });
+});
+authed.post('/auth/logout', (req, res) => { endSession(req.session.id); res.clearCookie('urri_sid', { path: '/' }); res.json({ ok: true }); });
+authed.post('/auth/password', (req, res) => {
+  limit(`pw:${req.user.id}`, 10, 600);
+  if (!verifyPassword(req.body.current, req.user.password_hash)) throw bad('Your current password is not right');
+  checkPassword(req.body.password); if (req.body.password === req.body.current) throw bad('Choose a password you have not used here');
+  update('users', req.user.id, { password_hash: hashPassword(req.body.password), must_change_password: false }); endAllSessions('staff', req.user.id, req.session.id);
+  audit(req, 'password', 'users', req.user.id, 'Password changed'); res.json({ ok: true });
+});
+authed.post('/auth/2fa/setup', async (req, res) => {
+  if (req.user.twofa_enabled) throw bad('Two-factor login is already on');
+  const secret = newTotpSecret(); update('users', req.user.id, { twofa_secret: secret });
+  const uri = `otpauth://totp/${encodeURIComponent(`${setting('company').name}:${req.user.email}`)}?secret=${secret}&issuer=${encodeURIComponent(setting('company').name)}`;
+  res.json({ secret, qr: await QRCode.toDataURL(uri, { margin: 1, width: 220 }) });
+});
+authed.post('/auth/2fa/enable', (req, res) => { limit(`2fa:${req.user.id}`, 10, 600); if (!req.user.twofa_secret || !verifyTotp(req.user.twofa_secret, req.body.code)) throw bad('The code is not right. Check the time on your phone.'); update('users', req.user.id, { twofa_enabled: true }); audit(req, 'security', 'users', req.user.id, 'Two-factor login switched on'); res.json({ ok: true }); });
+authed.post('/auth/2fa/disable', (req, res) => { limit(`2fa:${req.user.id}`, 10, 600); if (!verifyPassword(req.body.password, req.user.password_hash)) throw bad('The password is not right'); update('users', req.user.id, { twofa_enabled: false, twofa_secret: null }); audit(req, 'security', 'users', req.user.id, 'Two-factor login switched off'); res.json({ ok: true }); });
+authed.put('/auth/profile', (req, res) => {
+  const d = {}; for (const k of ['name', 'signature', 'lang', 'presence', 'notification_prefs', 'dashboard_layout', 'languages']) if (req.body[k] !== undefined) d[k] = req.body[k];
+  if (d.name !== undefined && !String(d.name).trim()) throw bad('Enter your name'); if (req.body.mobile !== undefined) d.mobile = normPhone(req.body.mobile);
+  if (d.presence && !['online', 'busy', 'offline'].includes(d.presence)) throw bad('Unknown status');
+  update('users', req.user.id, d); res.json({ ok: true });
+});
+authed.get('/auth/sessions', (req, res) => res.json(all("SELECT id, ip, user_agent, last_seen_at, created_at FROM sessions WHERE kind='staff' AND principal_id=? AND ended_at IS NULL ORDER BY last_seen_at DESC", req.user.id).map(s => ({ ...s, current: s.id === req.session.id }))));
+authed.delete('/auth/sessions/:id', (req, res) => { const s = row('sessions', "WHERE id=? AND kind='staff'", req.params.id); if (!s || (s.principal_id !== req.user.id && !can(req.user, 'tracking', 'edit'))) throw forbidden(); endSession(s.id, 'revoked'); audit(req, 'security', 'users', s.principal_id, 'Session ended'); res.json({ ok: true }); });
+
+authed.get('/stream', openStream);
+authed.get('/notifications', (req, res) => res.json({ rows: rows('notifications', 'WHERE user_id=? ORDER BY id DESC LIMIT 60', req.user.id), unread: val('SELECT COUNT(*) FROM notifications WHERE user_id=? AND (read IS NULL OR read=0)', req.user.id) }));
+authed.post('/notifications/read', (req, res) => { if (req.body.id) run('UPDATE notifications SET read=1 WHERE id=? AND user_id=?', req.body.id, req.user.id); else run('UPDATE notifications SET read=1 WHERE user_id=?', req.user.id); res.json({ ok: true }); });
+authed.post('/push/subscribe', (req, res) => { const s = req.body; if (!/^https:\/\//.test(s?.endpoint || '')) throw bad('Bad subscription'); run('DELETE FROM push_subscriptions WHERE endpoint=?', s.endpoint); insert('push_subscriptions', { user_id: req.user.id, endpoint: s.endpoint, subscription: s }); res.json({ ok: true }); });
+authed.post('/push/unsubscribe', (req, res) => { run('DELETE FROM push_subscriptions WHERE endpoint=? AND user_id=?', req.body.endpoint || '', req.user.id); res.json({ ok: true }); });
+export { requireStaff, loadUser };
