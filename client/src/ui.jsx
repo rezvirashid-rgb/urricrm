@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { X, ChevronLeft, ChevronRight, Search, Plus, Trash2, MoreHorizontal, Loader2, Inbox as InboxIcon, Paperclip, ArrowUp, ArrowDown } from 'lucide-react';
-import { get, qs, useMe, t, run, human, toast, money, num } from './lib.jsx';
+import { get, post, qs, useMe, t, run, human, toast, money, num } from './lib.jsx';
 
 // ── Small pieces ────────────────────────────────────────────────
 export function Btn({ kind = '', icon: I, children, busy, sm, onClick, to, href, title, ...p }) {
@@ -135,7 +135,7 @@ const PHOTOS = ['goa', 'kerala', 'kashmir', 'rajasthan', 'ladakh', 'bali', 'duba
 export function ImagePick({ value, onChange, many, id }) {
   const l = many ? value || [] : value ? [value] : [], [lib, setLib] = useState(false), inp = useRef();
   const add = u => onChange(many ? [...l, u] : u);
-  const up = async files => { for (const x of files) { const fd = new FormData(); fd.append('files', x); fd.append('category', 'Photo'); fd.append('public', '1'); const r = await run(() => import('./lib.jsx').then(m => m.post('/photos', fd))); if (r) add(r.url); } };
+  const up = async files => { for (const x of files) { const fd = new FormData(); fd.append('files', x); fd.append('category', 'Photo'); fd.append('public', '1'); const r = await run(() => post('/photos', fd)); if (r) add(r.url); } };
   return <div className="images">{l.map((u, i) => <figure key={u + i}><img src={u} alt="" /><button type="button" aria-label={t('Remove photo')} onClick={() => onChange(many ? l.filter((_, j) => j !== i) : '')}><X size={14} /></button></figure>)}{(many || !l.length) && <span className="acts"><Btn sm icon={Plus} id={id} onClick={() => inp.current.click()}>Upload</Btn><Btn sm onClick={() => setLib(!lib)}>Library</Btn><input type="file" hidden ref={inp} accept="image/png,image/jpeg,image/webp" multiple={many} onChange={e => { up([...e.target.files]); e.target.value = ''; }} /></span>}{lib && <div className="lib">{PHOTOS.map(u => <button type="button" key={u} aria-label={u.slice(5, -4)} onClick={() => { add(u); if (!many) setLib(false); }}><img src={u} alt="" loading="lazy" /></button>)}</div>}</div>;
 }
 export const FileBtn = ({ onFiles, children = 'Attach', accept, multiple = true, sm, kind, icon = Paperclip }) => { const r = useRef(); return <><Btn icon={icon} sm={sm} kind={kind} title={children || 'Attach a file'} onClick={() => r.current.click()}>{children}</Btn><input hidden type="file" ref={r} accept={accept} multiple={multiple} onChange={e => { const l = [...e.target.files]; e.target.value = ''; if (l.length) onFiles(l); }} /></>; };

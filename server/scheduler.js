@@ -171,7 +171,8 @@ export async function pollInbox() {
       for await (const m of client.fetch(`${last + 1}:*`, { uid: true, source: true }, { uid: true })) {
         if (m.uid <= last) continue;
         max = Math.max(max, m.uid);
-        const p = await simpleParser(m.source), from = p.from?.value?.[0];
+        let p; try { p = await simpleParser(m.source); } catch (e) { console.error(`Email ${m.uid} could not be read:`, e.message); continue; } // one bad email must not block the rest
+        const from = p.from?.value?.[0];
         if (!from?.address || from.address.toLowerCase() === (c.from_email || c.smtp_user).toLowerCase() || p.headers.get('auto-submitted') === 'auto-replied') continue;
         await receiveMessage({ channel: 'email', from: from.address, name: from.name || from.address.split('@')[0], subject: p.subject || '(no subject)', body: p.text || '', provider_id: p.messageId }); n++;
       }
