@@ -1,0 +1,124 @@
+# Who uses it, and what they can do
+
+Each line is something the product does today. The last part lists what it does not do yet.
+
+## The software owner (when you sell it to other agencies)
+
+Runs on `/console`. Needs `npm run saas`.
+
+- Offer plans with prices, limits and features, and change them at any time.
+- Let an agency sign up by itself for a free trial, or approve each one first.
+- See every agency's usage, invoices and status. Record payments.
+- Close an account that does not pay, without deleting its data, and reopen it.
+- Enter an agency's account for support only after it says yes. Passports, bank and contact details stay hidden, and every step is in the agency's own log.
+
+## Agency owner or administrator
+
+- Set up the company, branches, taxes, currencies, payment terms and brand.
+- Follow the getting-started list until the first sale.
+- Create staff logins and decide what each role can see and change.
+- See sales, profit, cash and overdue money on one dashboard, and build reports.
+- See who changed what in the audit log.
+
+## Branch or sales manager
+
+- Get new enquiries assigned by rules, and move them between consultants.
+- Approve discounts, low-margin sales and refunds.
+- Set targets and commissions, and compare consultants and branches.
+
+## Travel consultant
+
+- Take an enquiry from the website, WhatsApp, a call, an ad or a walk-in.
+- Make a day-by-day itinerary and a quotation, share one link, and see when it is opened.
+- Sell one service or many in **New sale**, choosing the vendor for each, with the price worked out by the price rules.
+- Save a draft and finish it later.
+- Collect money with a payment link.
+
+## Reservations
+
+- Send booking requests to suppliers and chase the ones that have not answered.
+- Issue tickets, vouchers, insurance and eSIMs.
+- Track visa applications, documents and appointments.
+- Record every passport received and handed on, print a receipt, and see which must be returned before travel.
+- Keep vendor prices, and approve the prices vendors send.
+
+## Operations
+
+- See who is travelling today and in the next two weeks.
+- Assign vehicles, drivers and guides, with a warning when someone is already busy.
+- Send each driver and guide their job, and see them accept, set off, pick up and finish.
+- Get trip problems at once, from staff or straight from the driver.
+- Print the day sheet.
+
+## Finance
+
+- Invoices, receipts, credit notes and supplier bills.
+- Cash, bank and mobile wallet accounts, each with its own statement.
+- Count the cash at the end of the day and explain any difference.
+- Deposits with airlines and other vendors, with a warning when low.
+- Company customers on credit: limit, days to pay, monthly statement and one receipt over several bookings.
+- Who owes what, what we owe, profit by booking, and cash flow.
+
+## Marketing
+
+- Group customers, and send email, WhatsApp or SMS campaigns to those who agreed.
+- Landing pages and lead forms, with each enquiry linked to its source.
+- Loyalty points, referrals and promo codes.
+
+## Support
+
+- Complaints and requests with owners, due times and escalation.
+- Feedback after every trip, and ratings for suppliers.
+
+## B2B agent and sub-agent
+
+Signs in at `/agent`.
+
+- Buy packages and single services at agent prices, under their own name and colours.
+- Pay from a wallet or on credit, and download statements and invoices.
+- Add their own sub-agents.
+
+## Supplier or vendor
+
+Signs in at `/supplier`.
+
+- Confirm or refuse booking requests, and upload vouchers.
+- Keep hotel room availability up to date.
+- Send their prices, which are used once the agency approves them.
+- See their bills and what they have been paid.
+
+## Customer and traveller
+
+Uses the website, and signs in at `/portal`.
+
+- Book a package online, or ask for a ticket, hotel, car, insurance or visa.
+- Check what a visa needs before asking.
+- See bookings, pay, download invoices and vouchers, and upload documents.
+- Open the travel kit with flights, driver and emergency numbers.
+- Send a request, leave feedback, and see where their passport is.
+
+## Company that sends staff to travel
+
+Signs in at `/portal` with the company's email.
+
+- See every trip on the company account and who travels.
+- See what is due and overdue, and download the monthly statement and invoices.
+
+## Driver and guide
+
+Opens a private link on the phone. No password, no app.
+
+- See today's and coming jobs with pickup time, place, map and guest.
+- Accept or refuse, then say when on the way, picked up and finished.
+- Report a problem to the office.
+
+## Not built yet
+
+- Live accounts for WhatsApp, email, SMS, calls, payments and flights are not tested against real providers.
+- Flights can be searched and sold through one provider only. There is no direct airline or GDS connection.
+- No app in the Play Store or App Store. The CRM installs from the browser.
+- No link to accounting software. Data leaves as CSV or PDF.
+- No payroll.
+- Screens are mainly in English. Other languages cover menus and common buttons.
+- Customers cannot change dates or cancel a booking by themselves. They send a request.
+- Vendors add prices one at a time in the portal. A whole price list is imported by staff.

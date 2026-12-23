@@ -23,6 +23,9 @@ Open http://localhost:4000. The first start builds the app and fills it with dem
 | `/portal` | Customers |
 | `/agent` | B2B agents |
 | `/supplier` | Suppliers |
+| `/site/visa`, `/site/services` | Visa pages and requests for a single service |
+
+[Who uses it, and what they can do](docs/USER-STORIES.md)
 
 ### Demo logins
 
@@ -68,6 +71,33 @@ npm start
 ```
 
 Your data stays. To load the newest demo data instead, run `npm run reset` before `npm start`. It deletes everything in the CRM first.
+
+## How the daily work goes
+
+- **New sale** (top of every staff screen): pick a customer or agent, add services one by one or as a package, choose the vendor for each, and book. Drafts are kept.
+- **Vendor prices** (Suppliers): what each vendor charges. Type them, import an Excel list, or let vendors send their own in the portal and approve them.
+- **Price rules** (Settings): what you add on top, by service, buyer and season.
+- **Cash and bank** (Finance): every receipt and payment lands on an account. Count the cash at the end of the day.
+- **Passports we hold** (Visa and insurance): where each passport is, with receipts.
+- **Drivers and guides** (Transport): **Job page** gives each one a private link. **Send job** on a booking sends it by WhatsApp.
+- **Company customers** (the customer page): set the credit limit and days to pay, use **Bill to a company** on a booking, and take one payment for many.
+- **Website visa pages**: switch on **Show on the website** for each visa rule you have checked.
+
+## Selling it to other agencies
+
+One installation can serve many agencies, each with its own database, files, staff and website.
+
+```bash
+npm run saas
+```
+
+- The first start prints the owner's email and password. Set `OWNER_EMAIL` and `OWNER_PASSWORD` in `.env` to choose them.
+- The product page and sign-up are at http://localhost:4000, and the owner's console is at http://localhost:4000/console.
+- Each agency gets its own address, such as http://himalaya.localhost:4000. Chrome, Edge and Firefox open these on your computer without any setup.
+- A CRM already in `data` becomes the first agency, at the address set by `HOME_SLUG` (`urri` if not set).
+- Plan names and prices are samples. Change them in the console before you sell.
+
+To put it on the internet you need a server, a domain, a DNS record for `*.your-domain` as well as `your-domain`, and a certificate that covers both (usually at a reverse proxy such as Caddy or nginx). Set `BASE_URL` to the main address and `TRUST_PROXY=1`. Back up the whole `data` folder, which holds every agency and the keys.
 
 ## Supplier directory
 
