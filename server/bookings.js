@@ -360,6 +360,7 @@ export function allocate(d, user) {
     if (clash && !d.force) throw bad(`This ${what} is already assigned to ${get('bookings', clash.booking_id)?.ref} on those dates`, { code: 'clash' });
   }
   const vals = { booking_id: b.id, service_id: d.service_id, vehicle_id: d.vehicle_id || null, driver_id: d.driver_id || null, guide_id: d.guide_id || null, date_from: from, date_to: to, pickup_time: d.pickup_time, pickup_place: d.pickup_place, notes: d.notes };
+  const was = d.id && get('allocations', d.id); if (was) for (const k of ['driver', 'guide']) if (was[`${k}_id`] !== (Number(d[`${k}_id`]) || null)) vals[`${k}_status`] = null; // someone new has to accept it
   const a = d.id ? update('allocations', d.id, vals) : insert('allocations', { ...vals, details_sent: false });
   if (d.driver_id) run("UPDATE checklist_items SET done=1, done_at=?, done_by=? WHERE booking_id=? AND category='driver'", now(), user?.id, b.id);
   if (d.guide_id) run("UPDATE checklist_items SET done=1, done_at=?, done_by=? WHERE booking_id=? AND category='guide'", now(), user?.id, b.id);

@@ -20,6 +20,8 @@ import { r as money } from './routes/money.js';
 import { r as comms } from './routes/comms.js';
 import { r as admin } from './routes/admin.js';
 import { pub, page } from './routes/public.js';
+import { crew } from './crew.js';
+import { r as desk } from './routes/desk.js';
 import { portals } from './routes/portals.js';
 import { hooksIn } from './routes/webhooks.js';
 import './hooks.js';
@@ -44,13 +46,14 @@ export function createApp() {
   app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   app.use('/api/auth', open);
   app.use('/api/portal', portals);
-  app.use('/api', requireStaff, authed, plan, admin, sales, bookings, sale, money, comms);
+  app.use('/api', requireStaff, authed, plan, admin, sales, bookings, sale, money, desk, comms);
   app.use('/api/r', crud);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 
   const st = (dir, age = '7d') => express.static(path.join(ROOT, dir), { maxAge: age, index: false });
   app.use('/img', st('server/assets/img')); app.use('/static', st('server/assets/static', 0));
   app.use('/vendor/leaflet', st('node_modules/leaflet/dist')); app.use('/vendor/poppins', st('node_modules/@fontsource/poppins/files')); app.use('/vendor/hind-siliguri', st('node_modules/@fontsource/hind-siliguri/files'));
+  app.use(crew);
   app.use(pub);
 
   const dist = path.join(ROOT, 'dist');

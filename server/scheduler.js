@@ -1,5 +1,6 @@
 // Everything that happens on its own: timers, reminders, expiries, campaigns, digests, backups.
 import { watchAccounts } from './money.js';
+import { watchPassports } from './passports.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ImapFlow } from 'imapflow';
@@ -72,6 +73,7 @@ export const steps = {
     }
   },
   accounts() { watchAccounts(hour()); },
+  passports() { watchPassports(onceOnly); },
   seatHolds() { for (const s of rows('departure_seats', "WHERE status='hold' AND hold_until<=?", now())) { update('departure_seats', s.id, { status: 'released' }); audit(null, 'release', 'departures', s.departure_id, `Seat hold expired: ${s.name || ''} (${s.seats})`); promoteWaitlist(s.departure_id); } },
   payments() {
     const t = localDate(), days = setting('payment').reminder_days || [];

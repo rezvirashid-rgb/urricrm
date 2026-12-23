@@ -1,3 +1,4 @@
+import { Passports } from './passports.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Building2, ChevronLeft, ChevronRight, Pencil, Plus, Star, Upload } from 'lucide-react';
@@ -51,9 +52,11 @@ function Allotment({ h, rooms, ed }) {
 }
 
 // ── Transport, activities ───────────────────────────────────────
+const jobLink = (kind, r) => run(() => post('/crew/link', { kind, id: r.id })).then(x => x && open(close => <Modal title={`${t('Job page of')} ${r.name}`} onClose={() => close()}><p>{t('Everyone with this link sees the jobs of this person, so send it only to them.')}</p><p><code style={{ wordBreak: 'break-all' }}>{x.url}</code></p><div className="acts"><Btn kind="primary" onClick={() => copy(x.url)}>Copy link</Btn><Btn href={x.url} target="_blank">Open</Btn><Btn kind="quiet" onClick={() => run(() => post('/crew/link', { kind, id: r.id, renew: true }), 'The old link no longer works').then(y => { if (y) { close(); jobLink(kind, r); } })}>Make a new link</Btn></div></Modal>));
 export function Transport() {
+  const me = useMe();
   const T = [['calendar', 'Calendar'], ['rates', 'Rates'], ['vehicles', 'Vehicles'], ['drivers', 'Drivers'], ['guides', 'Guides'], ['types', 'Vehicle types'], ['allocations', 'Assignments']], tab = useTab(T);
-  return <Page title="Transport and guides"><Tabs items={T} />{tab === 'calendar' ? <Fleet /> : <Records key={tab} e={{ rates: 'transport_rates', vehicles: 'vehicles', drivers: 'drivers', guides: 'guides', types: 'vehicle_types', allocations: 'allocations' }[tab]} tools={tab === 'rates' ? ch => <Btn sm icon={Upload} onClick={() => importFile('transport_rates').then(r => r && ch())}>Import</Btn> : undefined} />}</Page>;
+  return <Page title="Transport and guides"><Tabs items={T} />{tab === 'calendar' ? <Fleet /> : <Records key={tab} e={{ rates: 'transport_rates', vehicles: 'vehicles', drivers: 'drivers', guides: 'guides', types: 'vehicle_types', allocations: 'allocations' }[tab]} tools={tab === 'rates' ? ch => <Btn sm icon={Upload} onClick={() => importFile('transport_rates').then(r => r && ch())}>Import</Btn> : undefined} action={['drivers', 'guides'].includes(tab) ? r => me.can('transport', 'edit') && r.active && <Btn sm onClick={() => { jobLink(tab.slice(0, -1), r); }}>Job page</Btn> : undefined} />}</Page>;
 }
 function Fleet() {
   const [k, setK] = useState('vehicles'), [from, setF] = useState(localDate()), s = useApi(`/fleet/calendar${qs({ kind: k, from, days: 21 })}`), nav = useNavigate();
@@ -100,8 +103,8 @@ function FlightSearch() {
 // ── Visa and insurance ──────────────────────────────────────────
 E.visa_applications = { one: 'visa application', mod: 'visa', noEdit: true, cols: [['traveller_id', 'Traveller', r => <>{r._traveller_id || r._customer_id}<small>{r._booking_id}</small></>], ['country', 'Visa', r => `${r.country} ${r.visa_type || ''}`], ['checklist', 'Documents', r => `${(r.checklist || []).filter(x => x.done).length} / ${(r.checklist || []).length}`, { sort: false }], ['status', 'Status', r => <Badge v={r.status} />], ['appointment_at', 'Appointment', r => dateTime(r.appointment_at)], ['submitted_on', 'Submitted', r => date(r.submitted_on)], ['fee', 'Charge', r => money((r.fee || 0) + (r.service_charge || 0), r.currency), { num: 1 }]], filters: [['status', 'Status', ['documents_pending', 'submitted', 'approved', 'rejected'].map(x => [x, human(x)])]], fields: [f('requirement_id', 'Visa', 'ref', { ref: 'visa_requirements', req: 1, label: r => `${r.country} · ${r.visa_type || ''}` }), f('booking_id', 'Booking', 'ref', { ref: 'bookings', label: r => `${r.ref} · ${r.title}`, pick: (r, p) => r && p({ customer_id: r.customer_id }) }), f('customer_id', 'Customer', 'ref', { ref: 'customers', req: 1 }), f('traveller_id', 'Traveller', 'ref', { ref: 'travellers', filter: v => (v.customer_id ? { customer_id: v.customer_id } : undefined) }), f('appointment_at', 'Appointment', 'datetime')] };
 export function Visa() {
-  const T = [['applications', 'Applications'], ['rules', 'Visa rules'], ['policies', 'Insurance policies'], ['plans', 'Insurance plans']], tab = useTab(T), [n, setN] = useState(0);
-  return <Page title="Visa and insurance"><Tabs items={T} />{tab === 'applications' ? <Records key={n} e="visa_applications" onOpen={r => open(c => <VisaCase id={r.id} close={() => { c(); setN(x => x + 1); }} />)} /> : <Records key={tab} e={{ rules: 'visa_requirements', policies: 'insurance_policies', plans: 'insurance_plans' }[tab]} />}{tab === 'rules' && <p className="mute">{t('The sample rules are examples only. Check every rule with the embassy before you rely on it.')}</p>}</Page>;
+  const T = [['applications', 'Applications'], ['rules', 'Visa rules'], ['passports', 'Passports we hold'], ['policies', 'Insurance policies'], ['plans', 'Insurance plans']], tab = useTab(T), [n, setN] = useState(0);
+  return <Page title="Visa and insurance"><Tabs items={T} />{tab === 'passports' ? <Passports /> : tab === 'applications' ? <Records key={n} e="visa_applications" onOpen={r => open(c => <VisaCase id={r.id} close={() => { c(); setN(x => x + 1); }} />)} /> : <Records key={tab} e={{ rules: 'visa_requirements', policies: 'insurance_policies', plans: 'insurance_plans' }[tab]} />}{tab === 'rules' && <p className="mute">{t('The sample rules are examples only. Check every rule with the embassy before you rely on it.')}</p>}</Page>;
 }
 function VisaCase({ id, close }) {
   const me = useMe(), s = useApi(`/r/visa_applications/${id}`), ed = me.can('visa', 'edit'), up = (b, m) => run(() => put(`/r/visa_applications/${id}`, b), m).then(s.reload), dc = useApi(`/r/documents${qs({ f: { entity_type: 'visa_applications', entity_id: Number(id) } })}`);
