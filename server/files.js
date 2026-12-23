@@ -3,20 +3,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import multer from 'multer';
-import { UPLOAD_DIR } from './config.js';
+import { uploadDir, keepAgency } from './tenant.js';
 import { encryptBuffer, decryptBuffer } from './crypto.js';
 import { insert, get, row, val, update } from './db.js';
 import { bad, notFound } from './core.js';
 
 const TYPES = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', csv: 'text/csv', txt: 'text/plain', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg', webm: 'audio/webm', wav: 'audio/wav', mp4: 'video/mp4', zip: 'application/zip', ics: 'text/calendar', xml: 'application/xml' };
 export const mimeOf = name => TYPES[path.extname(name || '').slice(1).toLowerCase()];
-export const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 10 } });
+const form = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 10 } });
+export const upload = { single: n => keepAgency(form.single(n)), array: (n, max) => keepAgency(form.array(n, max)) };
 
 export function storeFile(buffer, name, link = {}) {
   const mime = mimeOf(name);
   if (!mime) throw bad(`File type not allowed: ${path.extname(name) || name}`);
   const file = crypto.randomUUID() + '.bin';
-  fs.writeFileSync(path.join(UPLOAD_DIR, file), encryptBuffer(buffer));
+  fs.writeFileSync(path.join(uploadDir(), file), encryptBuffer(buffer));
   let version = 1, group_id = null;
   if (link.replaces) {
     const prev = get('documents', link.replaces);
@@ -26,11 +27,11 @@ export function storeFile(buffer, name, link = {}) {
   return group_id ? d : update('documents', d.id, { group_id: d.id });
 }
 export function readFile(doc) {
-  const p = path.join(UPLOAD_DIR, path.basename(doc.path));
+  const p = path.join(uploadDir(), path.basename(doc.path));
   if (!fs.existsSync(p)) throw notFound('File');
   return decryptBuffer(fs.readFileSync(p));
 }
-export function deleteFile(doc) { fs.rmSync(path.join(UPLOAD_DIR, path.basename(doc.path)), { force: true }); }
+export function deleteFile(doc) { fs.rmSync(path.join(uploadDir(), path.basename(doc.path)), { force: true }); }
 export function sendFile(res, doc, download) {
   const inline = !download && /^(image|audio|video)\/|pdf$/.test(doc.mime);
   sendBuffer(res, readFile(doc), doc.name, doc.mime, inline);

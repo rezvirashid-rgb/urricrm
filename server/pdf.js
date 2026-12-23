@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
-import { ROOT, BASE_URL } from './config.js';
+import { ROOT } from './config.js';
+import { baseUrl } from './tenant.js';
 import { get, row, rows, setting, localDate } from './db.js';
 import { must } from './core.js';
 import { money as fmtMoney, fmtDate, fmtDateTime, color, symbol, creditsIn } from './html.js';
@@ -258,7 +259,7 @@ async function voucherPage(p, s, b) {
   await p.header({ hotel: 'Hotel Voucher', transfer: 'Transfer Voucher', activity: 'Activity Voucher' }[s.type] || 'Service Voucher', s.voucher_no || 'Not issued', true);
   const y = p.d.y;
   p.text(s.title, { size: 16, bold: true, color: p.accent, w: 400 }); if (s.details) p.text(s.details, { size: 10, color: MUTED, w: 400 });
-  try { p.d.image(await QRCode.toBuffer(`${BASE_URL}/kit/${b.kit_token}`, { margin: 0, width: 180 }), 490, y, { width: 62 }); } catch { /* the code is a convenience */ }
+  try { p.d.image(await QRCode.toBuffer(`${baseUrl()}/kit/${b.kit_token}`, { margin: 0, width: 180 }), 490, y, { width: 62 }); } catch { /* the code is a convenience */ }
   p.d.y = Math.max(p.d.y, y + 70);
   p.pairs([['Lead guest', get('customers', b.customer_id)?.name], ['Guests', partyText(b, 'en') + (b.infants ? `, ${b.infants} infants` : '')], ['Booking', b.ref], [s.type === 'hotel' ? 'Check-in' : 'Date', fmtDate(s.date) + (h?.check_in_time ? `, ${h.check_in_time}` : '')], [s.type === 'hotel' ? 'Check-out' : null, s.type === 'hotel' ? fmtDate(s.end_date) + (h?.check_out_time ? `, ${h.check_out_time}` : '') : ''], ['Confirmation no.', s.confirmation_no], ['City', s.city], ['Provided by', h?.name || sup?.name], ['Contact', h?.contacts?.[0]?.mobile || sup?.mobile]]);
   if (h?.address) p.text(h.address, { size: 9, color: MUTED });

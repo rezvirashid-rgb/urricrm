@@ -19,7 +19,7 @@ import { searchServices, priceBasket, bookBasket } from '../agentServices.js';
 import { checkPassword } from './auth.js';
 import { submitFeedback } from './public.js';
 import { setAllotment } from './bookings.js';
-import { BASE_URL } from '../config.js';
+import { baseUrl } from '../tenant.js';
 import { esc } from '../html.js';
 
 export const portals = express.Router();
@@ -37,7 +37,7 @@ cust.post('/otp', (req, res) => {
   const c = findCustomer(channel === 'sms' ? key : null, channel === 'email' ? key : null), sandbox = !live(channel); let code;
   if (c && !c.anonymised) { code = digits(6); run("UPDATE otps SET used=1 WHERE kind='customer' AND identifier=?", key); insert('otps', { kind: 'customer', identifier: key, code_hash: sha256(code), expires_at: minutesFromNow(10), attempts: 0 }); sendOtp({ to: key, channel, code }); }
   // Without an SMS or email connection there is no way to deliver the code, so it is shown on a local installation only.
-  const local = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(BASE_URL);
+  const local = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(baseUrl());
   if (sandbox) { if (!local) throw bad('Login codes cannot be sent yet. Please contact us.'); if (!c) throw bad('No customer has this number or email yet'); return res.json({ sent: false, test_code: code, message: 'No SMS or email service is connected, so the code is shown here for testing.' }); }
   res.json({ sent: true, message: 'If we know this number or email, a code is on its way.' });
 });
@@ -88,7 +88,7 @@ const pwLogin = (kind, table, emailCol, passCol, check) => (req, res) => { const
 ag.post('/login', pwLogin('agent', 'agents', 'email', 'password_hash', a => { if (a.status === 'pending') throw forbidden('Your registration is still being checked'); if (a.status !== 'approved') throw forbidden('This account is not active. Please contact us.'); }));
 ag.post('/logout', logout('agent'));
 const resetRoutes = (r, kind, table, passCol, path) => {
-  r.post('/forgot', (req, res) => { limit(`fp:${clientIp(req)}`, 5, 900); if (!live('email')) return res.json({ message: 'Please contact us to reset your password.' }); const p = row(table, 'WHERE lower(email)=?', normEmail(req.body.email)); if (p) { const t = token(24); insert('otps', { kind: `reset-${kind}`, identifier: String(p.id), code_hash: sha256(t), expires_at: minutesFromNow(60), attempts: 0 }); const link = `${BASE_URL}${path}?reset=${t}`; sendEmail({ to: p.email, subject: 'Reset your password', html: emailLayout(`<p><a href="${esc(link)}">Set a new password</a>. The link works for one hour.</p>`), text: link }).catch(() => {}); } res.json({ message: 'If that address has an account, a reset link is on its way.' }); });
+  r.post('/forgot', (req, res) => { limit(`fp:${clientIp(req)}`, 5, 900); if (!live('email')) return res.json({ message: 'Please contact us to reset your password.' }); const p = row(table, 'WHERE lower(email)=?', normEmail(req.body.email)); if (p) { const t = token(24); insert('otps', { kind: `reset-${kind}`, identifier: String(p.id), code_hash: sha256(t), expires_at: minutesFromNow(60), attempts: 0 }); const link = `${baseUrl()}${path}?reset=${t}`; sendEmail({ to: p.email, subject: 'Reset your password', html: emailLayout(`<p><a href="${esc(link)}">Set a new password</a>. The link works for one hour.</p>`), text: link }).catch(() => {}); } res.json({ message: 'If that address has an account, a reset link is on its way.' }); });
   r.post('/reset', (req, res) => { limit(`rp:${clientIp(req)}`, 10, 900); const o = row('otps', 'WHERE kind=? AND code_hash=? AND expires_at>? AND (used IS NULL OR used=0)', `reset-${kind}`, sha256(String(req.body.token || '')), now()); if (!o) throw bad('This link has expired'); checkPassword(req.body.password); update('otps', o.id, { used: true }); update(table, Number(o.identifier), { [passCol]: hashPassword(req.body.password) }); endAllSessions(kind, Number(o.identifier)); res.json({ ok: true }); });
 };
 resetRoutes(ag, 'agent', 'agents', 'password_hash', '/agent');

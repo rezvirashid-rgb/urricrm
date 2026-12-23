@@ -2,6 +2,7 @@
 import { all, one, val, run, get, insert, update, rows, row, meta, now, setting, localDate } from './db.js';
 import { sha256, token } from './crypto.js';
 import { SECURE } from './config.js';
+import { ctx, hasAgency } from './tenant.js';
 
 export class HttpError extends Error { constructor(status, message, extra) { super(message); this.status = status; this.extra = extra; } }
 export const bad = (msg, extra) => new HttpError(400, msg, extra);
@@ -12,6 +13,7 @@ export const must = (rec, what) => { if (!rec) throw notFound(what); return rec;
 // ── Rate limiting (in memory, per process) ──────────────────────
 const buckets = new Map();
 export function limit(key, max, seconds) {
+  if (hasAgency()) key = `${ctx().id}:${key}`; // counted for each agency on its own
   const t = Date.now(), b = buckets.get(key);
   if (!b || b.until < t) { buckets.set(key, { n: 1, until: t + seconds * 1000 }); return; }
   if (++b.n > max) throw new HttpError(429, 'Too many attempts. Please wait a little and try again.');
@@ -187,8 +189,9 @@ export function activity(type, title, link = {}, extra = {}) {
 }
 
 // ── Live events to open browsers (server-sent events) ───────────
-const clients = new Map(); // userId → Set(res)
+// ctx().clients: userId → Set(res), kept for each agency on its own.
 export function openStream(req, res) {
+  const { clients } = ctx();
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.write('retry: 3000\n\n');
   const id = req.user.id;
@@ -197,10 +200,9 @@ export function openStream(req, res) {
   const ping = setInterval(() => res.write(': ping\n\n'), 25000);
   req.on('close', () => { clearInterval(ping); clients.get(id)?.delete(res); if (!clients.get(id)?.size) clients.delete(id); });
 }
-export const isConnected = id => !!clients.get(id)?.size;
-export const sendTo = (id, event, data) => clients.get(id)?.forEach(r => r.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
-export const broadcast = (event, data) => { for (const id of clients.keys()) sendTo(id, event, data); };
-export const closeStreams = () => { for (const set of clients.values()) for (const r of set) r.end(); };
+export const isConnected = id => !!ctx().clients.get(id)?.size;
+export const sendTo = (id, event, data) => ctx().clients.get(id)?.forEach(r => r.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+export const broadcast = (event, data) => { for (const id of ctx().clients.keys()) sendTo(id, event, data); };
 
 // ── Notifications ───────────────────────────────────────────────
 export const NOTIFICATION_TYPES = ['new_query', 'assignment', 'itinerary_view', 'payment', 'approval', 'overdue', 'reminder', 'sla', 'message', 'call', 'booking', 'supplier', 'complaint', 'mention', 'expiry', 'digest', 'system'];

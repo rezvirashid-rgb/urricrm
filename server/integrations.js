@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { setting, setSetting, rateOf } from './db.js';
 import { encrypt, decrypt } from './crypto.js';
-import { BASE_URL } from './config.js';
+import { baseUrl } from './tenant.js';
 
 const S = true; // secret
 export const INTEGRATIONS = {
@@ -41,7 +41,7 @@ export function saveIntegration(name, values) {
 }
 export const describeIntegrations = () => Object.entries(INTEGRATIONS).map(([key, d]) => {
   const c = cfg(key);
-  return { key, label: d.label, help: d.help.replaceAll('{BASE}', BASE_URL), live: live(key), enabled: c.enabled, fields: Object.entries(d.fields).map(([f, s]) => ({ key: f, secret: !!s, value: s ? (c[f] ? '••••••••' : '') : c[f] })) };
+  return { key, label: d.label, help: d.help.replaceAll('{BASE}', baseUrl()), live: live(key), enabled: c.enabled, fields: Object.entries(d.fields).map(([f, s]) => ({ key: f, secret: !!s, value: s ? (c[f] ? '••••••••' : '') : c[f] })) };
 });
 
 async function http(url, opt = {}) {
@@ -105,14 +105,14 @@ export async function sendSms({ to, body }) {
     const r = await http(fill(c.http_url, encodeURIComponent), { method: c.http_body ? 'POST' : 'GET', headers: { ...(c.http_body ? { 'Content-Type': 'application/json' } : {}), ...(c.http_auth_header ? { Authorization: c.http_auth_header } : {}) }, body: c.http_body ? fill(c.http_body, jsonSafe) : undefined });
     return String(r?.id || r?.message_id || '');
   }
-  const publicUrl = BASE_URL.startsWith('https://') ? `${BASE_URL}/webhooks/sms-status` : undefined;
+  const publicUrl = baseUrl().startsWith('https://') ? `${baseUrl()}/webhooks/sms-status` : undefined;
   return (await http(`https://api.twilio.com/2010-04-01/Accounts/${c.account_sid}/Messages.json`, { method: 'POST', headers: { Authorization: basic(c.account_sid, c.auth_token) }, body: form({ To: to, From: c.from, Body: body, StatusCallback: publicUrl }) })).sid;
 }
 
 // ── Voice (Twilio): rings the staff member first, then connects the customer ──
 export async function placeCall({ staffNumber, customerNumber, callId }) {
   const c = cfg('voice');
-  return (await http(`https://api.twilio.com/2010-04-01/Accounts/${c.account_sid}/Calls.json`, { method: 'POST', headers: { Authorization: basic(c.account_sid, c.auth_token) }, body: form({ To: staffNumber, From: c.from, Url: `${BASE_URL}/webhooks/voice/bridge?call=${callId}&to=${encodeURIComponent(customerNumber)}`, StatusCallback: `${BASE_URL}/webhooks/voice/status?call=${callId}` }) })).sid;
+  return (await http(`https://api.twilio.com/2010-04-01/Accounts/${c.account_sid}/Calls.json`, { method: 'POST', headers: { Authorization: basic(c.account_sid, c.auth_token) }, body: form({ To: staffNumber, From: c.from, Url: `${baseUrl()}/webhooks/voice/bridge?call=${callId}&to=${encodeURIComponent(customerNumber)}`, StatusCallback: `${baseUrl()}/webhooks/voice/status?call=${callId}` }) })).sid;
 }
 export async function downloadRecording(url) {
   const c = cfg('voice');
@@ -121,7 +121,7 @@ export async function downloadRecording(url) {
   return Buffer.from(await r.arrayBuffer());
 }
 export function twilioSignatureOk(req, token) {
-  const url = BASE_URL + req.originalUrl;
+  const url = baseUrl() + req.originalUrl;
   const data = Object.keys(req.body || {}).sort().reduce((a, k) => a + k + req.body[k], url);
   return crypto.createHmac('sha1', token).update(data).digest('base64') === req.headers['x-twilio-signature'];
 }
@@ -142,15 +142,15 @@ export const minorUnits = (amount, cur) => (THREE_DECIMAL.includes(cur) ? Math.r
 const sslHost = c => `https://${yes(c.sslcommerz_live) ? 'securepay' : 'sandbox'}.sslcommerz.com`;
 const khalti = (c, path, body) => http(`https://${yes(c.khalti_live) ? '' : 'dev.'}khalti.com/api/v2/epayment/${path}/`, { method: 'POST', headers: { Authorization: `Key ${c.khalti_secret_key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 export async function createCheckout(link, { name, email, mobile, city, country }) {
-  const c = cfg('payments'), page = `${BASE_URL}/pay/${link.token}`, g = gateway(link.currency), title = (link.description || 'Trip payment').slice(0, 200);
+  const c = cfg('payments'), page = `${baseUrl()}/pay/${link.token}`, g = gateway(link.currency), title = (link.description || 'Trip payment').slice(0, 200);
   if (g === 'sslcommerz') {
     const id = `U${link.id}-${crypto.randomBytes(6).toString('hex')}`, back = s => `${page}/return?${s}=1`;
-    const s = await http(`${sslHost(c)}/gwprocess/v4/api.php`, { method: 'POST', body: form({ store_id: c.sslcommerz_store_id, store_passwd: c.sslcommerz_store_password, total_amount: link.amount.toFixed(2), currency: link.currency, tran_id: id, success_url: back('return'), fail_url: back('failed'), cancel_url: back('cancelled'), ipn_url: `${BASE_URL}/webhooks/sslcommerz`, cus_name: name || 'Customer', cus_email: email || setting('company').email || 'customer@example.com', cus_phone: mobile || setting('company').phone || '0', cus_add1: city || 'Not given', cus_city: city || 'Not given', cus_country: country || setting('company').home_country, shipping_method: 'NO', num_of_item: 1, product_name: title, product_category: 'Travel', product_profile: 'non-physical-goods' }) });
+    const s = await http(`${sslHost(c)}/gwprocess/v4/api.php`, { method: 'POST', body: form({ store_id: c.sslcommerz_store_id, store_passwd: c.sslcommerz_store_password, total_amount: link.amount.toFixed(2), currency: link.currency, tran_id: id, success_url: back('return'), fail_url: back('failed'), cancel_url: back('cancelled'), ipn_url: `${baseUrl()}/webhooks/sslcommerz`, cus_name: name || 'Customer', cus_email: email || setting('company').email || 'customer@example.com', cus_phone: mobile || setting('company').phone || '0', cus_add1: city || 'Not given', cus_city: city || 'Not given', cus_country: country || setting('company').home_country, shipping_method: 'NO', num_of_item: 1, product_name: title, product_category: 'Travel', product_profile: 'non-physical-goods' }) });
     if (s.status !== 'SUCCESS' || !s.GatewayPageURL) throw new Error(`SSLCommerz did not start the payment: ${s.failedreason || s.status || 'no reason given'}`);
     return { id, url: s.GatewayPageURL };
   }
   if (g === 'khalti') {
-    const p = await khalti(c, 'initiate', { return_url: `${page}?return=1`, website_url: BASE_URL, amount: minorUnits(link.amount, 'NPR'), purchase_order_id: link.token, purchase_order_name: title, customer_info: { name: name || undefined, email: email || undefined, phone: mobile ? mobile.replace(/^\+977/, '') : undefined } });
+    const p = await khalti(c, 'initiate', { return_url: `${page}?return=1`, website_url: baseUrl(), amount: minorUnits(link.amount, 'NPR'), purchase_order_id: link.token, purchase_order_name: title, customer_info: { name: name || undefined, email: email || undefined, phone: mobile ? mobile.replace(/^\+977/, '') : undefined } });
     return { id: p.pidx, url: p.payment_url };
   }
   if (g !== 'stripe') throw new Error(`No connected payment service takes ${link.currency}`);

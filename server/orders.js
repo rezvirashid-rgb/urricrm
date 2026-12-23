@@ -1,4 +1,5 @@
 // Selling services one by one: a sale is a booking whose lines stand alone, each with its own vendor, cost, tax, papers and rules.
+import { ctx } from './tenant.js';
 import { get, insert, update, row, rows, val, run, now, tx, setting, nextNumber, addDays, daysBetween, localDate, round2, rateOf, convert, minutesFromNow } from './db.js';
 import { activity, audit, notify, usersWithRole, bad, must, canField, HttpError } from './core.js';
 import { quoteService, holdInventory, releaseInventory } from './inventory.js';
@@ -21,8 +22,7 @@ export const partyOf = (d, or = {}) => ({ adults: int(d.adults, 0, 200, or.adult
 const headsOf = p => p.adults + p.children + p.infants;
 
 // Live fares stay valid for a short time only, so they are kept in memory and never trusted from the browser.
-const offers = new Map();
-const keep = o => { for (const [k, x] of offers) if (x.until < Date.now()) offers.delete(k); offers.set(o.id, { o, until: Date.now() + 25 * 60e3 }); return o; };
+const keep = o => { const { offers } = ctx(); for (const [k, x] of offers) if (x.until < Date.now()) offers.delete(k); offers.set(o.id, { o, until: Date.now() + 25 * 60e3 }); return o; };
 
 // ── What is asked for ───────────────────────────────────────────
 // A clean version of one line, whatever the browser sent.
@@ -91,7 +91,7 @@ export function optionsFor(l, currency) {
     const q = quoteService({ type: l.type, ref_id: l.ref_id, date: l.date, end_date: l.end_date, pax: l.party, params: { ...l.params, ...l.party } }), s = q.supplier_id && get('suppliers', q.supplier_id);
     if (!q.manual && q.cost > 0 && (!q.supplier_id || good(s))) out.push({ key: 'contract', source: 'contract', supplier_id: s?.id, vendor: s?.name || (l.type === 'hotel' ? 'Direct with the hotel' : 'Our own'), title: l.type === 'hotel' ? q.title : '', details: q.details, net_cost: q.cost, net_pass: 0, net_currency: q.currency, warnings: q.warnings || [], available: q.available, on_request: (q.warnings || []).some(w => /on request/.test(w)), params: q.params });
   }
-  if (l.type === 'flight') for (const x of offers.values()) if (x.until > Date.now() && x.o.key === flightKey(l)) out.push(fromOffer(x.o, l));
+  if (l.type === 'flight') for (const x of ctx().offers.values()) if (x.until > Date.now() && x.o.key === flightKey(l)) out.push(fromOffer(x.o, l));
   for (const o of out) { const s = o.supplier_id && get('suppliers', o.supplier_id); o.preferred = !!s?.preferred; o.rating = s?.rating || undefined; o.cost = convert(o.net_cost, o.net_currency, currency); o.pass_through = convert(o.net_pass, o.net_currency, currency); if (o.processing_days && daysBetween(localDate(), l.date) < o.processing_days) o.warnings = [...o.warnings, `Needs about ${o.processing_days} days, and the travel date is sooner`]; }
   return out.sort((a, b) => b.available - a.available || a.cost - b.cost || b.preferred - a.preferred);
 }

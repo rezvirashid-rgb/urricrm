@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
-import { db, all, get, rows, row, val, run, update, insert, now, setting, localDate, addDays, daysBetween, minutesFromNow, onceOnly, setSetting } from './db.js';
-import { BACKUP_DIR } from './config.js';
+import { conn, clock, all, get, rows, row, val, run, update, insert, now, setting, localDate, addDays, daysBetween, minutesFromNow, onceOnly, setSetting } from './db.js';
+import { backupDir } from './tenant.js';
 import { activity, notify, managersOf, usersWithRole, audit } from './core.js';
 import { emit, runTrigger, runWorkflow } from './events.js';
 import { autoAssign } from './sales.js';
@@ -17,7 +17,7 @@ import { loadUser } from './core.js';
 import { money } from './html.js';
 
 const ago = m => minutesFromNow(-m);
-const hour = () => new Date().getHours();
+const hour = () => clock().getHours();
 
 export const steps = {
   jobs() {
@@ -127,17 +127,17 @@ export const steps = {
       if (due + nq + dep) notify(u.id, 'digest', 'Your day at a glance', `${due} tasks due · ${nq} queries waiting for a first reply · ${dep} departures this week`, '/');
     }
     // Performance summary to managers: daily, weekly (Monday) or monthly (1st).
-    const d = new Date(), every = a.performance_report, on = every === 'daily' || (every === 'weekly' && d.getDay() === 1) || (every === 'monthly' && d.getDate() === 1);
+    const d = clock(), every = a.performance_report, on = every === 'daily' || (every === 'weekly' && d.getDay() === 1) || (every === 'monthly' && d.getDate() === 1);
     if (on) { const from = addDays(t, every === 'daily' ? -1 : every === 'weekly' ? -7 : -30); for (const id of usersWithRole('Super Admin', 'Branch Manager', 'Sales Manager')) { const u = loadUser(id), s = staffStats({ from, to: addDays(t, -1) }, u).filter(x => x.queries || x.bookings).sort((x, y) => y.score - x.score); if (s.length) notify(id, 'digest', `${every[0].toUpperCase() + every.slice(1)} performance report`, s.slice(0, 5).map(x => `${x.name}: ${x.queries} queries, ${x.bookings} bookings, score ${x.score}`).join('\n'), '/reports?r=consultants'); } }
   },
   async scheduledReports() {
-    const d = new Date(), t = localDate();
+    const d = clock(), t = localDate();
     for (const s of rows('report_schedules', 'WHERE active=1')) {
       const due = d.getHours() >= (s.hour ?? 8) && (s.frequency === 'daily' || (s.frequency === 'weekly' && d.getDay() === 1) || (s.frequency === 'monthly' && d.getDate() === 1));
       if (due && onceOnly(`report:${s.id}:${t}`)) await sendReport(s).catch(e => notify(s.user_id, 'system', `Scheduled report failed: ${s.name}`, e.message, '/reports'));
     }
   },
-  async backup() { const s = setting('security'); if (hour() >= (s.backup_hour ?? 2) && !fs.existsSync(path.join(BACKUP_DIR, `urri-${localDate()}.db`))) { backupNow(); audit(null, 'backup', 'settings', null, 'Daily backup made'); } },
+  async backup() { const s = setting('security'); if (hour() >= (s.backup_hour ?? 2) && !fs.existsSync(path.join(backupDir(), `urri-${localDate()}.db`))) { backupNow(); audit(null, 'backup', 'settings', null, 'Daily backup made'); } },
   async inbox() { if (live('email') && cfg('email').imap_host) await pollInbox(); },
   cleanup() { if (!onceOnly(`cleanup:${localDate()}`)) return; run("DELETE FROM jobs WHERE status='done' AND created_at<?", ago(30 * 1440)); run('DELETE FROM otps WHERE expires_at<?', now()); run('DELETE FROM notifications WHERE created_at<?', ago(120 * 1440)); run('DELETE FROM sessions WHERE ended_at<?', ago(180 * 1440)); run('DELETE FROM daily_flags WHERE created_at<?', ago(400 * 1440)); }
 };
@@ -152,11 +152,11 @@ export async function sendReport(s) {
   update('report_schedules', s.id, { last_sent_at: now() });
 }
 export function backupNow() {
-  const f = path.join(BACKUP_DIR, `urri-${localDate()}.db`);
+  const f = path.join(backupDir(), `urri-${localDate()}.db`);
   if (fs.existsSync(f)) fs.rmSync(f);
-  db.exec(`VACUUM INTO '${f.replace(/'/g, "''")}'`); fs.chmodSync(f, 0o600);
+  conn().exec(`VACUUM INTO '${f.replace(/'/g, "''")}'`); fs.chmodSync(f, 0o600);
   const keep = Number(setting('security').backup_keep) || 14;
-  fs.readdirSync(BACKUP_DIR).filter(x => /^urri-\d{4}-\d{2}-\d{2}\.db$/.test(x)).sort().reverse().slice(keep).forEach(x => fs.rmSync(path.join(BACKUP_DIR, x)));
+  fs.readdirSync(backupDir()).filter(x => /^urri-\d{4}-\d{2}-\d{2}\.db$/.test(x)).sort().reverse().slice(keep).forEach(x => fs.rmSync(path.join(backupDir(), x)));
   return path.basename(f);
 }
 export async function pollInbox() {

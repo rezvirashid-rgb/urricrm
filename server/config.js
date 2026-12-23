@@ -8,13 +8,13 @@ const envFile = path.join(ROOT, '.env');
 if (fs.existsSync(envFile) && !process.env.URRI_IGNORE_ENV_FILE) process.loadEnvFile(envFile);
 
 export const DATA_DIR = path.resolve(ROOT, process.env.DATA_DIR || 'data');
-export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
-export const BACKUP_DIR = path.join(DATA_DIR, 'backups');
-for (const d of [DATA_DIR, UPLOAD_DIR, BACKUP_DIR]) fs.mkdirSync(d, { recursive: true });
+fs.mkdirSync(DATA_DIR, { recursive: true });
 
 export const PORT = Number(process.env.PORT || 4000);
 export const HOST = process.env.HOST || '127.0.0.1';
 export const BASE_URL = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+// SAAS=1 serves many agencies from one installation, each on its own address. Otherwise it is one agency's CRM.
+export const SAAS = process.env.SAAS === '1';
 export const SECURE = BASE_URL.startsWith('https://');
 
 // The master key encrypts passports, IDs, bank details, integration secrets and uploaded files.

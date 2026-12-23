@@ -16,7 +16,7 @@ import { runTrigger, test, workflowContext, emit } from '../events.js';
 import { canOpen, tempPassword } from '../hooks.js';
 import { hashPassword } from '../crypto.js';
 import { achievement, currentPeriod, periodRange, walletMove } from '../finance.js';
-import { BACKUP_DIR, BASE_URL } from '../config.js';
+import { backupDir, baseUrl } from '../tenant.js';
 
 export const r = express.Router();
 const filters = q => Object.fromEntries(['from', 'to', 'branch_id', 'team_id', 'user_id', 'destination', 'source', 'supplier_id', 'agent_id', 'customer_id', 'status', 'type', 'period_type', 'period', 'date', 'by'].filter(k => q[k]).map(k => [k, q[k]]));
@@ -103,7 +103,7 @@ r.get('/agents/:id/full', need('agents'), (req, res) => { const a = publicRow('a
 const portalAccess = (table, module, col, path) => (req, res) => {
   if (!can(req.user, module, 'edit')) throw forbidden(); const p = must(get(table, req.params.id), 'Record'); if (!p.email) throw bad('Add an email address first');
   if (req.body.enabled === false) { update(table, p.id, { portal_enabled: false }); endAllSessions('supplier', p.id); return res.json({ ok: true }); }
-  const pw = tempPassword(), url = `${BASE_URL}${path}`; update(table, p.id, { [col]: hashPassword(pw), ...(table === 'suppliers' ? { portal_enabled: true } : {}) }); endAllSessions(table === 'agents' ? 'agent' : 'supplier', p.id);
+  const pw = tempPassword(), url = `${baseUrl()}${path}`; update(table, p.id, { [col]: hashPassword(pw), ...(table === 'suppliers' ? { portal_enabled: true } : {}) }); endAllSessions(table === 'agents' ? 'agent' : 'supplier', p.id);
   if (live('email')) sendEmail({ to: p.email, subject: `Your ${setting('company').name} portal login`, text: `Sign in at ${url}\nEmail: ${p.email}\nPassword: ${pw}\nPlease change it after signing in.`, html: `<p>Sign in at <a href="${url}">${url}</a></p><p>Email: ${p.email}<br>Password: ${pw}</p><p>Please change it after signing in.</p>` }).catch(() => {});
   audit(req, 'password', table, p.id, `Portal login made for ${p.name || p.company}`); res.json({ email: p.email, password: pw, url, emailed: live('email') });
 };
@@ -113,7 +113,7 @@ r.post('/agents/:id/portal', portalAccess('agents', 'agents', 'password_hash', '
 r.post('/agents/:id/status', need('agents', 'approve'), (req, res) => {
   const a = fetchVisible(req.user, 'agents', req.params.id, 'Agent'), st = req.body.status; if (!['approved', 'rejected', 'suspended'].includes(st)) throw bad('Choose a status'); if (st === a.status) return res.json({ ok: true });
   const pw = st === 'approved' && !a.password_hash ? tempPassword() : null; update('agents', a.id, { status: st, ...(pw ? { password_hash: hashPassword(pw) } : {}) }); if (st !== 'approved') endAllSessions('agent', a.id);
-  if (live('email')) sendEmail({ to: a.email, subject: `Your ${setting('company').name} agent account`, text: st === 'approved' ? `Hi ${a.contact_name},\n\nYour agent account is approved. Sign in at ${BASE_URL}/agent with ${a.email}${pw ? ` and the password ${pw}` : ''}.` : `Hi ${a.contact_name},\n\nYour agent account is ${st}.${req.body.note ? `\n\n${String(req.body.note).slice(0, 500)}` : ''}` }).catch(() => {});
+  if (live('email')) sendEmail({ to: a.email, subject: `Your ${setting('company').name} agent account`, text: st === 'approved' ? `Hi ${a.contact_name},\n\nYour agent account is approved. Sign in at ${baseUrl()}/agent with ${a.email}${pw ? ` and the password ${pw}` : ''}.` : `Hi ${a.contact_name},\n\nYour agent account is ${st}.${req.body.note ? `\n\n${String(req.body.note).slice(0, 500)}` : ''}` }).catch(() => {});
   audit(req, 'update', 'agents', a.id, `${a.company}: ${st}${req.body.note ? ` (${String(req.body.note).slice(0, 200)})` : ''}`); res.json({ ok: true, password: pw, email: a.email, emailed: live('email') });
 });
 // Photos for packages, hotels and pages. These are public because customers see them.
@@ -124,7 +124,7 @@ r.post('/photos', upload.single('files'), (req, res) => {
 
 // ── Settings ────────────────────────────────────────────────────
 const SECTIONS = ['company', 'numbering', 'leads', 'sales', 'payment', 'cancellation_policy', 'terms', 'approvals', 'dropdowns', 'loyalty', 'security', 'chatbot', 'ivr', 'automation', 'website'];
-r.get('/settings', need('settings'), (req, res) => res.json({ ...Object.fromEntries(SECTIONS.map(k => [k, k === 'leads' && !can(req.user, 'settings', 'edit') ? { ...setting(k), api_key: '' } : setting(k)])), integrations: describeIntegrations(), base_url: BASE_URL, backups: isAdmin(req.user) ? backups() : [] }));
+r.get('/settings', need('settings'), (req, res) => res.json({ ...Object.fromEntries(SECTIONS.map(k => [k, k === 'leads' && !can(req.user, 'settings', 'edit') ? { ...setting(k), api_key: '' } : setting(k)])), integrations: describeIntegrations(), base_url: baseUrl(), backups: isAdmin(req.user) ? backups() : [] }));
 r.put('/settings/:key', need('settings', 'edit'), (req, res) => {
   const k = req.params.key, v = req.body.value, old = setting(k); if (!SECTIONS.includes(k)) throw bad('Unknown setting'); if (v === null || typeof v !== typeof old || Array.isArray(v) !== Array.isArray(old)) throw bad('Check the values');
   if (k === 'security') { if (!isAdmin(req.user)) throw forbidden('Only a Super Admin can change security settings'); if ((v.session_timeout_minutes ?? 60) < 5) throw bad('Use a timeout of at least 5 minutes'); if ((v.max_failed_logins ?? 5) < 3) throw bad('Allow at least 3 attempts'); v.ip_allowlist = (v.ip_allowlist || []).map(x => String(x).trim()).filter(Boolean); const wrong = v.ip_allowlist.find(x => !ipRuleOk(x)); if (wrong) throw bad(`"${wrong}" is not a network address`); if (!ipAllowed(clientIp(req), v.ip_allowlist)) throw bad(`Your own address ${clientIp(req)} is not in the list, so you would be locked out. Add it first.`); }
@@ -155,10 +155,10 @@ r.post('/currencies/refresh', need('settings', 'edit'), async (req, res) => {
   let n = 0; for (const c of rows('currencies')) { const x = table[c.code]; if (!x || c.code === base) continue; update('currencies', c.id, { rate: Number((1 / x).toPrecision(8)) }); insert('exchange_rates', { code: c.code, rate: Number((1 / x).toPrecision(8)), source: 'open.er-api.com' }); n++; }
   audit(req, 'update', 'currencies', null, `Exchange rates refreshed for ${n} currencies`); res.json({ updated: n });
 });
-const backups = () => fs.readdirSync(BACKUP_DIR).filter(f => f.endsWith('.zip') || f.endsWith('.db') || f.endsWith('.enc')).sort().reverse().map(f => ({ name: f, size: fs.statSync(path.join(BACKUP_DIR, f)).size, created_at: fs.statSync(path.join(BACKUP_DIR, f)).mtime.toISOString() }));
+const backups = () => fs.readdirSync(backupDir()).filter(f => f.endsWith('.zip') || f.endsWith('.db') || f.endsWith('.enc')).sort().reverse().map(f => ({ name: f, size: fs.statSync(path.join(backupDir(), f)).size, created_at: fs.statSync(path.join(backupDir(), f)).mtime.toISOString() }));
 const admin = (req, _res, next) => { if (!isAdmin(req.user)) throw forbidden(); next(); };
 r.post('/backups', admin, async (req, res) => { await backupNow(); audit(req, 'backup', 'settings', null, 'Backup made'); res.json(backups()); });
-r.get('/backups/:name', admin, (req, res) => { const n = path.basename(req.params.name); if (!backups().some(b => b.name === n)) throw bad('Backup not found'); audit(req, 'export', 'settings', null, `Downloaded backup ${n}`); res.download(path.join(BACKUP_DIR, n)); });
+r.get('/backups/:name', admin, (req, res) => { const n = path.basename(req.params.name); if (!backups().some(b => b.name === n)) throw bad('Backup not found'); audit(req, 'export', 'settings', null, `Downloaded backup ${n}`); res.download(path.join(backupDir(), n)); });
 r.post('/scheduler/run', admin, async (req, res) => { const out = []; for (const [k, fn] of Object.entries(steps)) { if (k === 'backup') continue; try { await fn(); out.push(k); } catch (e) { out.push(`${k}: ${e.message}`); } } res.json(out); });
 
 // ── Automation tools ────────────────────────────────────────────
@@ -192,7 +192,7 @@ export function anonymise(c) {
 export function icalFeed(req, res) {
   const u = row('users', 'WHERE ical_token=? AND active=1', String(req.params.token).replace(/\.ics$/, '')); if (!u) return res.status(404).send('Not found');
   const f = d => new Date(d).toISOString().replace(/[-:]|\.\d{3}/g, ''), e = s => String(s || '').replace(/([\\;,])/g, '\\$1').replace(/\r?\n/g, '\\n');
-  const ev = rows('tasks', "WHERE assigned_to=? AND status<>'cancelled' AND due_at>=? ORDER BY due_at LIMIT 1000", u.id, minutesFromNow(-60 * 24 * 60)).map(t => ['BEGIN:VEVENT', `UID:task-${t.id}@urri-crm`, `DTSTAMP:${f(t.updated_at || t.created_at)}`, `DTSTART:${f(t.due_at)}`, `DTEND:${f(+new Date(t.due_at) + 18e5)}`, `SUMMARY:${e(`${t.status === 'done' ? '✓ ' : ''}${t.type ? t.type + ': ' : ''}${t.title}`)}`, `DESCRIPTION:${e(`${t.notes || ''}\n${BASE_URL}/tasks`)}`, ...(t.remind_before ? ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Reminder', `TRIGGER:-PT${t.remind_before}M`, 'END:VALARM'] : []), 'END:VEVENT'].join('\r\n'));
+  const ev = rows('tasks', "WHERE assigned_to=? AND status<>'cancelled' AND due_at>=? ORDER BY due_at LIMIT 1000", u.id, minutesFromNow(-60 * 24 * 60)).map(t => ['BEGIN:VEVENT', `UID:task-${t.id}@urri-crm`, `DTSTAMP:${f(t.updated_at || t.created_at)}`, `DTSTART:${f(t.due_at)}`, `DTEND:${f(+new Date(t.due_at) + 18e5)}`, `SUMMARY:${e(`${t.status === 'done' ? '✓ ' : ''}${t.type ? t.type + ': ' : ''}${t.title}`)}`, `DESCRIPTION:${e(`${t.notes || ''}\n${baseUrl()}/tasks`)}`, ...(t.remind_before ? ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Reminder', `TRIGGER:-PT${t.remind_before}M`, 'END:VALARM'] : []), 'END:VEVENT'].join('\r\n'));
   res.type('text/calendar').send(['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Urri CRM//Tasks//EN', `X-WR-CALNAME:${e(setting('company').name)} tasks`, ...ev, 'END:VCALENDAR'].join('\r\n') + '\r\n');
 }
 export { sendMessage, normPhone, emit, canField, canSee, currentPeriod };

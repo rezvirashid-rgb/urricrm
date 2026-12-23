@@ -7,7 +7,7 @@ import { hashPassword, verifyPassword, newTotpSecret, verifyTotp, token, sha256 
 import { normEmail, normPhone, vapid, emailLayout } from '../comms.js';
 import { describeIntegrations, live, sendEmail, gateway } from '../integrations.js';
 import { ratesMap } from '../itineraries.js';
-import { BASE_URL } from '../config.js';
+import { baseUrl } from '../tenant.js';
 import { esc } from '../html.js';
 
 export const open = express.Router();   // before sign-in
@@ -47,7 +47,7 @@ open.post('/forgot', needHeader, (req, res) => {
   const u = row('users', 'WHERE lower(email)=? AND active=1', email);
   if (u) {
     const t = token(24); insert('otps', { kind: 'reset', identifier: String(u.id), code_hash: sha256(t), expires_at: minutesFromNow(60), attempts: 0 });
-    const link = `${BASE_URL}/reset?token=${t}`;
+    const link = `${baseUrl()}/reset?token=${t}`;
     sendEmail({ to: u.email, subject: 'Reset your password', html: emailLayout(`<p>Hi ${esc(u.name)},</p><p><a href="${link}">Set a new password</a>. The link works for one hour.</p><p>If you did not ask for this, ignore this email.</p>`), text: `Set a new password: ${link}` }).catch(() => {});
   }
   res.json({ ok: true, message: 'If that address has an account, a reset link is on its way.' });
@@ -68,8 +68,8 @@ const mini = u => ({ id: u.id, name: u.name, designation: u.designation, departm
 authed.get('/auth/me', (req, res) => {
   const u = req.user, r = u.role, co = setting('company');
   res.json({
-    user: { id: u.id, name: u.name, email: u.email, mobile: u.mobile, designation: u.designation || '', department: u.department, branch_id: u.branch_id, team_id: u.team_id, presence: u.presence || 'online', signature: u.signature, lang: u.lang || 'en', avatar_color: u.avatar_color, notification_prefs: u.notification_prefs || {}, dashboard_layout: u.dashboard_layout, twofa_enabled: u.twofa_enabled, must_change_password: u.must_change_password, role: r.name, permissions: r.permissions, visibility: r.visibility, hidden_fields: r.hidden_fields || [], dashboard: r.dashboard, calendar_url: `${BASE_URL}/calendar/${u.ical_token}.ics` },
-    need_2fa_setup: !!setting('security').require_2fa && !u.twofa_enabled, company: co, vapid: vapid().publicKey, base_url: BASE_URL,
+    user: { id: u.id, name: u.name, email: u.email, mobile: u.mobile, designation: u.designation || '', department: u.department, branch_id: u.branch_id, team_id: u.team_id, presence: u.presence || 'online', signature: u.signature, lang: u.lang || 'en', avatar_color: u.avatar_color, notification_prefs: u.notification_prefs || {}, dashboard_layout: u.dashboard_layout, twofa_enabled: u.twofa_enabled, must_change_password: u.must_change_password, role: r.name, permissions: r.permissions, visibility: r.visibility, hidden_fields: r.hidden_fields || [], dashboard: r.dashboard, calendar_url: `${baseUrl()}/calendar/${u.ical_token}.ics` },
+    need_2fa_setup: !!setting('security').require_2fa && !u.twofa_enabled, company: co, vapid: vapid().publicKey, base_url: baseUrl(),
     dropdowns: setting('dropdowns'), rules: { leads: { ...setting('leads'), api_key: undefined }, sales: setting('sales'), payment: setting('payment'), loyalty: setting('loyalty'), terms: setting('terms'), cancellation_policy: setting('cancellation_policy'), ivr: setting('ivr').options }, session_minutes: setting('security').session_timeout_minutes,
     live: Object.fromEntries(describeIntegrations().map(i => [i.key, i.live])), gateway: gateway(), rates: ratesMap(), notification_types: NOTIFICATION_TYPES,
     users: rows('users', 'ORDER BY name').map(mini), teams: rows('teams', 'ORDER BY name'), roles: rows('roles', 'ORDER BY id').map(x => ({ id: x.id, name: x.name, system: x.system })), branches: rows('branches', 'ORDER BY id'), stages: rows('pipeline_stages', 'ORDER BY position'), currencies: rows('currencies', 'WHERE active=1 ORDER BY code'), destinations: rows('destinations', 'ORDER BY name').map(d => ({ id: d.id, name: d.name, country: d.country, lat: d.lat, lng: d.lng, image: d.image })), places: all("SELECT city name, MIN(lat) lat, MIN(lng) lng FROM hotels WHERE lat IS NOT NULL AND city<>'' GROUP BY lower(city)"), custom_fields: rows('custom_fields', 'ORDER BY position'), tax_rules: rows('tax_rules', 'WHERE active=1'),

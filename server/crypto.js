@@ -1,14 +1,14 @@
 import crypto from 'node:crypto';
-import { MASTER_KEY } from './config.js';
+import { secretKey } from './tenant.js';
 
 export function encryptBuffer(buf) {
   const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv('aes-256-gcm', MASTER_KEY, iv);
+  const c = crypto.createCipheriv('aes-256-gcm', secretKey(), iv);
   const body = Buffer.concat([c.update(buf), c.final()]);
   return Buffer.concat([iv, c.getAuthTag(), body]);
 }
 export function decryptBuffer(buf) {
-  const d = crypto.createDecipheriv('aes-256-gcm', MASTER_KEY, buf.subarray(0, 12));
+  const d = crypto.createDecipheriv('aes-256-gcm', secretKey(), buf.subarray(0, 12));
   d.setAuthTag(buf.subarray(12, 28));
   return Buffer.concat([d.update(buf.subarray(28)), d.final()]);
 }

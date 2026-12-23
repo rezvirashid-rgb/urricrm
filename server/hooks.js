@@ -7,7 +7,7 @@ import { requestApproval, onDecision } from './approvals.js';
 import { emit } from './events.js';
 import { deleteFile } from './files.js';
 import { normPhone, normEmail, sendMessage } from './comms.js';
-import { BASE_URL } from './config.js';
+import { baseUrl } from './tenant.js';
 import { ticketAdded, visaMoved } from './orders.js';
 
 // ── Staff ───────────────────────────────────────────────────────
@@ -27,7 +27,7 @@ hook('users', {
     return { presence: 'online', languages: [], destinations: [], skills: [], ...d, mobile: normPhone(d.mobile), password_hash: hashPassword(req.tempPassword), must_change_password: true, ical_token: token(18), notification_prefs: {}, joined_on: d.joined_on || localDate(), avatar_color: d.avatar_color || ['#4902bc', '#257de0', '#d9622a', '#6a4ce2', '#a8416f', '#4b7a1c'][Math.floor(Math.random() * 6)] };
   },
   afterCreate(u, req) {
-    sendMessage({ channel: 'email', to: u.email, name: u.name, subject: `Your ${setting('company').name} CRM account`, body: `Hi ${u.name.split(' ')[0]},\n\nAn account was created for you.\n\nSign in: ${BASE_URL}\nEmail: ${u.email}\nTemporary password: ${req.tempPassword}\n\nYou will be asked to set your own password.`, ctx: {}, quiet: true });
+    sendMessage({ channel: 'email', to: u.email, name: u.name, subject: `Your ${setting('company').name} CRM account`, body: `Hi ${u.name.split(' ')[0]},\n\nAn account was created for you.\n\nSign in: ${baseUrl()}\nEmail: ${u.email}\nTemporary password: ${req.tempPassword}\n\nYou will be asked to set your own password.`, ctx: {}, quiet: true });
     // The password is shown once to the person who made the account, never stored in readable form.
     run("UPDATE messages SET body=replace(body, ?, '(sent)') WHERE address=? AND body LIKE '%Temporary password%' AND status<>'queued'", req.tempPassword, u.email);
   },

@@ -1,5 +1,5 @@
 // Payments, refunds, payables, commissions, incentives, ageing, reconciliation and accounting exports.
-import { get, insert, update, row, rows, val, all, run, now, tx, setting, nextNumber, addDays, daysBetween, localDate, round2, rateOf, convert } from './db.js';
+import { get, insert, update, row, rows, val, all, run, now, tx, setting, nextNumber, addDays, daysBetween, localDate, round2, rateOf, convert, clock, ymd } from './db.js';
 import { activity, audit, notify, usersWithRole, bad, must } from './core.js';
 import { hook } from './crud.js';
 import { emit } from './events.js';
@@ -135,9 +135,9 @@ export function payCommission(id, { reference, to_wallet }, user) {
 }
 export const periodRange = (type, period) => {
   if (type === 'quarterly') { const [y, q] = period.split('-Q'), m = (q - 1) * 3 + 1; return [`${y}-${String(m).padStart(2, '0')}-01`, addDays(new Date(Number(y), m + 2, 1, 12).toISOString().slice(0, 10), -1)]; }
-  const [y, m] = period.split('-').map(Number); return [`${period}-01`, localDate(new Date(y, m, 0))];
+  const [y, m] = period.split('-').map(Number); return [`${period}-01`, ymd(new Date(y, m, 0))];
 };
-export const currentPeriod = type => { const d = new Date(); return type === 'quarterly' ? `${d.getFullYear()}-Q${Math.floor(d.getMonth() / 3) + 1}` : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+export const currentPeriod = type => { const d = clock(); return type === 'quarterly' ? `${d.getFullYear()}-Q${Math.floor(d.getMonth() / 3) + 1}` : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 export function achievement({ user_id, team_id, branch_id, from, to }) {
   const w = ["status<>'cancelled'", 'date(created_at)>=?', 'date(created_at)<=?'], p = [from, to];
   if (user_id) { w.push('owner_id=?'); p.push(user_id); }

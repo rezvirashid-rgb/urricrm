@@ -8,7 +8,7 @@ import { linkPaid, confirmFromGateway } from '../finance.js';
 import { createQuery } from '../sales.js';
 import { storeFile } from '../files.js';
 import { safeEqual, token } from '../crypto.js';
-import { BASE_URL } from '../config.js';
+import { baseUrl, keepAgency } from '../tenant.js';
 import { esc } from '../html.js';
 import { pickLead } from './public.js';
 
@@ -61,20 +61,20 @@ hooksIn.post('/leads', safe((req, res) => {
 const settle = (l, id, gateway, amount, currency) => { if (!l || l.status === 'paid') return; if (currency && String(currency).toUpperCase() !== l.currency) throw new Error('Currency does not match'); if (amount !== undefined && Number(amount) !== minorUnits(l.amount, l.currency)) throw new Error('Amount does not match the payment link'); linkPaid(l, { gateway, gateway_id: id }); };
 hooksIn.post('/stripe', safe((req, res) => { const c = cfg('payments'); if (!c.stripe_webhook_secret || !stripeSignatureOk(raw(req), req.headers['stripe-signature'], c.stripe_webhook_secret)) return fail(res, 400); const e = req.body, s = e.data?.object || {}; if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(e.type) && s.payment_status === 'paid') settle(row('payment_links', 'WHERE gateway_id=? OR token=?', s.id, s.client_reference_id || '-'), s.payment_intent || s.id, 'stripe', s.amount_total, s.currency); res.json({ received: true }); }));
 // SSLCommerz sends a notice (IPN). It only tells us to look: the result comes from SSLCommerz itself.
-hooksIn.post('/sslcommerz', express.urlencoded({ extended: false }), safe(async (req, res) => { limit(`ipn:${clientIp(req)}`, 120, 60); const l = row('payment_links', "WHERE gateway='sslcommerz' AND gateway_id=?", String(req.body?.tran_id || '-')); if (!l) return fail(res, 404); if (l.status === 'active') await confirmFromGateway(l); res.json({ received: true }); }));
+hooksIn.post('/sslcommerz', keepAgency(express.urlencoded({ extended: false })), safe(async (req, res) => { limit(`ipn:${clientIp(req)}`, 120, 60); const l = row('payment_links', "WHERE gateway='sslcommerz' AND gateway_id=?", String(req.body?.tran_id || '-')); if (!l) return fail(res, 404); if (l.status === 'active') await confirmFromGateway(l); res.json({ received: true }); }));
 
 // ── Telephone (Twilio) ──────────────────────────────────────────
-hooksIn.use(['/voice', '/sms-status', '/sms'], express.urlencoded({ extended: false }));
+hooksIn.use(['/voice', '/sms-status', '/sms'], keepAgency(express.urlencoded({ extended: false })));
 const tw = name => (req, res, next) => { const c = cfg(name); if (!c.auth_token || !twilioSignatureOk(req, c.auth_token)) return fail(res); next(); };
 const xml = (res, s) => res.type('text/xml').send(`<?xml version="1.0" encoding="UTF-8"?><Response>${s}</Response>`);
 hooksIn.post('/voice', tw('voice'), safe((req, res) => {
   const v = setting('ivr'), b = req.body, menu = v.enabled && !b.Digits && !req.query.go;
-  if (menu) return xml(res, `<Gather numDigits="1" timeout="6" action="${BASE_URL}/webhooks/voice?go=1"><Say>${esc(`${v.greeting} ${v.options.map(o => `For ${o.label}, press ${o.digit}.`).join(' ')}`)}</Say></Gather><Redirect>${BASE_URL}/webhooks/voice?go=1</Redirect>`);
+  if (menu) return xml(res, `<Gather numDigits="1" timeout="6" action="${baseUrl()}/webhooks/voice?go=1"><Say>${esc(`${v.greeting} ${v.options.map(o => `For ${o.label}, press ${o.digit}.`).join(' ')}`)}</Say></Gather><Redirect>${baseUrl()}/webhooks/voice?go=1</Redirect>`);
   const c = incomingCall({ channel: 'voice', from: b.From, provider_id: b.CallSid, ivr_choice: b.Digits }), nums = callTargets(c, b.Digits).map(id => normPhone(get('users', id)?.mobile)).filter(Boolean).slice(0, 5);
   if (!nums.length) { finishCall(c.id, { status: 'missed' }); return xml(res, '<Say>Sorry, everyone is busy. We will call you back shortly.</Say><Hangup/>'); }
-  xml(res, `<Dial timeout="25" record="record-from-answer" recordingStatusCallback="${BASE_URL}/webhooks/voice/status?call=${c.id}" action="${BASE_URL}/webhooks/voice/status?call=${c.id}&amp;end=1">${nums.map(n => `<Number>${esc(n)}</Number>`).join('')}</Dial>`);
+  xml(res, `<Dial timeout="25" record="record-from-answer" recordingStatusCallback="${baseUrl()}/webhooks/voice/status?call=${c.id}" action="${baseUrl()}/webhooks/voice/status?call=${c.id}&amp;end=1">${nums.map(n => `<Number>${esc(n)}</Number>`).join('')}</Dial>`);
 }));
-hooksIn.post('/voice/bridge', tw('voice'), safe((req, res) => { const c = get('calls', req.query.call); if (!c) return xml(res, '<Hangup/>'); update('calls', c.id, { status: 'in_progress' }); xml(res, `<Dial callerId="${esc(cfg('voice').from)}" record="record-from-answer" recordingStatusCallback="${BASE_URL}/webhooks/voice/status?call=${c.id}" action="${BASE_URL}/webhooks/voice/status?call=${c.id}&amp;end=1"><Number>${esc(c.number)}</Number></Dial>`); }));
+hooksIn.post('/voice/bridge', tw('voice'), safe((req, res) => { const c = get('calls', req.query.call); if (!c) return xml(res, '<Hangup/>'); update('calls', c.id, { status: 'in_progress' }); xml(res, `<Dial callerId="${esc(cfg('voice').from)}" record="record-from-answer" recordingStatusCallback="${baseUrl()}/webhooks/voice/status?call=${c.id}" action="${baseUrl()}/webhooks/voice/status?call=${c.id}&amp;end=1"><Number>${esc(c.number)}</Number></Dial>`); }));
 hooksIn.post('/voice/status', tw('voice'), safe(async (req, res) => {
   const c = get('calls', req.query.call), b = req.body; if (!c) return xml(res, '');
   if (b.RecordingUrl && b.RecordingSid) { try { const f = await downloadRecording(b.RecordingUrl), d = storeFile(f, `call-${c.id}.mp3`, { entity_type: 'calls', entity_id: c.id, category: 'Voice note' }); update('calls', c.id, { recording_id: d.id }); } catch (e) { console.error('Recording not saved:', e.message); } }

@@ -2,7 +2,8 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, SECURE, UPLOAD_DIR } from './config.js';
+import { ROOT, SECURE } from './config.js';
+
 import { HttpError, requireStaff } from './core.js';
 import { crud } from './crud.js';
 import { open, authed } from './routes/auth.js';
@@ -63,6 +64,6 @@ export function createApp() {
     if (req.originalUrl.startsWith('/api') || req.headers['x-requested-with']) return res.status(status).json({ error: msg, ...(err.extra || {}) });
     res.status(status).send(page('Sorry', `<section class="wrap narrow msg"><h1>Sorry</h1><p>${String(msg).replace(/[<&]/g, c => ({ '<': '&lt;', '&': '&amp;' }[c]))}</p></section>`));
   });
-  void UPLOAD_DIR;
+
   return app;
 }

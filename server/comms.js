@@ -3,12 +3,12 @@ import crypto from 'node:crypto';
 import * as webpushNs from 'web-push';
 const webpush = webpushNs.default || webpushNs['module.exports'] || webpushNs;
 import { logoFor } from '../shared/brand.js';
-import { get, insert, update, row, rows, val, run, one, all, now, setting, setSetting, minutesFromNow, addDays, localDate } from './db.js';
+import { get, insert, update, row, rows, val, run, one, all, now, setting, setSetting, minutesFromNow, addDays, localDate, ymd } from './db.js';
 import { activity, notify, onNotify, broadcast, sendTo, isConnected, managersOf, usersWithRole, bad } from './core.js';
 import { live, sendEmail, sendWhatsApp, sendSms, placeCall, cfg } from './integrations.js';
 import { esc, nl2br, linkify, money, fmtDate, stripHtml, color } from './html.js';
 import { token } from './crypto.js';
-import { BASE_URL, MASTER_KEY } from './config.js';
+import { baseUrl, secretKey } from './tenant.js';
 import { readFile } from './files.js';
 import { renderPdf } from './pdf.js';
 import { createQuery, markContacted, rescore } from './sales.js';
@@ -48,21 +48,21 @@ export function mergeContext({ query_id, booking_id, customer_id, quote_id, itin
   const inv = b && row('invoices', "WHERE booking_id=? AND type<>'credit_note' ORDER BY id DESC", b.id);
   return {
     name, first_name: name.split(' ')[0], company: c.name, company_phone: c.phone, consultant: owner?.name || c.name, consultant_phone: owner?.mobile || c.phone, query_ref: qr?.ref, destination: (b?.destinations || it?.destinations || qr?.destinations || []).join(', '),
-    itinerary_title: it?.title, itinerary_link: it?.share_token ? `${BASE_URL}/i/${it.share_token}` : '', quote_ref: q?.ref, valid_until: fmtDate(q?.valid_until), booking_ref: b?.ref, trip: b?.title || it?.title, start_date: fmtDate(b?.start_date || it?.start_date || qr?.travel_date),
-    amount: b ? money(due ? due.amount - (due.paid || 0) : b.grand_total, b.currency) : q ? money(q.grand_total, q.currency) : '', balance: b ? money(b.grand_total - (b.paid_total || 0), b.currency) : '', due_date: fmtDate(due?.due_date || b?.start_date), payment_link: link ? `${BASE_URL}/pay/${link.token}` : `${BASE_URL}/portal`,
-    invoice_ref: inv?.ref, kit_link: b?.kit_token ? `${BASE_URL}/kit/${b.kit_token}` : '', feedback_link: fb ? `${BASE_URL}/f/${fb.token}` : '', review_link: c.google_review_url || c.social_review_url || '', portal_link: `${BASE_URL}/portal`, website: `${BASE_URL}/site`, ...extra
+    itinerary_title: it?.title, itinerary_link: it?.share_token ? `${baseUrl()}/i/${it.share_token}` : '', quote_ref: q?.ref, valid_until: fmtDate(q?.valid_until), booking_ref: b?.ref, trip: b?.title || it?.title, start_date: fmtDate(b?.start_date || it?.start_date || qr?.travel_date),
+    amount: b ? money(due ? due.amount - (due.paid || 0) : b.grand_total, b.currency) : q ? money(q.grand_total, q.currency) : '', balance: b ? money(b.grand_total - (b.paid_total || 0), b.currency) : '', due_date: fmtDate(due?.due_date || b?.start_date), payment_link: link ? `${baseUrl()}/pay/${link.token}` : `${baseUrl()}/portal`,
+    invoice_ref: inv?.ref, kit_link: b?.kit_token ? `${baseUrl()}/kit/${b.kit_token}` : '', feedback_link: fb ? `${baseUrl()}/f/${fb.token}` : '', review_link: c.google_review_url || c.social_review_url || '', portal_link: `${baseUrl()}/portal`, website: `${baseUrl()}/site`, ...extra
   };
 }
 export const fill = (text, ctx, escape) => String(text || '').replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k) => { const v = ctx[k] ?? ''; return escape ? esc(v) : v; });
 const isHtml = s => /<(p|div|table|h\d|br|a|ul|strong|b|img)\b/i.test(s || '');
 
 export function emailLayout(inner, sender) {
-  const c = setting('company'), l = logoFor(c, true), head = l.named ? `<img src="${BASE_URL}/img/logo-white.png" alt="${esc(c.name)}" height="62" style="height:62px;display:block;color:#ffffff;font-size:18px;font-weight:bold">` : esc(c.name);
+  const c = setting('company'), l = logoFor(c, true), head = l.named ? `<img src="${baseUrl()}/img/logo-white.png" alt="${esc(c.name)}" height="62" style="height:62px;display:block;color:#ffffff;font-size:18px;font-weight:bold">` : esc(c.name);
   return `<!doctype html><html><body style="margin:0;background:#f6f3fc;font-family:Poppins,Arial,Helvetica,sans-serif;color:#221838"><table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px"><table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:10px;overflow:hidden"><tr><td style="background:${color(c.accent)};border-bottom:3px solid ${color(c.highlight, '#f97171')};color:#fff;padding:14px 24px;font-size:18px;font-weight:bold">${head}</td></tr><tr><td style="padding:24px;font-size:15px;line-height:1.6">${inner}${sender?.signature ? `<div style="margin-top:20px;padding-top:14px;border-top:1px solid #e7e3f1;color:#574d6e;font-size:13px">${isHtml(sender.signature) ? sender.signature : nl2br(sender.signature)}</div>` : ''}</td></tr><tr><td style="padding:14px 24px;background:#faf8fe;color:#6c6383;font-size:12px">${esc([c.name, c.address, c.phone, c.email].filter(Boolean).join(' · '))}</td></tr></table></td></tr></table></body></html>`;
 }
-export const signUrl = (t, u) => crypto.createHmac('sha256', MASTER_KEY).update(t + u).digest('base64url').slice(0, 16);
+export const signUrl = (t, u) => crypto.createHmac('sha256', secretKey()).update(t + u).digest('base64url').slice(0, 16);
 function trackLinks(html, t) {
-  return html.replace(/href="(https?:\/\/[^"]+)"/g, (_, u) => { const url = u.replace(/&amp;/g, '&'); return `href="${BASE_URL}/t/c/${t}?u=${encodeURIComponent(url)}&s=${signUrl(t, url)}"`; }) + `<img src="${BASE_URL}/t/o/${t}.gif" width="1" height="1" alt="">`;
+  return html.replace(/href="(https?:\/\/[^"]+)"/g, (_, u) => { const url = u.replace(/&amp;/g, '&'); return `href="${baseUrl()}/t/c/${t}?u=${encodeURIComponent(url)}&s=${signUrl(t, url)}"`; }) + `<img src="${baseUrl()}/t/o/${t}.gif" width="1" height="1" alt="">`;
 }
 
 // ── Conversations ───────────────────────────────────────────────
@@ -127,7 +127,7 @@ async function doDispatch(id) {
   } else if (m.channel === 'email') {
     const files = await mediaFiles(m.media);
     const inner = isHtml(m.body) ? m.body : linkify(nl2br(m.body));
-    const pid = await sendEmail({ to: m.address, subject: m.subject, html: trackLinks(emailLayout(inner + (m.campaign_id ? `<p style="margin-top:24px;font-size:12px;color:#6b7b8c">You receive this because you agreed to hear from us. <a href="${BASE_URL}/t/u/${m.token}?s=${signUrl(m.token, 'unsubscribe')}">Unsubscribe</a></p>` : ''), sender), m.token), text: stripHtml(m.body), attachments: files.map(f => ({ filename: f.name, content: f.buffer, contentType: f.mime })), fromName: sender ? `${sender.name}, ${setting('company').name}` : undefined });
+    const pid = await sendEmail({ to: m.address, subject: m.subject, html: trackLinks(emailLayout(inner + (m.campaign_id ? `<p style="margin-top:24px;font-size:12px;color:#6b7b8c">You receive this because you agreed to hear from us. <a href="${baseUrl()}/t/u/${m.token}?s=${signUrl(m.token, 'unsubscribe')}">Unsubscribe</a></p>` : ''), sender), m.token), text: stripHtml(m.body), attachments: files.map(f => ({ filename: f.name, content: f.buffer, contentType: f.mime })), fromName: sender ? `${sender.name}, ${setting('company').name}` : undefined });
     update('messages', id, { status: 'sent', provider: 'smtp', provider_id: pid });
   } else if (m.channel === 'whatsapp') {
     const conv = get('conversations', m.conversation_id), tpl = (m.media || []).find(x => x.type === 'template'), files = await mediaFiles(m.media);
@@ -211,7 +211,7 @@ function runChatbot(conv, q, text, fresh) {
   if (!st) return;
   const key = bot.questions[st.step]?.key, p = parseEnquiry(text), patch = {};
   if (key === 'destination') patch.destinations = p.destinations || text.split(/,|\band\b|\//i).map(s => s.trim()).filter(Boolean).slice(0, 5);
-  else if (key === 'travel_month') { const d = new Date(text); if (/\d{4}/.test(text) && !Number.isNaN(+d)) patch.travel_date = localDate(d); else if (p.travel_month) patch.travel_month = p.travel_month; }
+  else if (key === 'travel_month') { const d = new Date(text); if (/\d{4}/.test(text) && !Number.isNaN(+d)) patch.travel_date = ymd(d); else if (p.travel_month) patch.travel_month = p.travel_month; }
   else if (key === 'pax') { const nums = text.match(/\d+/g); patch.adults = p.adults ?? (nums ? +nums[0] : undefined); patch.children = p.children ?? (nums?.[1] ? +nums[1] : undefined); }
   else if (key === 'budget') { const b = parseEnquiry('budget ' + text).budget_max; if (b) patch.budget_max = b; }
   for (const k in patch) if (patch[k] === undefined) delete patch[k];
@@ -283,9 +283,9 @@ export function vapid() {
 onNotify((u, pref, n) => {
   if (pref.push) for (const s of rows('push_subscriptions', 'WHERE user_id=?', u.id)) {
     const v = vapid();
-    webpush.sendNotification(s.subscription, JSON.stringify(n), { vapidDetails: { subject: BASE_URL.startsWith('https') ? BASE_URL : 'mailto:crm@localhost.localdomain', publicKey: v.publicKey, privateKey: v.privateKey }, timeout: 10000 }).catch(e => { if ([404, 410].includes(e.statusCode)) run('DELETE FROM push_subscriptions WHERE id=?', s.id); });
+    webpush.sendNotification(s.subscription, JSON.stringify(n), { vapidDetails: { subject: baseUrl().startsWith('https') ? baseUrl() : 'mailto:crm@localhost.localdomain', publicKey: v.publicKey, privateKey: v.privateKey }, timeout: 10000 }).catch(e => { if ([404, 410].includes(e.statusCode)) run('DELETE FROM push_subscriptions WHERE id=?', s.id); });
   }
-  const link = n.link ? `${BASE_URL}${n.link}` : '';
+  const link = n.link ? `${baseUrl()}${n.link}` : '';
   if (pref.email && u.email && live('email')) sendEmail({ to: u.email, subject: n.title, html: emailLayout(`<p><strong>${esc(n.title)}</strong></p><p>${nl2br(n.body)}</p>${link ? `<p><a href="${esc(link)}">Open in the CRM</a></p>` : ''}`), text: `${n.title}\n${n.body}\n${link}` }).catch(() => {});
   if (pref.whatsapp && u.mobile && live('whatsapp')) sendWhatsApp({ to: normPhone(u.mobile), body: `${n.title}\n${n.body}\n${link}` }).catch(() => {});
 });

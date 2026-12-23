@@ -9,7 +9,7 @@ import { holdInventory, releaseInventory, quoteService, seatCounts } from './inv
 import { requestApproval, onDecision } from './approvals.js';
 import { sendMessage } from './comms.js';
 import { computeTaxes, cancellationCharge, occupancy, mergeTaxes, spread } from '../shared/pricing.js';
-import { BASE_URL } from './config.js';
+import { baseUrl } from './tenant.js';
 import { fmtDate } from './html.js';
 import { pricePackage, taxRules, taxScope, homeOf, reprice } from './itineraries.js';
 
@@ -110,7 +110,7 @@ export function sendSupplierRequests(bookingId, user, serviceId) {
   return list.length;
 }
 export function supplierMessage(b, s, sup, user, reminder) {
-  const body = `${reminder ? 'Reminder: we are still waiting for your confirmation.\n\n' : ''}Dear ${sup.name},\n\nPlease confirm this booking.\nReference: ${b.ref}\nService: ${s.title}\n${s.details ? `Details: ${s.details}\n` : ''}Date: ${s.date}${s.end_date && s.end_date !== s.date ? ` to ${s.end_date}` : ''}\nGuests: ${b.adults} adults${b.children ? `, ${b.children} children` : ''}${b.infants ? `, ${b.infants} infants` : ''}\nLead guest: ${get('customers', b.customer_id)?.name || ''}\n\n${sup.portal_enabled ? `Confirm online: ${BASE_URL}/supplier\n\n` : 'Reply with your confirmation number.\n\n'}${setting('company').name}`;
+  const body = `${reminder ? 'Reminder: we are still waiting for your confirmation.\n\n' : ''}Dear ${sup.name},\n\nPlease confirm this booking.\nReference: ${b.ref}\nService: ${s.title}\n${s.details ? `Details: ${s.details}\n` : ''}Date: ${s.date}${s.end_date && s.end_date !== s.date ? ` to ${s.end_date}` : ''}\nGuests: ${b.adults} adults${b.children ? `, ${b.children} children` : ''}${b.infants ? `, ${b.infants} infants` : ''}\nLead guest: ${get('customers', b.customer_id)?.name || ''}\n\n${sup.portal_enabled ? `Confirm online: ${baseUrl()}/supplier\n\n` : 'Reply with your confirmation number.\n\n'}${setting('company').name}`;
   for (const channel of ['email', 'whatsapp']) sendMessage({ channel, to: channel === 'email' ? sup.email : sup.mobile, name: sup.name, subject: `${reminder ? 'Reminder: ' : ''}Booking request ${b.ref}: ${s.title}`, body, ctx: {}, links: { supplier_id: sup.id, booking_id: b.id }, user, quiet: true });
 }
 export function respondService(serviceId, { confirm, confirmation_no, reason }, { user, supplier } = {}) {
