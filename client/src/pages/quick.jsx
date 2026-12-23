@@ -1,6 +1,7 @@
 // Forms and actions used from many screens.
 import { useEffect, useState } from 'react';
-import { get, post, put, run, t, money, exact, copy, useApi, localDate, wa, qs, human } from '../lib.jsx';
+import { accountField } from './money.jsx';
+import { get, meOf, post, put, run, t, money, exact, copy, useApi, localDate, wa, qs, human } from '../lib.jsx';
 import { ask, open, Btn, Modal, Form, Field, f, Load, Badge, useOptions } from '../ui.jsx';
 import { editRecord } from '../entities.jsx';
 
@@ -25,7 +26,7 @@ export const customerFields = me => [
   f('billing_entities', 'Billing names', 'rows', { add: 'Add billing name', cols: [f('name', 'Name', 'text', { req: 1 }), f('tax_no', 'Tax number'), f('address', 'Address')], show: v => v.type === 'corporate' }), f('preferences', 'Preferences', 'obj', { cols: [f('diet', 'Food'), f('room', 'Room'), f('airline', 'Flight seat or airline'), f('hotel', 'Hotel')] }), f('', 'Agreed to receive offers on', 'head'), f('opt_whatsapp', 'WhatsApp', 'bool'), f('opt_email', 'Email', 'bool'), f('opt_sms', 'SMS', 'bool'), f('notes', 'Notes', 'area'), ...customFields(me, 'customers')
 ];
 export const newCustomer = v => get('/auth/me').then(me => ask({ title: v?.id ? 'Edit customer' : 'New customer', wide: true, fields: customerFields(me), value: unpackCustom({ type: 'individual', country: me.company.home_country, ...v }), submit: x => { if (!x.mobile && !x.email) throw new Error(t('Enter a mobile number or an email')); const b = Object.fromEntries(Object.entries(packCustom(x)).filter(([k]) => !k.startsWith('_') && !['id', 'created_at', 'updated_at'].includes(k))); return v?.id ? put(`/r/customers/${v.id}`, b) : post('/r/customers', b); } }));
-export const newPayment = v => ask({ title: 'Record a payment', yes: 'Record payment', fields: [!v?.booking_id && f('booking_id', 'Booking', 'ref', { ref: 'bookings', req: 1, full: true, label: r => `${r.ref} · ${r.title} · ${r._customer_id || ''}` }), f('amount', 'Amount', 'number', { req: 1, min: 0.01, hint: v?.currency ? `${t('Currency')}: ${v.currency}` : 'In the booking currency' }), f('mode', 'Method', 'select', { req: 1, o: m => m.rules.payment.modes }), f('date', 'Date', 'date', { req: 1 }), f('reference', 'Reference'), f('notes', 'Notes', 'area')].filter(Boolean), value: { mode: 'Bank Transfer', date: localDate(), ...v }, submit: x => post('/payments', { ...x, currency: undefined }) });
+export const newPayment = async v => { const x = await accountField(await get('/auth/me').then(meOf)); return ask({ title: 'Record a payment', yes: 'Record payment', fields: [!v?.booking_id && f('booking_id', 'Booking', 'ref', { ref: 'bookings', req: 1, full: true, label: r => `${r.ref} · ${r.title} · ${r._customer_id || ''}` }), f('amount', 'Amount', 'number', { req: 1, min: 0.01, hint: v?.currency ? `${t('Currency')}: ${v.currency}` : 'In the booking currency' }), f('mode', 'Method', 'select', { req: 1, o: m => m.rules.payment.modes }), ...x.fields, f('date', 'Date', 'date', { req: 1 }), f('reference', 'Reference'), f('notes', 'Notes', 'area')].filter(Boolean), value: { mode: 'Bank Transfer', date: localDate(), ...v }, submit: y => post('/payments', { ...y, currency: undefined }) }); };
 
 // Sends a WhatsApp, SMS or email from any record. links: { query_id | customer_id | booking_id | supplier_id }
 export const compose = p => open(close => <Compose {...p} close={close} />);

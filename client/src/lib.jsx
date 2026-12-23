@@ -36,8 +36,9 @@ export const useEvent = (name, fn) => { const f = useRef(fn); f.current = fn; us
 
 // ── Signed-in person ────────────────────────────────────────────
 export const Me = createContext(null);
-export function useMe() {
-  const m = useContext(Me); if (!m) return null; const u = m.user;
+export const useMe = () => meOf(useContext(Me));
+export function meOf(m) {
+  if (!m) return null; const u = m.user;
   const admin = u.permissions === '*', off = feature => !!m.plan?.features && !m.plan.features.includes(feature);
   return { ...m, admin, has: x => !off(x), can: (mod, a = 'view') => !(featureOf(mod) && off(featureOf(mod))) && (admin || !!u.permissions?.[mod]?.includes(a)), sees: g => admin || !(u.hidden_fields || []).includes(g), userName: id => m.users.find(x => x.id === id)?.name };
 }

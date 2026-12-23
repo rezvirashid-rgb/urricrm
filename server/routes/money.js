@@ -19,7 +19,7 @@ r.get('/money/accounts/:id', ...see, async (req, res) => {
   if (!req.query.format) return res.json({ account: withLabels('money_accounts', overview([a]))[0], from, to, ...s, closes: withLabels('day_closes', rows('day_closes', 'WHERE account_id=? ORDER BY date DESC LIMIT 60', a.id)) });
   if (!can(req.user, 'finance', 'export')) throw bad('Your role cannot export'); audit(req, 'export', 'money_accounts', a.id, `Exported statement of ${a.name}`);
   const columns = [['date', 'Date'], ['text', 'What'], ['reference', 'Reference'], ['in', 'In'], ['out', 'Out'], ['balance', 'Balance']].map(([key, label]) => ({ key, label })), data = [{ date: from, text: 'Balance before', balance: s.opening }, ...s.lines], title = `Statement ${a.name}`;
-  if (req.query.format === 'pdf') return sendBuffer(res, await renderPdf('table', null, { title, sub: `${from} to ${to}, ${a.currency}`, header: columns.map(c => c.label), rows: data.map(x => columns.map(c => x[c.key] ?? '')) }), `${title.replace(/\W+/g, '-').toLowerCase()}.pdf`, 'application/pdf');
+  if (req.query.format === 'pdf') return sendBuffer(res, await renderPdf('table', null, { title, sub: `${from} to ${to}, ${a.currency}`, header: columns.map(c => c.label), data: data.map(x => columns.map(c => x[c.key] ?? '')) }), `${title.replace(/\W+/g, '-').toLowerCase()}.pdf`, 'application/pdf');
   const f = await exportTable(req.query.format, { title, columns, rows: data }); sendBuffer(res, Buffer.from(f.data), f.name, f.mime);
 });
 r.post('/money/transfer', ...add, (req, res) => res.status(201).json(transfer(acc(req, req.body.from_id), acc(req, req.body.to_id), req.body, req.user)));
