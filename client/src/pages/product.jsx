@@ -37,7 +37,7 @@ export function DayEditor({ option, onChange, trip, priced, readOnly }) {
       {!readOnly && <div><Btn sm icon={Plus} onClick={() => { picker(i); }}>Add service</Btn></div>}</div></section>)}
     {!readOnly && <Btn icon={Plus} onClick={() => setDays([...days, { id: uid(), title: '', city: days.at(-1)?.city || '', description: '', meals: [], services: [] }])}>Add day</Btn>}</div>;
 }
-const pickQ = q => ({ ...(q.cost !== undefined ? { cost: q.cost } : {}), currency: q.currency, supplier_id: q.supplier_id, details: q.details, description: q.description, image: q.image, params: q.params || {}, warnings: q.warnings || [], stars: q.stars });
+const pickQ = q => ({ ...(q.cost !== undefined ? { cost: q.cost } : {}), currency: q.currency, supplier_id: q.supplier_id, details: q.details, description: q.description, image: q.image, params: q.params || {}, warnings: q.warnings || [], stars: q.stars, ...(q.markup_type ? { markup_type: q.markup_type, markup_value: q.markup_value } : {}) });
 const dayForm = d => ask({ title: `${t('Day')} ${d.day}`, side: true, fields: [f('title', 'Title', 'text', { full: true }), f('city', 'City', 'text', { hint: 'Fills in the standard text for this place when the description is empty' }), f('meals', 'Meals included', 'checks', { o: ['Breakfast', 'Lunch', 'Dinner'] }), f('description', 'Description', 'area', { rows: 8 }), f('image', 'Photo', 'image'), f('internal_note', 'Internal note', 'area', { hint: 'Customers never see this' })], value: d, yes: 'Done', submit: v => v });
 
 // Inventory search. Items can be dragged on to a day, or picked.

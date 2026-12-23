@@ -22,5 +22,48 @@ const NE = {
   Active: 'सक्रिय', Pending: 'बाँकी', Confirmed: 'पुष्टि भयो', Completed: 'सम्पन्न', Cancelled: 'रद्द', Draft: 'मस्यौदा', Sent: 'पठाइयो', Accepted: 'स्वीकृत'
 };
 const I = { hi: 0, bn: 1, es: 2, fr: 3 }; let lang = 'en';
+// Added with cash and bank, vendor prices, passports, driver jobs and company accounts: Hindi, Bangla, Spanish, French, Nepali.
+const MORE = {
+  'New sale': ['नई बिक्री', 'নতুন বিক্রয়', 'Nueva venta', 'Nouvelle vente', 'नयाँ बिक्री'],
+  'Cash and bank': ['नकद और बैंक', 'নগদ ও ব্যাংক', 'Caja y banco', 'Caisse et banque', 'नगद र बैंक'],
+  'Vendor prices': ['वेंडर के दाम', 'ভেন্ডরের দাম', 'Precios de proveedores', 'Prix fournisseurs', 'विक्रेताको मूल्य'],
+  'Sent by vendors': ['वेंडर से आए', 'ভেন্ডর থেকে পাঠানো', 'Enviados por proveedores', 'Envoyés par les fournisseurs', 'विक्रेताले पठाएका'],
+  'My prices': ['मेरे दाम', 'আমার দাম', 'Mis precios', 'Mes prix', 'मेरो मूल्य'],
+  'Add a price': ['दाम जोड़ें', 'দাম যোগ করুন', 'Añadir precio', 'Ajouter un prix', 'मूल्य थप्नुहोस्'],
+  'Send to the agency': ['एजेंसी को भेजें', 'এজেন্সিতে পাঠান', 'Enviar a la agencia', 'Envoyer à l’agence', 'एजेन्सीमा पठाउनुहोस्'],
+  'Approve': ['मंज़ूर करें', 'অনুমোদন', 'Aprobar', 'Approuver', 'स्वीकृत गर्नुहोस्'],
+  'Reject': ['अस्वीकार करें', 'বাতিল', 'Rechazar', 'Refuser', 'अस्वीकार गर्नुहोस्'],
+  'Passports we hold': ['हमारे पास पासपोर्ट', 'আমাদের কাছে থাকা পাসপোর্ট', 'Pasaportes en custodia', 'Passeports en notre possession', 'हामीसँग भएका राहदानी'],
+  'Passports received': ['पासपोर्ट मिले', 'পাসপোর্ট গ্রহণ', 'Pasaportes recibidos', 'Passeports reçus', 'राहदानी प्राप्त'],
+  'Passports': ['पासपोर्ट', 'পাসপোর্ট', 'Pasaportes', 'Passeports', 'राहदानी'],
+  'In our office': ['हमारे कार्यालय में', 'আমাদের অফিসে', 'En nuestra oficina', 'Dans notre bureau', 'हाम्रो कार्यालयमा'],
+  'With a visa agent': ['वीज़ा एजेंट के पास', 'ভিসা এজেন্টের কাছে', 'Con un gestor de visados', 'Chez un agent de visa', 'भिसा एजेन्टसँग'],
+  'At the embassy': ['दूतावास में', 'দূতাবাসে', 'En la embajada', 'À l’ambassade', 'दूतावासमा'],
+  'On the way': ['रास्ते में', 'পথে আছে', 'En camino', 'En route', 'बाटोमा'],
+  'With the customer': ['ग्राहक के पास', 'গ্রাহকের কাছে', 'Con el cliente', 'Chez le client', 'ग्राहकसँग'],
+  'Move': ['आगे भेजें', 'সরান', 'Mover', 'Déplacer', 'सार्नुहोस्'],
+  'History': ['इतिहास', 'ইতিহাস', 'Historial', 'Historique', 'इतिहास'],
+  'Receipt': ['रसीद', 'রসিদ', 'Recibo', 'Reçu', 'रसिद'],
+  'Job page': ['काम का पेज', 'কাজের পাতা', 'Página de trabajos', 'Page des missions', 'कामको पृष्ठ'],
+  'Send job': ['काम भेजें', 'কাজ পাঠান', 'Enviar trabajo', 'Envoyer la mission', 'काम पठाउनुहोस्'],
+  'Send again': ['फिर भेजें', 'আবার পাঠান', 'Enviar de nuevo', 'Renvoyer', 'फेरि पठाउनुहोस्'],
+  'Accepted': ['स्वीकार किया', 'গৃহীত', 'Aceptado', 'Accepté', 'स्वीकार गरियो'],
+  'Guests picked up': ['मेहमान गाड़ी में', 'অতিথি তোলা হয়েছে', 'Huéspedes recogidos', 'Clients pris en charge', 'पाहुना लिइयो'],
+  'Finished': ['पूरा हुआ', 'শেষ হয়েছে', 'Terminado', 'Terminé', 'सकियो'],
+  'Cannot do it': ['नहीं कर सकते', 'করতে পারবেন না', 'No puede', 'Ne peut pas', 'गर्न सक्दैन'],
+  'Company account': ['कंपनी खाता', 'কোম্পানির হিসাব', 'Cuenta de empresa', 'Compte société', 'कम्पनी खाता'],
+  'Credit limit': ['उधार सीमा', 'ক্রেডিট সীমা', 'Límite de crédito', 'Plafond de crédit', 'उधारो सीमा'],
+  'Used': ['इस्तेमाल', 'ব্যবহৃত', 'Usado', 'Utilisé', 'प्रयोग भएको'],
+  'Still free': ['बाकी', 'বাকি আছে', 'Disponible', 'Disponible', 'बाँकी'],
+  'Overdue': ['देय तिथि पार', 'মেয়াদোত্তীর্ণ', 'Vencido', 'En retard', 'म्याद नाघेको'],
+  'Money received': ['पैसा मिला', 'টাকা পাওয়া গেছে', 'Dinero recibido', 'Argent reçu', 'रकम प्राप्त'],
+  'Statement': ['विवरणी', 'বিবরণী', 'Estado de cuenta', 'Relevé', 'विवरण'],
+  'Month': ['महीना', 'মাস', 'Mes', 'Mois', 'महिना'],
+  'Billed to': ['बिल किसके नाम', 'বিল যার নামে', 'Facturado a', 'Facturé à', 'बिल कसको नाममा'],
+  'Bill to a company': ['कंपनी के खाते में डालें', 'কোম্পানির নামে বিল করুন', 'Facturar a una empresa', 'Facturer à une société', 'कम्पनीको नाममा बिल'],
+  'To pay': ['देना है', 'পরিশোধযোগ্য', 'Por pagar', 'À payer', 'तिर्न बाँकी'],
+  'Paid to you': ['आपको भुगतान', 'আপনাকে পরিশোধ', 'Pagado a usted', 'Payé à vous', 'तपाईंलाई भुक्तानी'],
+};
+for (const [k, [hi, bn, es, fr, ne]] of Object.entries(MORE)) { T[k] ||= [hi, bn, es, fr]; NE[k] ||= ne; }
 export const setLang = l => { lang = l || 'en'; document.documentElement.lang = lang; };
 export const t = s => (lang === 'en' || typeof s !== 'string' ? s : lang === 'ne' ? NE[s] || s : T[s]?.[I[lang]] || s);
