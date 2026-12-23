@@ -1,7 +1,7 @@
 export const DEFAULT_SETTINGS = {
   company: {
-    name: 'Urri Travels', legal_name: 'Urri Travels', tagline: 'Journeys, looked after end to end', address: '', phone: '', whatsapp: '', email: '', website: '', tax_no: '',
-    base_currency: 'INR', dial_code: '+91', color: '#0f8b7f', accent: '#0f2a44', logo: '', google_review_url: '', social_review_url: '', emergency_phone: '', home_country: 'India', bank_details: '', upi_id: ''
+    name: 'Urri Travels', legal_name: 'Urri Travels', tagline: 'Journeys, looked after end to end', address: '', phone: '', whatsapp: '', email: '', website: 'https://urritravels.com', tax_no: '',
+    base_currency: 'BDT', dial_code: '+880', fiscal_month: 7, color: '#4902bc', accent: '#4902bc', highlight: '#f97171', logo: '/img/logo.svg', google_review_url: '', social_review_url: '', emergency_phone: '', home_country: 'Bangladesh', bank_details: '', mobile_wallets: ''
   },
   numbering: {
     query: 'UTQ-{YY}{MM}-{SEQ:4}', customer: 'UTC-{SEQ:5}', itinerary: 'UTI-{YY}{MM}-{SEQ:4}', quote: 'UTQT-{YY}{MM}-{SEQ:4}', booking: 'UTB-{YY}{MM}-{SEQ:4}',
@@ -9,8 +9,8 @@ export const DEFAULT_SETTINGS = {
   },
   leads: { sla_minutes: 15, auto_reassign: true, max_reassign: 3, duplicate_days: 90, spam_words: ['viagra', 'casino', 'crypto investment', 'seo services', 'backlinks', 'loan offer'], default_team_id: null, api_key: '',
     source_scores: { Referral: 20, 'Repeat Customer': 20, 'Walk-in': 18, Phone: 16, Website: 14, WhatsApp: 14, 'Google Ads': 12, 'Facebook Ads': 9, 'Instagram Ads': 9, Email: 11, 'B2B Agent': 15, Marketplace: 7, 'Landing Page': 12, 'Bulk Upload': 5 } },
-  sales: { min_margin_pct: 10, max_discount_pct: 5, quote_validity_days: 7, default_markup_type: 'percent', default_markup_value: 15, agent_markup_value: 10, low_margin_approval: true },
-  payment: { advance_pct: 30, balance_days_before: 21, reminder_days: [7, 3, 1], supplier_request_on: 'first_payment', supplier_reminder_hours: 24, modes: ['Bank Transfer', 'Cash', 'Cheque', 'UPI', 'Card', 'Net Banking', 'Wallet', 'Online Link'] },
+  sales: { min_margin_pct: 10, max_discount_pct: 5, quote_validity_days: 7, default_markup_type: 'percent', default_markup_value: 15, agent_markup_value: 10, low_margin_approval: true, weekend_nights: [4, 5] },
+  payment: { advance_pct: 30, balance_days_before: 21, reminder_days: [7, 3, 1], supplier_request_on: 'first_payment', supplier_reminder_hours: 24, modes: ['Cash', 'Bank Transfer', 'bKash', 'Nagad', 'Rocket', 'eSewa', 'Khalti', 'Card', 'Cheque', 'Wallet', 'Online Link'] },
   cancellation_policy: [{ days: 30, pct: 10 }, { days: 15, pct: 25 }, { days: 7, pct: 50 }, { days: 0, pct: 100 }],
   terms: {
     booking: 'Prices are subject to availability at the time of confirmation.\nRooms and services are held only after the advance payment is received.\nCheck-in and check-out times follow the hotel policy.',
@@ -21,14 +21,15 @@ export const DEFAULT_SETTINGS = {
   approvals: {
     discount: [{ role: 'Sales Manager' }, { role: 'Branch Manager', above: 10 }],
     low_margin: [{ role: 'Sales Manager' }, { role: 'Branch Manager', below: 5 }],
-    refund: [{ role: 'Finance' }, { role: 'Branch Manager', above_amount: 50000 }],
+    refund: [{ role: 'Finance' }, { role: 'Branch Manager', above_amount: 60000 }],
     cancellation: [{ role: 'Branch Manager' }],
     leave: [{ role: 'manager' }],
     escalate_after_hours: 24
   },
   dropdowns: {
+    countries: ['Bangladesh', 'Nepal', 'India', 'Thailand', 'Malaysia', 'Singapore', 'United Arab Emirates', 'Saudi Arabia', 'Qatar', 'Indonesia', 'Maldives', 'Sri Lanka', 'Bhutan', 'Vietnam', 'China', 'Türkiye', 'Egypt', 'Japan', 'South Korea', 'United Kingdom', 'Australia', 'United States'],
     sources: ['Website', 'WhatsApp', 'Facebook Ads', 'Instagram Ads', 'Google Ads', 'Email', 'Phone', 'Landing Page', 'B2B Agent', 'Marketplace', 'Walk-in', 'Referral', 'Repeat Customer', 'Bulk Upload'],
-    trip_types: ['Honeymoon', 'Family', 'Group', 'Corporate', 'MICE', 'Pilgrimage', 'Adventure', 'Leisure', 'Cruise', 'Solo'],
+    trip_types: ['Honeymoon', 'Family', 'Group', 'Corporate', 'MICE', 'Umrah and Hajj', 'Pilgrimage', 'Adventure', 'Leisure', 'Cruise', 'Solo'],
     lost_reasons: ['Price too high', 'Chose a competitor', 'Plan dropped', 'No response', 'Dates not available', 'Visa issue', 'Booked directly', 'Other'],
     hotel_categories: ['Budget', '3 Star', '4 Star', '5 Star', 'Villa / Boutique'],
     task_types: ['Call', 'WhatsApp', 'Email', 'Meeting', 'Document collection', 'Payment follow-up', 'Operations', 'Other'],
@@ -36,8 +37,8 @@ export const DEFAULT_SETTINGS = {
     expense_categories: ['Marketing', 'Travel', 'Courier', 'Bank charges', 'Guide', 'Office', 'Other'],
     customer_tags: ['VIP', 'Repeat', 'Corporate', 'Honeymooner', 'Senior', 'Family'],
     departments: ['Sales', 'Operations', 'Reservations', 'Finance', 'Marketing', 'Support', 'Management'],
-    document_categories: ['Passport', 'Visa', 'ID', 'Ticket', 'Voucher', 'Contract', 'Invoice', 'Rate sheet', 'Insurance', 'Photo', 'KYC', 'Attachment', 'Voice note', 'Other'],
-    supplier_types: ['Hotel', 'DMC', 'Transporter', 'Activity provider', 'Guide', 'Airline', 'Visa agent', 'Insurer', 'Other'],
+    document_categories: ['Passport', 'Visa', 'ID', 'Ticket', 'Voucher', 'Contract', 'Invoice', 'Rate sheet', 'Insurance', 'Photo', 'KYC', 'NID', 'Attachment', 'Voice note', 'Other'],
+    supplier_types: ['Hotel', 'DMC', 'Travel agency', 'Transporter', 'Activity provider', 'Guide', 'Airline', 'Visa agent', 'Insurer', 'Other'],
     themes: ['Beach', 'Mountains', 'Culture', 'Wildlife', 'City', 'Wellness', 'Food', 'Snow', 'Islands', 'Desert'],
     leave_types: ['Casual', 'Sick', 'Earned', 'Unpaid', 'Comp-off']
   },
@@ -50,6 +51,7 @@ export const DEFAULT_SETTINGS = {
     { key: 'budget', text: 'What is your approximate total budget?' }
   ], done: 'Thank you! Your travel expert will message you here shortly.' },
   ivr: { enabled: true, greeting: 'Welcome to Urri Travels.', options: [{ digit: '1', label: 'New holiday enquiry', department: 'Sales' }, { digit: '2', label: 'An existing booking', department: 'Operations' }, { digit: '3', label: 'Payments', department: 'Finance' }] },
+  website: { currencies: ['BDT', 'NPR', 'USD'] },
   automation: { drip_enabled: true, digest_hour: 9, digest_enabled: true, performance_report: 'weekly' },
   exports: { audit: true },
   // Values set here from the UI. Secrets are stored encrypted (see integrations.js).

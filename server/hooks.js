@@ -23,7 +23,7 @@ hook('users', {
     roleGuard(d.role_id, req.user);
     d.email = normEmail(d.email); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) throw bad('Enter a valid email address');
     req.tempPassword = tempPassword();
-    return { presence: 'online', languages: [], destinations: [], skills: [], ...d, mobile: normPhone(d.mobile), password_hash: hashPassword(req.tempPassword), must_change_password: true, ical_token: token(18), notification_prefs: {}, joined_on: d.joined_on || localDate(), avatar_color: d.avatar_color || ['#0f8b7f', '#257de0', '#d9622a', '#6a4ce2', '#a8416f', '#4b7a1c'][Math.floor(Math.random() * 6)] };
+    return { presence: 'online', languages: [], destinations: [], skills: [], ...d, mobile: normPhone(d.mobile), password_hash: hashPassword(req.tempPassword), must_change_password: true, ical_token: token(18), notification_prefs: {}, joined_on: d.joined_on || localDate(), avatar_color: d.avatar_color || ['#4902bc', '#257de0', '#d9622a', '#6a4ce2', '#a8416f', '#4b7a1c'][Math.floor(Math.random() * 6)] };
   },
   afterCreate(u, req) {
     sendMessage({ channel: 'email', to: u.email, name: u.name, subject: `Your ${setting('company').name} CRM account`, body: `Hi ${u.name.split(' ')[0]},\n\nAn account was created for you.\n\nSign in: ${BASE_URL}\nEmail: ${u.email}\nTemporary password: ${req.tempPassword}\n\nYou will be asked to set your own password.`, ctx: {}, quiet: true });

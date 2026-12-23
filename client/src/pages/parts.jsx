@@ -1,10 +1,10 @@
 // Timeline, notes, documents and import: shared by every record page.
 import { useEffect, useRef, useState } from 'react';
-import { MessageCircle, Mail, Phone, StickyNote, FileText, Ticket, CheckSquare, IndianRupee, Route, UserCheck, ArrowRightLeft, Plane, Stamp, AlertTriangle, Truck, Bell, Mic, Square, Download, Trash2 } from 'lucide-react';
+import { MessageCircle, Mail, Phone, StickyNote, FileText, Ticket, CheckSquare, Banknote, Route, UserCheck, ArrowRightLeft, Plane, Stamp, AlertTriangle, Truck, Bell, Mic, Square, Download, Trash2 } from 'lucide-react';
 import { get, post, put, del, run, t, ago, dateTime, date, useMe, human, qs, useApi } from '../lib.jsx';
 import { ask, open, confirm, Btn, Modal, Empty, FileBtn, f, Table, Field, Badge } from '../ui.jsx';
 
-const IC = { whatsapp: MessageCircle, sms: MessageCircle, email: Mail, call: Phone, note: StickyNote, itinerary: Route, quote: FileText, booking: Ticket, task: CheckSquare, payment: IndianRupee, assignment: UserCheck, stage: ArrowRightLeft, ticket: Plane, visa: Stamp, complaint: AlertTriangle, supplier: Truck };
+const IC = { whatsapp: MessageCircle, sms: MessageCircle, email: Mail, call: Phone, note: StickyNote, itinerary: Route, quote: FileText, booking: Ticket, task: CheckSquare, payment: Banknote, assignment: UserCheck, stage: ArrowRightLeft, ticket: Plane, visa: Stamp, complaint: AlertTriangle, supplier: Truck };
 const G = { all: 'All', talk: 'Messages and calls', note: 'Notes', other: 'Changes' }, TALK = ['whatsapp', 'sms', 'email', 'call'];
 export function Timeline({ items, entity, id, reload }) {
   const [g, setG] = useState('all'), l = items.filter(a => g === 'all' || (g === 'talk' ? TALK.includes(a.type) : g === 'note' ? a.type === 'note' : !TALK.includes(a.type) && a.type !== 'note'));

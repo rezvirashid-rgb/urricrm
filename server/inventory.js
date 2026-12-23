@@ -2,7 +2,8 @@
 import { get, row, rows, run, one, val, addDays, daysBetween, localDate, round2, setting } from './db.js';
 
 const inRange = (d, a, b) => (!a || d >= a) && (!b || d <= b);
-const isWeekend = d => [5, 6].includes(new Date(d + 'T12:00:00').getDay()); // Friday and Saturday nights
+// Nights sold at the weekend rate: the hotel's own list, or the one in Settings (Thursday and Friday nights to begin with).
+const isWeekend = (d, h) => (h?.weekend_nights?.length ? h.weekend_nights : setting('sales').weekend_nights || []).map(Number).includes(new Date(d + 'T12:00:00').getDay());
 export const nightsOf = (from, to) => { const n = Math.max(1, daysBetween(from, to || addDays(from, 1))); return Array.from({ length: n }, (_, i) => addDays(from, i)); };
 
 export function hotelRate(hotelId, roomTypeId, meal, date) {
@@ -47,7 +48,7 @@ export function quoteService({ type, ref_id, params = {}, date, end_date, pax = 
         if (r.kind === 'blackout') { w.push(`Blackout date ${d}`); available = false; continue; }
         meal ||= r.meal_plan; currency = r.currency || base;
         if (r.min_stay > nights.length) { w.push(`Minimum stay is ${r.min_stay} nights`); available = false; }
-        cost += (isWeekend(d) ? r.weekend_rate || r.weekday_rate : r.weekday_rate) * roomsN + (r.extra_adult || 0) * (Number(p.extra_adults) || 0) + (r.child_with_bed || 0) * (Number(p.child_with_bed) || 0) + (r.child_no_bed || 0) * (Number(p.child_no_bed) || 0);
+        cost += (isWeekend(d, h) ? r.weekend_rate || r.weekday_rate : r.weekday_rate) * roomsN + (r.extra_adult || 0) * (Number(p.extra_adults) || 0) + (r.child_with_bed || 0) * (Number(p.child_with_bed) || 0) + (r.child_no_bed || 0) * (Number(p.child_no_bed) || 0);
         const a = roomsLeft(rt.id, d);
         if (a.state === 'stop_sell') { w.push(`Stop-sell on ${d}`); available = false; }
         else if (['sold_out', 'released'].includes(a.state) || (a.state === 'available' && a.left < roomsN)) w.push(`${d}: allotment not available, on request`);
@@ -79,7 +80,7 @@ export function quoteService({ type, ref_id, params = {}, date, end_date, pax = 
     if (left < heads) w.push(`Only ${left} block seats left`);
     return out({ cost: (b.cost || 0) * heads, available: left >= heads, currency: b.currency || base, supplier_id: b.supplier_id, title: `${b.airline} ${b.flight_no} · ${b.from_place} → ${b.to_place}`, details: `${heads} seats`, params: { ...p, seats: heads } });
   }
-  if (type === 'visa' && ref_id) { const v = need('visa_requirements', ref_id); if (!v) return out({}); return out({ cost: ((v.fee || 0) + (v.service_charge || 0)) * (heads + infants), currency: v.currency || base, title: `${v.country} ${v.visa_type || ''} visa`.replace('  ', ' '), details: `${heads + infants} applications · about ${v.processing_days || '?'} days` }); }
+  if (type === 'visa' && ref_id) { const v = need('visa_requirements', ref_id); if (!v) return out({}); return out({ cost: ((v.fee || 0) + (v.service_charge || 0)) * (heads + infants), currency: v.currency || base, title: `${v.country} visa`, details: [v.visa_type, `${heads + infants} applications`, v.processing_days && `about ${v.processing_days} days`].filter(Boolean).join(' · '), ...(v.fee || v.service_charge ? {} : { warnings: ['No visa fee is set yet. Add it under Visa rules.'] }) }); }
   if (type === 'insurance' && ref_id) {
     const i = need('insurance_plans', ref_id); if (!i) return out({});
     const days = Number(p.days) || (date && end_date ? daysBetween(date, end_date) + 1 : 7), slab = [...(i.premiums || [])].sort((a, b) => a.max_days - b.max_days).find(x => days <= x.max_days) || i.premiums?.at(-1);

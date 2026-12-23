@@ -2,7 +2,7 @@
 // with no credentials saved, the sandbox handles the request locally so every flow still works.
 import crypto from 'node:crypto';
 import nodemailer from 'nodemailer';
-import { setting, setSetting } from './db.js';
+import { setting, setSetting, rateOf } from './db.js';
 import { encrypt, decrypt } from './crypto.js';
 import { BASE_URL } from './config.js';
 
@@ -10,9 +10,9 @@ const S = true; // secret
 export const INTEGRATIONS = {
   email: { label: 'Email (SMTP / IMAP)', help: 'Works with any mailbox that allows SMTP and IMAP. Gmail and Google Workspace need an app password.', needs: ['smtp_host'], fields: { smtp_host: 0, smtp_port: 0, smtp_user: 0, smtp_pass: S, from_name: 0, from_email: 0, imap_host: 0, imap_port: 0, imap_user: 0, imap_pass: S } },
   whatsapp: { label: 'WhatsApp Business (Meta Cloud API)', help: 'Webhook: {BASE}/webhooks/whatsapp. Calling also needs the calls webhook field and calling enabled on the number.', needs: ['phone_number_id', 'access_token'], fields: { phone_number_id: 0, access_token: S, verify_token: 0, app_secret: S, graph_version: 0 } },
-  sms: { label: 'SMS', help: 'Use Twilio, or any HTTP gateway: put {to} and {text} in the URL or JSON body.', needs: [['account_sid', 'auth_token', 'from'], ['http_url']], fields: { account_sid: 0, auth_token: S, from: 0, http_url: S, http_body: 0, http_auth_header: S } },
+  sms: { label: 'SMS', help: 'Bangladeshi and Nepali SMS companies give you a web address to call: put {text} and {number} (digits only, such as 8801…) or {to} (with +) in the address or JSON body. Twilio works too.', needs: [['account_sid', 'auth_token', 'from'], ['http_url']], fields: { account_sid: 0, auth_token: S, from: 0, http_url: S, http_body: 0, http_auth_header: S } },
   voice: { label: 'Voice calling (Twilio)', help: 'Incoming call webhook: {BASE}/webhooks/voice', needs: ['account_sid', 'auth_token', 'from'], fields: { account_sid: 0, auth_token: S, from: 0 } },
-  payments: { label: 'Online payments (Stripe or Razorpay)', help: 'Webhooks: {BASE}/webhooks/stripe and {BASE}/webhooks/razorpay', needs: [['stripe_secret'], ['razorpay_key_id', 'razorpay_key_secret']], fields: { stripe_secret: S, stripe_webhook_secret: S, razorpay_key_id: 0, razorpay_key_secret: S, razorpay_webhook_secret: S } },
+  payments: { label: 'Online payments (SSLCommerz, Khalti, Stripe)', help: 'Fill in the ones you use. SSLCommerz takes taka by bKash, Nagad, Rocket, cards and net banking. Khalti takes Nepali rupees. Stripe takes dollars and other currencies. Write yes under "live" when your test payments work. Addresses for their dashboards: {BASE}/webhooks/sslcommerz (IPN) and {BASE}/webhooks/stripe.', needs: [['sslcommerz_store_id', 'sslcommerz_store_password'], ['khalti_secret_key'], ['stripe_secret']], fields: { sslcommerz_store_id: 0, sslcommerz_store_password: S, sslcommerz_live: 0, khalti_secret_key: S, khalti_live: 0, stripe_secret: S, stripe_webhook_secret: S } },
   meta_leads: { label: 'Facebook & Instagram Lead Ads', help: 'Webhook: {BASE}/webhooks/meta-leads', needs: ['page_token'], fields: { page_token: S, verify_token: 0, app_secret: S } },
   google_leads: { label: 'Google Ads lead forms', help: 'Webhook: {BASE}/webhooks/google-leads', needs: ['webhook_key'], fields: { webhook_key: S } },
   flights: { label: 'Flight search (Duffel)', help: 'Test tokens start with duffel_test_', needs: ['duffel_token'], fields: { duffel_token: S } },
@@ -100,7 +100,7 @@ export const waCall = (action, { to, callId, sdp, sdpType }) => {
 export async function sendSms({ to, body }) {
   const c = cfg('sms');
   if (c.http_url) {
-    const fill = (s, enc) => s.replaceAll('{to}', enc(to)).replaceAll('{text}', enc(body));
+    const fill = (s, enc) => s.replaceAll('{to}', enc(to)).replaceAll('{number}', enc(to.replace(/\D/g, ''))).replaceAll('{text}', enc(body));
     const jsonSafe = v => JSON.stringify(v).slice(1, -1);
     const r = await http(fill(c.http_url, encodeURIComponent), { method: c.http_body ? 'POST' : 'GET', headers: { ...(c.http_body ? { 'Content-Type': 'application/json' } : {}), ...(c.http_auth_header ? { Authorization: c.http_auth_header } : {}) }, body: c.http_body ? fill(c.http_body, jsonSafe) : undefined });
     return String(r?.id || r?.message_id || '');
@@ -127,23 +127,47 @@ export function twilioSignatureOk(req, token) {
 }
 
 // ── Payments ────────────────────────────────────────────────────
-export const gateway = () => { if (!live('payments')) return 'sandbox'; return cfg('payments').stripe_secret ? 'stripe' : 'razorpay'; };
-const ZERO_DECIMAL = ['JPY', 'KRW', 'VND', 'CLP', 'UGX', 'XAF', 'XOF'];
-export const minorUnits = (amount, cur) => Math.round(amount * (ZERO_DECIMAL.includes(cur) ? 1 : 100));
-export async function createCheckout(link, { name, email, mobile }) {
-  const c = cfg('payments'), done = `${BASE_URL}/pay/${link.token}`;
-  if (gateway() === 'stripe') {
-    const s = await http('https://api.stripe.com/v1/checkout/sessions', { method: 'POST', headers: { Authorization: `Bearer ${c.stripe_secret}` }, body: form({ mode: 'payment', success_url: `${done}?status=done`, cancel_url: done, client_reference_id: link.token, customer_email: email, 'line_items[0][quantity]': 1, 'line_items[0][price_data][currency]': link.currency.toLowerCase(), 'line_items[0][price_data][unit_amount]': minorUnits(link.amount, link.currency), 'line_items[0][price_data][product_data][name]': link.description || 'Trip payment' }) });
-    return { id: s.id, url: s.url };
-  }
-  const p = await http('https://api.razorpay.com/v1/payment_links', { method: 'POST', headers: { Authorization: basic(c.razorpay_key_id, c.razorpay_key_secret), 'Content-Type': 'application/json' }, body: JSON.stringify({ amount: minorUnits(link.amount, link.currency), currency: link.currency, reference_id: link.token, description: link.description, customer: { name, email: email || undefined, contact: mobile || undefined }, callback_url: `${done}?status=done`, callback_method: 'get' }) });
-  return { id: p.id, url: p.short_url };
+const yes = v => /^(y|true|1)/i.test(v || '');
+// The gateway that can charge a currency: 'sandbox' while none is connected, 'none' when those connected cannot take it.
+export function gateway(currency = setting('company').base_currency) {
+  if (!live('payments')) return 'sandbox';
+  const c = cfg('payments'), ssl = c.sslcommerz_store_id && c.sslcommerz_store_password;
+  if (currency === 'BDT' && ssl) return 'sslcommerz';
+  if (currency === 'NPR' && c.khalti_secret_key) return 'khalti';
+  if (c.stripe_secret) return 'stripe';
+  return ssl && ['USD', 'EUR', 'SGD', 'INR', 'MYR'].includes(currency) ? 'sslcommerz' : 'none';
 }
-// Asks the gateway directly, so a payment is confirmed even if its webhook cannot reach this computer.
+const ZERO_DECIMAL = ['JPY', 'KRW', 'VND', 'CLP', 'UGX', 'XAF', 'XOF'], THREE_DECIMAL = ['KWD', 'BHD', 'OMR'];
+export const minorUnits = (amount, cur) => (THREE_DECIMAL.includes(cur) ? Math.round(amount * 100) * 10 : Math.round(amount * (ZERO_DECIMAL.includes(cur) ? 1 : 100)));
+const sslHost = c => `https://${yes(c.sslcommerz_live) ? 'securepay' : 'sandbox'}.sslcommerz.com`;
+const khalti = (c, path, body) => http(`https://${yes(c.khalti_live) ? '' : 'dev.'}khalti.com/api/v2/epayment/${path}/`, { method: 'POST', headers: { Authorization: `Key ${c.khalti_secret_key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+export async function createCheckout(link, { name, email, mobile, city, country }) {
+  const c = cfg('payments'), page = `${BASE_URL}/pay/${link.token}`, g = gateway(link.currency), title = (link.description || 'Trip payment').slice(0, 200);
+  if (g === 'sslcommerz') {
+    const id = `U${link.id}-${crypto.randomBytes(6).toString('hex')}`, back = s => `${page}/return?${s}=1`;
+    const s = await http(`${sslHost(c)}/gwprocess/v4/api.php`, { method: 'POST', body: form({ store_id: c.sslcommerz_store_id, store_passwd: c.sslcommerz_store_password, total_amount: link.amount.toFixed(2), currency: link.currency, tran_id: id, success_url: back('return'), fail_url: back('failed'), cancel_url: back('cancelled'), ipn_url: `${BASE_URL}/webhooks/sslcommerz`, cus_name: name || 'Customer', cus_email: email || setting('company').email || 'customer@example.com', cus_phone: mobile || setting('company').phone || '0', cus_add1: city || 'Not given', cus_city: city || 'Not given', cus_country: country || setting('company').home_country, shipping_method: 'NO', num_of_item: 1, product_name: title, product_category: 'Travel', product_profile: 'non-physical-goods' }) });
+    if (s.status !== 'SUCCESS' || !s.GatewayPageURL) throw new Error(`SSLCommerz did not start the payment: ${s.failedreason || s.status || 'no reason given'}`);
+    return { id, url: s.GatewayPageURL };
+  }
+  if (g === 'khalti') {
+    const p = await khalti(c, 'initiate', { return_url: `${page}?return=1`, website_url: BASE_URL, amount: minorUnits(link.amount, 'NPR'), purchase_order_id: link.token, purchase_order_name: title, customer_info: { name: name || undefined, email: email || undefined, phone: mobile ? mobile.replace(/^\+977/, '') : undefined } });
+    return { id: p.pidx, url: p.payment_url };
+  }
+  if (g !== 'stripe') throw new Error(`No connected payment service takes ${link.currency}`);
+  const s = await http('https://api.stripe.com/v1/checkout/sessions', { method: 'POST', headers: { Authorization: `Bearer ${c.stripe_secret}` }, body: form({ mode: 'payment', success_url: `${page}?return=1`, cancel_url: page, client_reference_id: link.token, customer_email: email, 'line_items[0][quantity]': 1, 'line_items[0][price_data][currency]': link.currency.toLowerCase(), 'line_items[0][price_data][unit_amount]': minorUnits(link.amount, link.currency), 'line_items[0][price_data][product_data][name]': title }) });
+  return { id: s.id, url: s.url };
+}
+// Asks the gateway directly. What a browser brings back is never trusted, and a payment counts even if its notice cannot reach this computer.
 export async function checkoutPaid(link) {
-  const c = cfg('payments');
+  const c = cfg('payments'), same = (amount, currency) => { if (String(currency).toUpperCase() !== link.currency || Math.abs(Number(amount) - link.amount) > 0.01) throw new Error('The amount paid does not match the payment link'); };
   if (link.gateway === 'stripe') { const s = await http(`https://api.stripe.com/v1/checkout/sessions/${link.gateway_id}`, { headers: { Authorization: `Bearer ${c.stripe_secret}` } }); return s.payment_status === 'paid' ? s.payment_intent || s.id : null; }
-  if (link.gateway === 'razorpay') { const p = await http(`https://api.razorpay.com/v1/payment_links/${link.gateway_id}`, { headers: { Authorization: basic(c.razorpay_key_id, c.razorpay_key_secret) } }); return p.status === 'paid' ? p.payments?.[0]?.payment_id || p.id : null; }
+  if (link.gateway === 'khalti') { const p = await khalti(c, 'lookup', { pidx: link.gateway_id }); if (p.status !== 'Completed') return null; same(p.total_amount / 100, 'NPR'); return p.transaction_id || p.pidx; }
+  if (link.gateway === 'sslcommerz') {
+    const ask = (path, q) => http(`${sslHost(c)}/validator/api/${path}?${form({ ...q, store_id: c.sslcommerz_store_id, store_passwd: c.sslcommerz_store_password, format: 'json' })}`), good = x => ['VALID', 'VALIDATED'].includes(x?.status) && x.tran_id === link.gateway_id;
+    const found = ((await ask('merchantTransIDvalidationAPI.php', { tran_id: link.gateway_id })).element || []).find(good); if (!found) return null;
+    const v = await ask('validationserverAPI.php', { val_id: found.val_id }); if (!good(v)) return null;
+    same(v.currency_amount || v.amount, v.currency_type || 'BDT'); return v.bank_tran_id || v.val_id;
+  }
   return null;
 }
 export function stripeSignatureOk(raw, header, secret) {
@@ -170,7 +194,7 @@ export async function searchFlights({ from, to, date, return_date, adults = 1, c
   }
   // Sandbox: repeatable sample offers so the booking flow can be tried offline.
   const seed = [...`${from}${to}${date}`].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-  const base = setting('company').base_currency, usd = { INR: 84, BDT: 120, NPR: 135, LKR: 300, PKR: 280, AED: 3.67 }[base] || 1;
+  const base = setting('company').base_currency, usd = rateOf('USD');
   const pax = Number(adults) + Number(children) * 0.8;
   return { sandbox: true, offers: ['Sample Air', 'Demo Airways', 'Test Jet', 'Sandbox Air'].map((carrier, i) => { const h = 5 + ((seed >> i) % 14), dur = 90 + ((seed >> (i + 3)) % 300); const dep = new Date(`${date}T${String(h).padStart(2, '0')}:${i % 2 ? '25' : '50'}:00`); return { id: `sandbox_${seed}_${i}`, carrier, number: `XX${100 + ((seed >> i) % 800)}`, from, to, departs_at: isoLocal(dep), arrives_at: isoLocal(new Date(dep.getTime() + dur * 60000)), stops: dur > 280 ? 1 : 0, duration: `PT${Math.floor(dur / 60)}H${dur % 60}M`, price: Math.round((60 + ((seed >> (i * 2)) % 260)) * usd * pax * (return_date ? 1.8 : 1)), currency: base, baggage: '1 checked, 1 carry on', passenger_ids: [] }; }).sort((a, b) => a.price - b.price) };
 }
@@ -189,7 +213,7 @@ export async function searchBedbank({ destination_code, check_in, check_out, roo
     const r = await http(`https://api${/^(y|true|1)/i.test(c.live) ? '' : '.test'}.hotelbeds.com/hotel-api/1.0/hotels`, { method: 'POST', headers: { 'Api-key': c.api_key, 'X-Signature': sig, Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ stay: { checkIn: check_in, checkOut: check_out }, occupancies: [{ rooms: Number(rooms), adults: Number(adults), children: Number(children), ...(children > 0 ? { paxes: Array(Number(children)).fill({ type: 'CH', age: 8 }) } : {}) }], destination: { code: destination_code } }) });
     return { sandbox: false, hotels: (r.hotels?.hotels || []).slice(0, 40).map(h => ({ code: h.code, name: h.name, category: h.categoryName, city: h.destinationName, currency: h.currency, rates: h.rooms.flatMap(rm => rm.rates.map(x => ({ key: x.rateKey, room: rm.name, board: x.boardName, net: Number(x.net) }))).sort((a, b) => a.net - b.net).slice(0, 5) })) };
   }
-  const base = setting('company').base_currency, k = base === 'INR' ? 84 : 1, nights = Math.max(1, Math.round((new Date(check_out) - new Date(check_in)) / 864e5));
+  const base = setting('company').base_currency, k = rateOf('USD'), nights = Math.max(1, Math.round((new Date(check_out) - new Date(check_in)) / 864e5));
   return { sandbox: true, hotels: ['Sample Bay Resort', 'Demo City Hotel', 'Sandbox Boutique Stay'].map((n, i) => ({ code: 'SBX' + i, name: `${n}${city ? ', ' + city : ''}`, category: `${3 + i} STARS`, city: city || destination_code, currency: base, rates: ['ROOM ONLY', 'BED AND BREAKFAST'].map((b, j) => ({ key: `sbx-${i}-${j}`, room: 'DOUBLE STANDARD', board: b, net: Math.round((45 + i * 35 + j * 8) * k * nights * rooms) })) })) };
 }
 

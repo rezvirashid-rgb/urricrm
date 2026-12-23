@@ -43,7 +43,7 @@ export function createQuery(input, { user, via } = {}) {
   if (!d.mobile && !d.email) throw bad('Enter a mobile number or an email address');
   d.destinations = arr(d.destinations);
   d.adults = Number(d.adults) || 2; d.children = Number(d.children) || 0; d.infants = Number(d.infants) || 0;
-  d.currency ||= setting('company').base_currency;
+  d.currency ||= ((d.branch_id || user?.branch_id) && get('branches', d.branch_id || user.branch_id)?.currency) || setting('company').base_currency;
   d.source ||= 'Website';
   const conf = setting('leads');
   const spam = !user && looksSpam(d);

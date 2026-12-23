@@ -7,6 +7,7 @@ import { refreshBooking, ensurePaymentLink, bookingProfit, sendSupplierRequests,
 import { requestApproval, onDecision } from './approvals.js';
 import { checkoutPaid } from './integrations.js';
 import { esc } from './html.js';
+import { onTotal } from '../shared/pricing.js';
 
 // ── Money in ────────────────────────────────────────────────────
 export function recordPayment(d, user) {
@@ -258,7 +259,7 @@ export function accountingExport(system, from, to) {
     const body = [...ledgers, ...inv.map(i => v(i.type === 'tax' ? 'Sales' : 'Credit Note', i.date, i.ref, who(i), [[who(i), -sgn(i) * i.total], ['Tour Package Sales', sgn(i) * net(i)], ...(i.taxes || []).map(t => [t.name, sgn(i) * t.amount])])), ...pay.map(p => { const s = p.direction === 'in' ? 1 : -1; return v(s > 0 ? 'Receipt' : 'Payment', p.date, p.ref, who(p), [[who(p), s * p.amount], [p.mode === 'Cash' ? 'Cash' : 'Bank Account', -s * p.amount]]); })];
     return { name: `tally-${from}-to-${to}.xml`, mime: 'application/xml', data: `<?xml version="1.0" encoding="UTF-8"?><ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>All Masters</REPORTNAME></REQUESTDESC><REQUESTDATA>${body.join('')}</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>` };
   }
-  const pct = i => (i.taxes || []).filter(t => t.type !== 'TCS').reduce((a, t) => a + t.rate, 0);
+  const pct = i => (i.taxes || []).filter(t => !onTotal(t)).reduce((a, t) => a + t.rate, 0);
   const out = {
     zoho: [['Invoice Date', 'Invoice Number', 'Invoice Status', 'Customer Name', 'Due Date', 'Currency Code', 'Exchange Rate', 'Item Name', 'Quantity', 'Item Price', 'Item Tax %', 'Notes'], ...inv.map(i => [i.date, i.ref, 'Sent', who(i), i.due_date, i.currency, i.fx_rate, first(i), 1, sgn(i) * net(i), pct(i), i.type === 'credit_note' ? 'Credit note' : ''])],
     quickbooks: [['*InvoiceNo', '*Customer', '*InvoiceDate', '*DueDate', 'Terms', 'Memo', 'Item(Product/Service)', 'ItemDescription', 'ItemQuantity', 'ItemRate', '*ItemAmount', 'ItemTaxAmount', 'Currency'], ...inv.map(i => [i.ref, who(i), us(i.date), us(i.due_date || i.date), '', i.type === 'credit_note' ? 'Credit note' : '', 'Travel services', first(i), 1, sgn(i) * net(i), sgn(i) * net(i), sgn(i) * i.tax_total, i.currency])],

@@ -36,8 +36,8 @@ test('wrong passwords lock the account for a while', async () => {
 });
 const totp = key => { const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', bits = [...key.replace(/\s/g, '')].map(c => A.indexOf(c).toString(2).padStart(5, '0')).join(''), k = Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2))), n = Buffer.alloc(8); n.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000))); const h = createHmac('sha1', k).update(n).digest(), o = h[19] & 15; return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0'); };
 test('two-factor login works', async () => {
-  const c = await s.login('priya'), x = await c.post('/auth/2fa/setup'); await assert.rejects(c.post('/auth/2fa/enable', { code: '000000' })); await c.post('/auth/2fa/enable', { code: totp(x.secret) });
-  const d = s.client('/api'), r = await d.post('/auth/login', { email: 'priya@urritravels.example', password: PASSWORD }); assert.ok(r.need_2fa); assert.equal(await status(d.get('/r/tasks')), 401);
+  const c = await s.login('nusrat'), x = await c.post('/auth/2fa/setup'); await assert.rejects(c.post('/auth/2fa/enable', { code: '000000' })); await c.post('/auth/2fa/enable', { code: totp(x.secret) });
+  const d = s.client('/api'), r = await d.post('/auth/login', { email: 'nusrat@urritravels.example', password: PASSWORD }); assert.ok(r.need_2fa); assert.equal(await status(d.get('/r/tasks')), 401);
 });
 test('an invited person must choose their own password', async () => {
   const r = await admin.post('/staff/invite', { name: 'New Person', email: 'new@urritravels.example', role_id: s.one("SELECT id FROM roles WHERE name='Travel Consultant'").id, branch_id: 1 }), c = s.client('/api');
@@ -45,8 +45,8 @@ test('an invited person must choose their own password', async () => {
   const n = r.user.id; await admin.post(`/staff/${n}/handover`, { to: 'auto', deactivate: true }); assert.equal(await status(c.get('/r/tasks')), 401, 'deactivating ends the session');
 });
 test('a custom role limits a person at once', async () => {
-  const role = await admin.post('/r/roles', { name: 'Viewer', permissions: { tasks: ['view'] }, visibility: 'own', hidden_fields: [], dashboard: 'sales' }), c = await s.login('arjun'); assert.equal(await status(c.get('/r/queries')), 200);
-  await admin.put(`/r/users/${id('arjun')}`, { role_id: role.id }); const d = await s.login('arjun'); assert.equal(await status(d.get('/r/queries')), 403); assert.equal(await status(d.get('/r/tasks')), 200); assert.equal(await status(d.post('/r/tasks', { title: 'x' })), 403);
+  const role = await admin.post('/r/roles', { name: 'Viewer', permissions: { tasks: ['view'] }, visibility: 'own', hidden_fields: [], dashboard: 'sales' }), c = await s.login('tanvir'); assert.equal(await status(c.get('/r/queries')), 200);
+  await admin.put(`/r/users/${id('tanvir')}`, { role_id: role.id }); const d = await s.login('tanvir'); assert.equal(await status(d.get('/r/queries')), 403); assert.equal(await status(d.get('/r/tasks')), 200); assert.equal(await status(d.post('/r/tasks', { title: 'x' })), 403);
 });
 test('changes are written to the audit log, which cannot be edited', async () => { const c = s.one('SELECT id FROM customers LIMIT 1').id; await admin.put(`/r/customers/${c}`, { city: 'Pune' }); const l = (await admin.get('/r/audit_log?limit=5')).rows; assert.ok(l.some(x => x.entity === 'customers' && x.entity_id === c)); assert.notEqual(await status(admin.put(`/r/audit_log/${l[0].id}`, { action: 'x' })), 200); assert.notEqual(await status(admin.del(`/r/audit_log/${l[0].id}`)), 200); });
 test('backups are made and can be downloaded only by an administrator', async () => { await admin.post('/backups'); const b = (await admin.get('/settings')).backups[0]; assert.ok(b.size > 1000); assert.equal(await status(fin.get(`/backups/${b.name}`)), 403); const f = await admin.get(`/backups/${b.name}`); assert.ok(f.length > 1000); assert.equal(await status(admin.get('/backups/..%2Fsecret.key')) === 200, false); });

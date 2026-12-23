@@ -27,10 +27,6 @@ export function seedBase({ admin } = {}) {
     const c = setting('company'); insert('companies', { name: c.name, legal_name: c.legal_name, color: c.color });
     insert('branches', { company_id: 1, name: 'Head Office', code: 'HO', country: c.home_country, currency: c.base_currency, active: true });
     [['New', '#257de0', 'open', 1, 10], ['Contacted', '#6a4ce2', 'open', 2, 20], ['Requirement Collected', '#00b894', 'open', 3, 35], ['Itinerary Sent', '#f2a600', 'open', 4, 50], ['Negotiation', '#f47230', 'open', 5, 70], ['Won', '#008a17', 'won', 0, 100], ['Lost', '#c23a3b', 'lost', 0, 0]].forEach(([name, color, type, max_days, probability], i) => insert('pipeline_stages', { name, color, type, max_days, probability, position: i + 1 }));
-    // Sample exchange rates: refresh or edit them in Settings before quoting in another currency.
-    [['INR', 'Indian Rupee', '₹', 1], ['USD', 'US Dollar', '$', 88], ['EUR', 'Euro', '€', 102], ['GBP', 'British Pound', '£', 117], ['AED', 'UAE Dirham', 'AED', 24], ['THB', 'Thai Baht', '฿', 2.7], ['SGD', 'Singapore Dollar', 'S$', 68], ['BDT', 'Bangladeshi Taka', '৳', 0.72]].forEach(([code, name, symbol, rate]) => insert('currencies', { code, name, symbol, rate, active: true }));
-    insert('tax_rules', { name: 'GST 5%', type: 'GST', region: 'India', rate: 5, scope: 'all', applies_to: 'packages', active: true, notes: 'Sample rate. Check it with your accountant.' });
-    insert('tax_rules', { name: 'TCS 2%', type: 'TCS', region: 'India', rate: 2, scope: 'international', applies_to: 'packages', active: true, notes: 'Sample rate for overseas packages. Check it with your accountant.' });
 
     const S = '\n\n{{consultant}}, {{company}}';
     const auto = [ // event, name, channels, WhatsApp/SMS text, email subject, active
@@ -71,7 +67,7 @@ export function seedBase({ admin } = {}) {
     insert('incentive_rules', { name: 'Monthly margin bonus', metric: 'margin', threshold: 50000, kind: 'percent', value: 3, role_id: 4, period_type: 'monthly', active: true });
     insert('landing_pages', { slug: 'plan-my-trip', title: 'Plan my trip', headline: 'Tell us where. We plan the rest.', subheadline: 'A consultant replies with a day-by-day plan and a clear price.', body: '', fields: ['name', 'mobile', 'email', 'destinations', 'travel_date', 'adults', 'children', 'budget_max', 'special_requests'], button_text: 'Get my plan', thank_you: 'Thank you. A consultant will contact you shortly.', active: true, views: 0, submissions: 0 });
     setSetting('leads', { ...setting('leads'), api_key: token(24) });
-    if (admin) insert('users', { name: admin.name, email: admin.email.toLowerCase(), password_hash: hashPassword(admin.password), role_id: 1, branch_id: 1, designation: 'Administrator', department: 'Management', active: true, must_change_password: !!admin.must_change, presence: 'online', languages: ['en'], skills: [], destinations: [], notification_prefs: {}, ical_token: token(18), avatar_color: '#0f8b7f', lang: 'en' });
+    if (admin) insert('users', { name: admin.name, email: admin.email.toLowerCase(), password_hash: hashPassword(admin.password), role_id: 1, branch_id: 1, designation: 'Administrator', department: 'Management', active: true, must_change_password: !!admin.must_change, presence: 'online', languages: ['en'], skills: [], destinations: [], notification_prefs: {}, ical_token: token(18), avatar_color: '#4902bc', lang: 'en' });
     void st; return true;
   });
 }

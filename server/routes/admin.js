@@ -123,12 +123,12 @@ r.post('/photos', upload.single('files'), (req, res) => {
 });
 
 // ── Settings ────────────────────────────────────────────────────
-const SECTIONS = ['company', 'numbering', 'leads', 'sales', 'payment', 'cancellation_policy', 'terms', 'approvals', 'dropdowns', 'loyalty', 'security', 'chatbot', 'ivr', 'automation'];
+const SECTIONS = ['company', 'numbering', 'leads', 'sales', 'payment', 'cancellation_policy', 'terms', 'approvals', 'dropdowns', 'loyalty', 'security', 'chatbot', 'ivr', 'automation', 'website'];
 r.get('/settings', need('settings'), (req, res) => res.json({ ...Object.fromEntries(SECTIONS.map(k => [k, k === 'leads' && !can(req.user, 'settings', 'edit') ? { ...setting(k), api_key: '' } : setting(k)])), integrations: describeIntegrations(), base_url: BASE_URL, backups: isAdmin(req.user) ? backups() : [] }));
 r.put('/settings/:key', need('settings', 'edit'), (req, res) => {
   const k = req.params.key, v = req.body.value, old = setting(k); if (!SECTIONS.includes(k)) throw bad('Unknown setting'); if (v === null || typeof v !== typeof old || Array.isArray(v) !== Array.isArray(old)) throw bad('Check the values');
   if (k === 'security') { if (!isAdmin(req.user)) throw forbidden('Only a Super Admin can change security settings'); if ((v.session_timeout_minutes ?? 60) < 5) throw bad('Use a timeout of at least 5 minutes'); if ((v.max_failed_logins ?? 5) < 3) throw bad('Allow at least 3 attempts'); v.ip_allowlist = (v.ip_allowlist || []).map(x => String(x).trim()).filter(Boolean); const wrong = v.ip_allowlist.find(x => !ipRuleOk(x)); if (wrong) throw bad(`"${wrong}" is not a network address`); if (!ipAllowed(clientIp(req), v.ip_allowlist)) throw bad(`Your own address ${clientIp(req)} is not in the list, so you would be locked out. Add it first.`); }
-  if (k === 'company') { if (!String(v.name || '').trim()) throw bad('Enter the company name'); if (v.base_currency !== old.base_currency && val('SELECT COUNT(*) FROM payments')) throw bad('The base currency cannot change once payments exist'); if (v.color && !/^#[0-9a-f]{6}$/i.test(v.color)) throw bad('Use a colour such as #0f8b7f'); }
+  if (k === 'company') { if (!String(v.name || '').trim()) throw bad('Enter the company name'); if (v.base_currency !== old.base_currency && val('SELECT COUNT(*) FROM payments')) throw bad('The base currency cannot change once payments exist'); if (v.color && !/^#[0-9a-f]{6}$/i.test(v.color)) throw bad('Use a colour such as #4902bc'); }
   if (k === 'numbering' && Object.values(v).some(p => !/\{SEQ:\d\}/.test(p))) throw bad('Each number format needs {SEQ:4}');
   const nv = Array.isArray(v) ? v : { ...old, ...v }; setSetting(k, nv); audit(req, 'settings', 'settings', null, `Changed ${k.replace(/_/g, ' ')} settings`, k === 'leads' ? undefined : diff(Array.isArray(old) ? { value: old } : old, Array.isArray(nv) ? { value: nv } : nv)); res.json(nv);
 });
@@ -141,7 +141,10 @@ r.post('/integrations/:name/test', need('settings', 'edit'), async (req, res) =>
     if (n === 'email') { await mailer().verify(); await sendEmail({ to: req.user.email, subject: 'Test email from your CRM', text: 'Email is connected.', html: '<p>Email is connected.</p>' }); msg = `Connected. A test email went to ${req.user.email}.`; if (c.imap_host) { await pollInbox(); msg += ' The inbox was read as well.'; } }
     else if (n === 'whatsapp') { const x = await J(`https://graph.facebook.com/${c.graph_version || 'v21.0'}/${c.phone_number_id}?fields=display_phone_number,verified_name`, { headers: { Authorization: `Bearer ${c.access_token}` } }); msg = `Connected to ${x.verified_name || ''} ${x.display_phone_number || ''}`; }
     else if (['sms', 'voice'].includes(n) && c.account_sid) { const x = await J(`https://api.twilio.com/2010-04-01/Accounts/${c.account_sid}.json`, basic(c)); msg = `Connected to ${x.friendly_name}`; }
-    else if (n === 'payments') { if (c.stripe_secret) await J('https://api.stripe.com/v1/balance', { headers: { Authorization: `Bearer ${c.stripe_secret}` } }); else await J('https://api.razorpay.com/v1/payments?count=1', { headers: { Authorization: `Basic ${Buffer.from(`${c.razorpay_key_id}:${c.razorpay_key_secret}`).toString('base64')}` } }); msg = 'Connected'; }
+    else if (n === 'payments') { if (c.stripe_secret) await J('https://api.stripe.com/v1/balance', { headers: { Authorization: `Bearer ${c.stripe_secret}` } }); const said = c.stripe_secret ? ['Stripe'] : [], on = v => /^(y|true|1)/i.test(v || '');
+      if (c.sslcommerz_store_id) { const x = await J(`https://${on(c.sslcommerz_live) ? 'securepay' : 'sandbox'}.sslcommerz.com/validator/api/merchantTransIDvalidationAPI.php?${new URLSearchParams({ tran_id: 'connection-test', store_id: c.sslcommerz_store_id, store_passwd: c.sslcommerz_store_password, format: 'json' })}`); if (x.APIConnect && x.APIConnect !== 'DONE') throw bad(`SSLCommerz answered ${x.APIConnect}`); said.push('SSLCommerz'); }
+      if (c.khalti_secret_key) { const x = await fetch(`https://${on(c.khalti_live) ? '' : 'dev.'}khalti.com/api/v2/epayment/lookup/`, { method: 'POST', headers: { Authorization: `Key ${c.khalti_secret_key}`, 'Content-Type': 'application/json' }, body: '{"pidx":"connection-test"}', signal: AbortSignal.timeout(15000) }); if ([401, 403].includes(x.status)) throw bad('Khalti did not accept the secret key'); said.push('Khalti'); }
+      msg = `Connected to ${said.join(', ')}`; }
     else if (n === 'flights') { await J('https://api.duffel.com/air/airlines?limit=1', { headers: { Authorization: `Bearer ${c.duffel_token}`, 'Duffel-Version': 'v2' } }); msg = 'Connected'; }
     else msg = 'Saved. This service is checked when the first event arrives.';
   } catch (e) { throw bad(`Could not connect: ${e.message}`); }
@@ -149,7 +152,7 @@ r.post('/integrations/:name/test', need('settings', 'edit'), async (req, res) =>
 });
 r.post('/currencies/refresh', need('settings', 'edit'), async (req, res) => {
   const base = setting('company').base_currency; let table; try { table = await fetchRates(base); } catch (e) { throw bad(`Could not fetch rates: ${e.message}. You can type them in instead.`); }
-  let n = 0; for (const c of rows('currencies')) { const x = table[c.code]; if (!x || c.code === base) continue; update('currencies', c.id, { rate: 1 / x }); insert('exchange_rates', { code: c.code, rate: 1 / x, source: 'open.er-api.com' }); n++; }
+  let n = 0; for (const c of rows('currencies')) { const x = table[c.code]; if (!x || c.code === base) continue; update('currencies', c.id, { rate: Number((1 / x).toPrecision(8)) }); insert('exchange_rates', { code: c.code, rate: Number((1 / x).toPrecision(8)), source: 'open.er-api.com' }); n++; }
   audit(req, 'update', 'currencies', null, `Exchange rates refreshed for ${n} currencies`); res.json({ updated: n });
 });
 const backups = () => fs.readdirSync(BACKUP_DIR).filter(f => f.endsWith('.zip') || f.endsWith('.db') || f.endsWith('.enc')).sort().reverse().map(f => ({ name: f, size: fs.statSync(path.join(BACKUP_DIR, f)).size, created_at: fs.statSync(path.join(BACKUP_DIR, f)).mtime.toISOString() }));

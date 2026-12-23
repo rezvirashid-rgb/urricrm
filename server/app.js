@@ -40,7 +40,7 @@ export function createApp() {
 
   const st = (dir, age = '7d') => express.static(path.join(ROOT, dir), { maxAge: age, index: false });
   app.use('/img', st('server/assets/img')); app.use('/static', st('server/assets/static', 0));
-  app.use('/vendor/leaflet', st('node_modules/leaflet/dist')); app.use('/vendor/inter', st('node_modules/@fontsource-variable/inter/files'));
+  app.use('/vendor/leaflet', st('node_modules/leaflet/dist')); app.use('/vendor/poppins', st('node_modules/@fontsource/poppins/files')); app.use('/vendor/hind-siliguri', st('node_modules/@fontsource/hind-siliguri/files'));
   app.use(pub);
 
   const dist = path.join(ROOT, 'dist');

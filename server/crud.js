@@ -58,8 +58,7 @@ export function buildWhere(m, user, { q, f } = {}) {
   return { sql: where.join(' AND '), params };
 }
 export function orderBy(m, sort) {
-  const [c, d] = String(sort || m.sort || 'id desc').split(/\s+/);
-  return `${m.name}."${m.cols[c] ? c : 'id'}" ${d?.toLowerCase() === 'desc' ? 'DESC' : 'ASC'}, ${m.name}.id DESC`;
+  return [...String(sort || m.sort || 'id desc').split(',').slice(0, 4).map(x => { const [c, d] = x.trim().split(/\s+/); return `${m.name}."${m.cols[c] ? c : 'id'}" ${d?.toLowerCase() === 'desc' ? 'DESC' : 'ASC'}`; }), `${m.name}.id DESC`].join(', ');
 }
 function clean(m, data, isCreate) {
   const out = {};

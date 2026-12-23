@@ -2,16 +2,17 @@ import { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { get, post, run, t } from '../lib.jsx';
 import { Btn, Form, Loading, f } from '../ui.jsx';
+import { paint, SignInLogo, BrandPanel } from '../brand.jsx';
 
-const Frame = ({ children }) => <div className="auth"><div><div className="inner">{children}</div></div><div className="pic" style={{ backgroundImage: 'url(/img/kashmir.jpg)' }} /></div>;
+const Frame = ({ children, brand }) => <div className="auth"><div><div className="inner">{children}</div></div><BrandPanel text={brand?.tagline || t('Journeys, looked after end to end')} /></div>;
 const useTry = () => { const [busy, setB] = useState(false), [err, setE] = useState(''); return { busy, err, go: async fn => { setB(true); setE(''); try { return await fn(); } catch (e) { setE(e.message); } finally { setB(false); } } }; };
 const Err = ({ x }) => (x ? <p className="err full" role="alert">{x}</p> : null);
 
 export function Login({ done }) {
   const [mode, setMode] = useState('in'), [code, setCode] = useState(false), [msg, setMsg] = useState(''), [brand, setBrand] = useState(null), T = useTry();
-  useEffect(() => { fetch('/api/portal/brand').then(r => r.json()).then(setBrand).catch(() => {}); }, []);
+  useEffect(() => { fetch('/api/portal/brand').then(r => r.json()).then(b => { paint(b); setBrand(b); }).catch(() => {}); }, []);
   if (mode === 'forgot') return <Frame><h1>{t('Reset your password')}</h1>{msg ? <p>{t(msg)}</p> : <Form fields={[f('email', 'Work email', 'email', { req: 1, full: true, auto: 'username' })]} onSubmit={v => T.go(async () => setMsg((await post('/auth/forgot', v)).message))}><Err x={T.err} /><Btn kind="primary" type="submit" busy={T.busy} className="btn primary full">Send reset link</Btn></Form>}<button type="button" className="aslink" onClick={() => { setMode('in'); setMsg(''); }}>{t('Back to sign in')}</button></Frame>;
-  return <Frame><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><img src={brand?.logo || '/icon.svg'} alt="" height="38" /><b style={{ fontSize: 17 }}>{brand?.name || 'Urri Travels'}</b></div><h1>{t('Sign in')}</h1>
+  return <Frame brand={brand}><SignInLogo of={brand} /><h1>{t('Sign in')}</h1>
     <Form fields={[f('email', 'Work email', 'email', { req: 1, full: true, auto: 'username' }), f('password', 'Password', 'password', { req: 1, full: true, auto: 'current-password' }), code && f('code', 'Code from your authenticator app', 'text', { req: 1, full: true, auto: 'one-time-code' })]} onSubmit={v => T.go(async () => { const r = await post('/auth/login', v); if (r.need_2fa) return setCode(true); await done(); })}><Err x={T.err} /><Btn type="submit" busy={T.busy} className="btn primary full">Sign in</Btn></Form>
     <button type="button" className="aslink" onClick={() => setMode('forgot')}>{t('Forgot your password?')}</button>
     <p className="mute">{t('Customer, agent or supplier?')} <Link to="/portal">{t('Customer portal')}</Link> · <Link to="/agent">{t('Agent portal')}</Link> · <Link to="/supplier">{t('Supplier portal')}</Link></p></Frame>;

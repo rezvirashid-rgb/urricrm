@@ -141,8 +141,8 @@ export function setSetting(key, value) {
 export function nextNumber(kind) {
   const fmt = setting('numbering')[kind] || `${kind.toUpperCase()}-{SEQ:5}`;
   const d = new Date();
-  const fy = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1;
-  const base = fmt.replace('{YYYY}', d.getFullYear()).replace('{YY}', String(d.getFullYear()).slice(2)).replace('{MM}', String(d.getMonth() + 1).padStart(2, '0')).replace('{FY}', `${String(fy).slice(2)}${String(fy + 1).slice(2)}`);
+  const start = Number(setting('company').fiscal_month) || 1, fy = d.getMonth() + 1 >= start ? d.getFullYear() : d.getFullYear() - 1; // July to June unless Settings says otherwise
+  const base = fmt.replace('{YYYY}', d.getFullYear()).replace('{YY}', String(d.getFullYear()).slice(2)).replace('{MM}', String(d.getMonth() + 1).padStart(2, '0')).replace('{FY}', start === 1 ? String(fy) : `${String(fy).slice(2)}${String(fy + 1).slice(2)}`);
   const key = `${kind}:${base}`;
   run('INSERT INTO counters (key, value) VALUES (?, 1) ON CONFLICT(key) DO UPDATE SET value=value+1', key);
   const seq = val('SELECT value FROM counters WHERE key=?', key);

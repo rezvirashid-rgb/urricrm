@@ -7,5 +7,11 @@ const L = {
   valid_until: ['Valid until', 'मान्य तिथि', 'মেয়াদ', 'Válido hasta', "Valable jusqu'au"], meals: ['Meals', 'भोजन', 'খাবার', 'Comidas', 'Repas'], accept: ['Accept this trip', 'यात्रा स्वीकार करें', 'ভ্রমণটি গ্রহণ করুন', 'Aceptar este viaje', 'Accepter ce voyage'], request_changes: ['Request changes', 'बदलाव का अनुरोध', 'পরিবর্তনের অনুরোধ', 'Pedir cambios', 'Demander des modifications'],
   pay_now: ['Pay now', 'अभी भुगतान करें', 'এখনই পেমেন্ট করুন', 'Pagar ahora', 'Payer maintenant'], chat: ['Chat with your consultant', 'सलाहकार से चैट करें', 'পরামর্শকের সঙ্গে চ্যাট', 'Hablar con su asesor', 'Discuter avec votre conseiller'], download: ['Download PDF', 'PDF डाउनलोड करें', 'PDF ডাউনলোড', 'Descargar PDF', 'Télécharger le PDF'], route: ['Route', 'मार्ग', 'রুট', 'Ruta', 'Itinéraire sur la carte'], option: ['Option', 'विकल्प', 'বিকল্প', 'Opción', 'Option'], consultant: ['Your consultant', 'आपके सलाहकार', 'আপনার পরামর্শক', 'Su asesor', 'Votre conseiller'], overnight: ['Overnight in', 'रात्रि विश्राम', 'রাত্রিযাপন', 'Noche en', 'Nuit à'], no_pricing: ['Price on request', 'मूल्य अनुरोध पर', 'মূল্য জানতে যোগাযোগ করুন', 'Precio a consultar', 'Prix sur demande']
 };
+const NE = {
+  day: 'दिन', itinerary: 'यात्रा तालिका', quotation: 'कोटेसन', prepared_for: 'यसका लागि तयार', travellers: 'यात्रुहरू', nights: 'रात', adults: 'वयस्क', children: 'बालबालिका', start_date: 'सुरु मिति', hotels: 'होटलहरू', inclusions: 'समावेश', exclusions: 'समावेश छैन', terms: 'सर्तहरू', price: 'मूल्य', total: 'जम्मा', subtotal: 'यात्रा मूल्य',
+  discount: 'छुट', per_person: 'प्रति व्यक्ति', valid_until: 'मान्य मिति', meals: 'खाना', accept: 'यो यात्रा स्वीकार गर्नुहोस्', request_changes: 'परिवर्तन माग्नुहोस्', pay_now: 'अहिले भुक्तानी गर्नुहोस्', chat: 'सल्लाहकारसँग कुरा गर्नुहोस्', download: 'PDF डाउनलोड गर्नुहोस्', route: 'मार्ग', option: 'विकल्प', consultant: 'तपाईंको सल्लाहकार', overnight: 'रात बिताउने ठाउँ', no_pricing: 'मूल्य सोध्नुहोस्'
+};
 const idx = { en: 0, hi: 1, bn: 2, es: 3, fr: 4 };
-export const tr = (lang, key) => L[key]?.[idx[lang] ?? 0] || L[key]?.[0] || key;
+export const tr = (lang, key) => (lang === 'ne' && NE[key]) || L[key]?.[idx[lang] ?? 0] || L[key]?.[0] || key;
+const ONE = { en: { adults: 'adult', children: 'child' }, es: { adults: 'adulto', children: 'niño' }, fr: { adults: 'adulte', children: 'enfant' } };
+export const count = (lang, n, key) => `${n} ${(n === 1 && ONE[lang]?.[key]) || tr(lang, key)}`;

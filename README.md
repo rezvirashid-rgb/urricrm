@@ -1,6 +1,6 @@
 # Urri Travels CRM
 
-One app for a travel business: leads, itineraries, quotations, bookings, suppliers, finance, WhatsApp, email, SMS and calls, staff, reports, a public booking website, and separate portals for customers, agents and suppliers.
+One app for a travel business: leads, itineraries, quotations, bookings, suppliers, finance, WhatsApp, email, SMS and calls, staff, reports, a public booking website, and separate portals for customers, agents and suppliers. Set up for Bangladesh and Nepal: taka, Nepali rupees and dollars first, 27 currencies in all.
 
 ## Run it
 
@@ -34,6 +34,7 @@ The password for every demo account is `Travel2026demo`.
 | `manager@urritravels.example` | Branch Manager |
 | `sales@urritravels.example` | Sales Manager |
 | `consultant@urritravels.example` | Travel Consultant |
+| `nepal@urritravels.example` | Travel Consultant, Kathmandu branch |
 | `operations@urritravels.example` | Operations |
 | `reservations@urritravels.example` | Reservations |
 | `finance@urritravels.example` | Finance |
@@ -41,16 +42,40 @@ The password for every demo account is `Travel2026demo`.
 | `support@urritravels.example` | Support |
 
 - Agent portal: `agent@partner.example`
-- Supplier portal: `seabreeze@supplier.example`
-- Customer portal: `ishita.roy@customer.example`. Customers sign in with a one-time code. On a local install with no email or SMS connected, the code is shown on the screen.
+- Supplier portal: `shagor@supplier.example`
+- Customer portal: `ayesha.siddiqua@customer.example`. Customers sign in with a one-time code. On a local install with no email or SMS connected, the code is shown on the screen.
 
 ### Start with your own data
 
-This deletes the demo data and creates one administrator. The login is printed at the end; to choose it, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` first.
+This deletes the demo data and creates one administrator. The supplier directory, destinations, currencies and visa checklists stay. The login is printed at the end; to choose it, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` first.
 
 ```bash
 npm run reset -- --empty
 ```
+
+### Get a newer version
+
+```bash
+git pull
+```
+
+```bash
+npm install
+```
+
+```bash
+npm start
+```
+
+Your data stays. To load the newest demo data instead, run `npm run reset` before `npm start`. It deletes everything in the CRM first.
+
+## Supplier directory
+
+Every install starts with 577 real hotels, tour operators and airlines in 22 countries that Bangladeshi and Nepali travellers visit often, with phone, website, address and map position where the source has them. They are marked **Directory listing**.
+
+- They come from [Overture Maps](https://overturemaps.org) (release 2026-12-16, [CDLA-Permissive-2.0](https://cdla.dev/permissive-2-0/), part Apache-2.0). Nobody has checked them by phone, so confirm the details before you book.
+- They have **no rates, star ratings or contracts**, and listing a company does not mean it works with Urri Travels. Ask for rates, add them on the hotel or supplier page, then change its status.
+- The demo's packages, prices, bookings, people and `.example` companies are made up. Real companies are never used in them.
 
 ## Sandbox and live services
 
@@ -64,7 +89,7 @@ Add your keys under **Settings > Integrations**. Each service switches to live o
 | Email, both ways | Any SMTP and IMAP mailbox |
 | SMS | Twilio, or any HTTP gateway |
 | Phone calls, menu and recording | Twilio Voice |
-| Online payments | Stripe or Razorpay |
+| Online payments | SSLCommerz (bKash, Nagad, Rocket, cards), Khalti or Stripe |
 | Leads | Facebook and Instagram Lead Ads, Google Ads forms, or your own site through the API key |
 | Flights | Duffel |
 | Hotel bed bank (search only) | Hotelbeds |
@@ -76,6 +101,8 @@ Webhooks, lead ads and customer links need a public `https://` address. Set `BAS
 ## Good to know
 
 - **Check the numbers.** Tax rules, exchange rates and visa checklists in the demo are examples, not advice. Set your own under Settings before you invoice anyone.
+- **Exchange rates** are market rates from 22 December 2026. Update them under Settings before you quote.
+- **Photos.** The sample photos show the real places. They come from Wikimedia Commons and Flickr under open licences, so keep the credits: the website and PDFs show them by themselves, and the full list is at `/photo-credits`.
 - **Phone app.** The CRM installs from the browser menu ("Add to Home Screen"). There is no App Store or Play Store app. Phones need an `https://` address to install it and get notifications.
 - **Calendar.** Each person gets a private calendar link for Google, Outlook or Apple Calendar, plus "Add to calendar" buttons. It is one way: changes in the calendar do not come back.
 - **Microsoft 365 mail** often blocks password sign-in for SMTP and IMAP. Use a mailbox that allows it.

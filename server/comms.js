@@ -2,6 +2,7 @@
 import crypto from 'node:crypto';
 import * as webpushNs from 'web-push';
 const webpush = webpushNs.default || webpushNs['module.exports'] || webpushNs;
+import { logoFor } from '../shared/brand.js';
 import { get, insert, update, row, rows, val, run, one, all, now, setting, setSetting, minutesFromNow, addDays, localDate } from './db.js';
 import { activity, notify, onNotify, broadcast, sendTo, isConnected, managersOf, usersWithRole, bad } from './core.js';
 import { live, sendEmail, sendWhatsApp, sendSms, placeCall, cfg } from './integrations.js';
@@ -18,9 +19,11 @@ export function normPhone(p) {
   let s = String(p || '').replace(/[^\d+]/g, '');
   if (!s) return '';
   if (s.startsWith('00')) s = '+' + s.slice(2);
-  if (s.startsWith('+')) return s;
+  if (s.startsWith('+')) return s.replace(/^\+(880|977)0/, '+$1');
   const dial = setting('company').dial_code || '';
   s = s.replace(/^0+/, '');
+  // Bangladeshi and Nepali mobile numbers cannot be confused, so either can be typed without its country code.
+  if (['+880', '+977'].includes(dial)) { if (/^1[3-9]\d{8}$/.test(s)) return '+880' + s; if (/^9[678]\d{8}$/.test(s)) return '+977' + s; }
   return s.length <= 10 ? dial + s : '+' + s;
 }
 export const normEmail = e => String(e || '').trim().toLowerCase();
@@ -54,8 +57,8 @@ export const fill = (text, ctx, escape) => String(text || '').replace(/\{\{\s*(\
 const isHtml = s => /<(p|div|table|h\d|br|a|ul|strong|b|img)\b/i.test(s || '');
 
 export function emailLayout(inner, sender) {
-  const c = setting('company');
-  return `<!doctype html><html><body style="margin:0;background:#f3f6f8;font-family:Arial,Helvetica,sans-serif;color:#1d2b3a"><table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px"><table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:10px;overflow:hidden"><tr><td style="background:${color(c.accent, '#0f2a44')};color:#fff;padding:18px 24px;font-size:18px;font-weight:bold">${esc(c.name)}</td></tr><tr><td style="padding:24px;font-size:15px;line-height:1.6">${inner}${sender?.signature ? `<div style="margin-top:20px;padding-top:14px;border-top:1px solid #e3e9ee;color:#54657a;font-size:13px">${isHtml(sender.signature) ? sender.signature : nl2br(sender.signature)}</div>` : ''}</td></tr><tr><td style="padding:14px 24px;background:#f8fafb;color:#6b7b8c;font-size:12px">${esc([c.name, c.address, c.phone, c.email].filter(Boolean).join(' · '))}</td></tr></table></td></tr></table></body></html>`;
+  const c = setting('company'), l = logoFor(c, true), head = l.named ? `<img src="${BASE_URL}/img/logo-white.png" alt="${esc(c.name)}" height="62" style="height:62px;display:block;color:#ffffff;font-size:18px;font-weight:bold">` : esc(c.name);
+  return `<!doctype html><html><body style="margin:0;background:#f6f3fc;font-family:Poppins,Arial,Helvetica,sans-serif;color:#221838"><table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px"><table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:10px;overflow:hidden"><tr><td style="background:${color(c.accent)};border-bottom:3px solid ${color(c.highlight, '#f97171')};color:#fff;padding:14px 24px;font-size:18px;font-weight:bold">${head}</td></tr><tr><td style="padding:24px;font-size:15px;line-height:1.6">${inner}${sender?.signature ? `<div style="margin-top:20px;padding-top:14px;border-top:1px solid #e7e3f1;color:#574d6e;font-size:13px">${isHtml(sender.signature) ? sender.signature : nl2br(sender.signature)}</div>` : ''}</td></tr><tr><td style="padding:14px 24px;background:#faf8fe;color:#6c6383;font-size:12px">${esc([c.name, c.address, c.phone, c.email].filter(Boolean).join(' · '))}</td></tr></table></td></tr></table></body></html>`;
 }
 export const signUrl = (t, u) => crypto.createHmac('sha256', MASTER_KEY).update(t + u).digest('base64url').slice(0, 16);
 function trackLinks(html, t) {
@@ -194,8 +197,8 @@ function parseEnquiry(t) {
   if (known.length) out.destinations = known;
   const mon = t.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i);
   if (mon) { const i = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(mon[1].slice(0, 3).toLowerCase()), nowD = new Date(); out.travel_month = `${nowD.getFullYear() + (i < nowD.getMonth() ? 1 : 0)}-${String(i + 1).padStart(2, '0')}`; }
-  const b = t.match(/budget\D{0,12}([\d,.]+)\s*(k|lakh|lac)?/i);
-  if (b) out.budget_max = Number(b[1].replace(/,/g, '')) * ({ k: 1e3, lakh: 1e5, lac: 1e5 }[b[2]?.toLowerCase()] || 1);
+  const b = t.match(/budget\D{0,12}([\d,.]+)\s*(k|lakh|lac|লাখ|লক্ষ|लाख)?/i);
+  if (b) out.budget_max = Number(b[1].replace(/,/g, '')) * ({ k: 1e3, lakh: 1e5, lac: 1e5, 'লাখ': 1e5, 'লক্ষ': 1e5, 'लाख': 1e5 }[b[2]?.toLowerCase()] || 1);
   return out;
 }
 export { parseEnquiry };

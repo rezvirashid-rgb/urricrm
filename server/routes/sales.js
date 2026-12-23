@@ -6,7 +6,7 @@ import { buildWhere, publicRow, updateRecord } from '../crud.js';
 import { upload, storeFile } from '../files.js';
 import { readTable, toDate } from '../xlsx.js';
 import { createQuery, assignQuery, autoAssign, changeStage, mergeQueries, stages, markContacted } from '../sales.js';
-import { shareItinerary, linkStats, restoreVersion, createQuote, sendQuote, acceptQuote, rejectQuote, compareQuotes, clonePackage, autoCost, pricePackage, createItinerary, priceItinerary, packageStats, taxRules, taxScope } from '../itineraries.js';
+import { shareItinerary, linkStats, restoreVersion, createQuote, sendQuote, acceptQuote, rejectQuote, compareQuotes, clonePackage, autoCost, pricePackage, createItinerary, priceItinerary, packageStats, taxRules, taxScope, homeOf } from '../itineraries.js';
 import { quoteService } from '../inventory.js';
 import { sendMessage, mergeContext, normPhone, normEmail } from '../comms.js';
 import { canOpen } from '../hooks.js';
@@ -152,21 +152,21 @@ r.post('/customers/:id/points', need('customers', 'edit'), (req, res) => {
 // ── Packages ────────────────────────────────────────────────────
 r.post('/packages/:id/clone', need('packages', 'create'), (req, res) => res.status(201).json(clonePackage(req.params.id, req.user)));
 r.post('/packages/:id/autocost', need('packages', 'edit'), (req, res) => { const p = must(get('packages', req.params.id), 'Package'); res.json(autoCost(req.body.options ? { ...p, options: req.body.options, markup_type: req.body.markup_type ?? p.markup_type, markup_value: req.body.markup_value ?? p.markup_value } : p, req.body.date || addDays(localDate(), 45))); });
-r.post('/packages/:id/price', need('packages'), (req, res) => res.json(pricePackage(must(get('packages', req.params.id), 'Package'), req.body)));
+r.post('/packages/:id/price', need('packages'), (req, res) => res.json(pricePackage(must(get('packages', req.params.id), 'Package'), { ...req.body, branch_id: req.user.branch_id })));
 r.get('/packages/:id/versions', need('packages'), (req, res) => res.json(withLabels('package_versions', rows('package_versions', 'WHERE package_id=? ORDER BY version DESC', req.params.id)).map(({ snapshot, ...v }) => ({ ...v, name: snapshot?.name, pricing: snapshot?.pricing }))));
 r.post('/packages/:id/restore', need('packages', 'edit'), async (req, res) => { const v = must(row('package_versions', 'WHERE package_id=? AND version=?', req.params.id, req.body.version), 'Version'); res.json(await updateRecord(meta.packages, req.params.id, v.snapshot, req)); });
 
 // ── Itineraries ─────────────────────────────────────────────────
 const vis = (req, t) => fetchVisible(req.user, t, req.params.id);
-r.get('/tax-rules', (req, res) => { const d = String(req.query.destinations || '').split('|').filter(Boolean), scope = taxScope(d); res.json({ scope, rules: taxRules(scope, setting('company').home_country) }); });
+r.get('/tax-rules', (req, res) => { const d = String(req.query.destinations || '').split('|').filter(Boolean), br = Number(req.query.branch) || req.user.branch_id, scope = taxScope(d, br); res.json({ scope, rules: taxRules(scope, homeOf(br)) }); });
 r.post('/quote-service', need('itineraries'), (req, res) => res.json(quoteService(req.body)));
 r.get('/service-search', need('itineraries'), (req, res) => {
   const { type, q = '', city = '' } = req.query, like = `%${q}%`, out = [], add = (t, x) => out.push({ type: t, ...x }), C = c => !city || String(c || '').toLowerCase() === String(city).toLowerCase();
-  if (!type || type === 'hotel') for (const h of rows('hotels', 'WHERE active=1 AND (name LIKE ? OR city LIKE ?) ORDER BY preferred DESC, name LIMIT 60', like, like).filter(h => C(h.city))) add('hotel', { ref_id: h.id, title: h.name, city: h.city, sub: `${h.star || '?'} star`, preferred: h.preferred, image: h.photos?.[0], rooms: rows('room_types', 'WHERE hotel_id=?', h.id).map(x => ({ id: x.id, name: x.name })), meals: all('SELECT DISTINCT meal_plan m FROM hotel_rates WHERE hotel_id=?', h.id).map(x => x.m).filter(Boolean) });
+  if (!type || type === 'hotel') for (const h of rows('hotels', 'WHERE active=1 AND (name LIKE ? OR city LIKE ?) ORDER BY preferred DESC, EXISTS (SELECT 1 FROM hotel_rates r WHERE r.hotel_id=hotels.id) DESC, name LIMIT 60', like, like).filter(h => C(h.city))) add('hotel', { ref_id: h.id, title: h.name, city: h.city, sub: h.star ? `${h.star} star` : 'Directory listing, no rates yet', preferred: h.preferred, image: h.photos?.[0], rooms: rows('room_types', 'WHERE hotel_id=?', h.id).map(x => ({ id: x.id, name: x.name })), meals: all('SELECT DISTINCT meal_plan m FROM hotel_rates WHERE hotel_id=?', h.id).map(x => x.m).filter(Boolean) });
   if (!type || type === 'transfer') for (const t of withLabels('transport_rates', rows('transport_rates', 'WHERE name LIKE ? OR city LIKE ? ORDER BY name LIMIT 60', like, like)).filter(t => C(t.city))) add('transfer', { ref_id: t.id, title: t.name, city: t.city, sub: t._vehicle_type_id, kind: t.kind });
   if (!type || type === 'activity') for (const a of rows('sightseeing', 'WHERE active=1 AND (name LIKE ? OR city LIKE ?) ORDER BY name LIMIT 60', like, like).filter(a => C(a.city))) add('activity', { ref_id: a.id, title: a.name, city: a.city, sub: a.duration, image: a.photos?.[0], modes: [a.shared_adult ? 'shared' : 0, a.private_price ? 'private' : 0].filter(Boolean), slots: a.slots || [], addons: a.addons || [] });
   if (type === 'flight') for (const b of rows('air_blocks', "WHERE substr(departs_at,1,10)>=? AND (airline LIKE ? OR from_place LIKE ? OR to_place LIKE ?)", localDate(), like, like, like)) add('flight', { ref_id: b.id, title: `${b.airline} ${b.flight_no} · ${b.from_place} → ${b.to_place}`, sub: `${String(b.departs_at).slice(0, 16).replace('T', ' ')} · ${b.seats - (b.sold || 0)} seats` });
-  if (type === 'visa') for (const v of rows('visa_requirements', 'WHERE country LIKE ?', like)) add('visa', { ref_id: v.id, title: `${v.country} ${v.visa_type || ''}`, sub: `${v.processing_days || '?'} days` });
+  if (type === 'visa') for (const v of rows('visa_requirements', 'WHERE country LIKE ?', like)) add('visa', { ref_id: v.id, title: `${v.country} ${v.visa_type || ''}`, sub: [v.nationality && `${v.nationality} passport`, v.processing_days && `${v.processing_days} days`, !v.fee && 'no fee yet'].filter(Boolean).join(' · ') });
   if (type === 'insurance') for (const i of rows('insurance_plans', 'WHERE active=1 AND name LIKE ?', like)) add('insurance', { ref_id: i.id, title: i.name, sub: i.insurer });
   if (type === 'guide') for (const g of rows('guides', 'WHERE active=1 AND (name LIKE ? OR city LIKE ?)', like, like)) add('guide', { ref_id: g.id, title: g.name, city: g.city, sub: (g.languages || []).join(', ') });
   if (['cruise', 'meal', 'train', 'other'].includes(type)) for (const c of rows('content_library', 'WHERE type=? AND title LIKE ?', type, like)) add(type, { title: c.title, city: c.city, sub: c.description?.slice(0, 80) });

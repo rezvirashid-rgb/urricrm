@@ -7,18 +7,18 @@ const s = await boot(), web = s.client(), staff = await s.login('consultant'), b
 let q, it, quote, bk, link;
 
 test('a website enquiry becomes an assigned query with a due reply', async () => {
-  await web.post('/site/api/enquire', { name: 'Tara Bose', mobile: '9811122233', email: 'tara@visitor.example', destinations: 'Goa', travel_date: day(60), adults: 2, consent: 'on', message: 'Beach hotel please' });
+  await web.post('/site/api/enquire', { name: 'Tara Bose', mobile: '01711122233', email: 'tara@visitor.example', destinations: 'Cox\'s Bazar', travel_date: day(60), adults: 2, consent: 'on', message: 'Beach hotel please' });
   q = await until(() => s.one("SELECT * FROM queries WHERE name='Tara Bose'"));
-  assert.equal(q.source, 'Website'); assert.equal(q.mobile, '+919811122233'); assert.ok(q.assigned_to); assert.ok(q.sla_due_at); assert.ok(q.score > 0);
+  assert.equal(q.source, 'Website'); assert.equal(q.mobile, '+8801711122233'); assert.ok(q.assigned_to); assert.ok(q.sla_due_at); assert.ok(q.score > 0);
   await until(() => s.one("SELECT id FROM messages WHERE query_id=? AND direction='out'", q.id));
 });
 test('an itinerary built from a package is priced and shared', async () => {
   const me = (await staff.get('/auth/me')).user; await boss.post(`/queries/${q.id}/assign`, { user_id: me.id, reason: 'Test' });
-  const p = s.one("SELECT id FROM packages WHERE name='Goa Beach Break'");
+  const p = s.one("SELECT id FROM packages WHERE name='Cox''s Bazar Beach Break'");
   it = await staff.post('/r/itineraries', { query_id: q.id, package_id: p.id });
   const full = await staff.get(`/r/itineraries/${it.id}`); assert.ok(full.options[0].days.length >= 3); assert.equal(full.query_id, q.id);
   const shared = await staff.post(`/itineraries/${it.id}/share`, { channels: ['whatsapp', 'email'] }); assert.ok(shared.share_token); it = shared;
-  assert.match(await web.get(`/i/${it.share_token}`), /Goa Beach Break/);
+  assert.match(await web.get(`/i/${it.share_token}`), /Bazar Beach Break/);
   const pdf = await web.get(`/i/${it.share_token}/pdf`); assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
 });
 test('the customer accepts, which creates a quotation, a booking and a payment link', async () => {
@@ -37,7 +37,7 @@ test('paying the advance records the money and asks the suppliers', async () => 
   assert.equal(s.one('SELECT s.name FROM queries q JOIN pipeline_stages s ON s.id=q.stage_id WHERE q.id=?', q.id).name, 'Won');
 });
 test('a supplier confirms in the supplier portal', async () => {
-  const sup = s.client('/api/portal'); await sup.post('/supplier/login', { email: 'seabreeze@supplier.example', password: 'Travel2026demo' });
+  const sup = s.client('/api/portal'); await sup.post('/supplier/login', { email: 'shagor@supplier.example', password: 'Travel2026demo' });
   const mine = (await sup.get('/supplier/me')).requests.find(r => r.ref === bk.ref); assert.ok(mine);
   await assert.rejects(sup.post(`/supplier/requests/${mine.id}`, { confirm: true }), /confirmation number/);
   await sup.post(`/supplier/requests/${mine.id}`, { confirm: true, confirmation_no: 'SB-1001' });
@@ -50,7 +50,7 @@ test('the rest is confirmed, paid and vouchers go out', async () => {
   await fin.post('/payments', { booking_id: bk.id, amount: due, mode: 'Bank Transfer', reference: 'UTR1' });
   bk = s.one('SELECT * FROM bookings WHERE id=?', bk.id); assert.equal(bk.payment_status, 'paid'); assert.equal(bk.supplier_status, 'confirmed');
   await ops.post(`/bookings/${bk.id}/vouchers`, {}); assert.ok(s.one('SELECT id FROM booking_services WHERE booking_id=? AND voucher_issued_at IS NOT NULL', bk.id));
-  bk = s.one('SELECT * FROM bookings WHERE id=?', bk.id); assert.equal(bk.status, 'vouchers_issued'); assert.match(await web.get(`/kit/${bk.kit_token}`), /Goa/);
+  bk = s.one('SELECT * FROM bookings WHERE id=?', bk.id); assert.equal(bk.status, 'vouchers_issued'); assert.match(await web.get(`/kit/${bk.kit_token}`), /Bazar/);
   assert.equal((await web.get(`/kit/${bk.kit_token}/pdf`)).subarray(0, 5).toString(), '%PDF-');
 });
 test('the customer sees the trip with a one-time code', async () => {

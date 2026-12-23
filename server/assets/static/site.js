@@ -18,7 +18,7 @@
   if (book) {
     const box = $('.price-box', book), own = $('.own-date', book), dep = book.elements.departure_id, note = $('[role=status]', book), contact = $('.contact', book); let last = null, timer, run = 0;
     const sync = () => { if (own) own.hidden = !!dep?.value; };
-    const fmt = (v, c) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v);
+    const fmt = (v, c) => `${v < 0 ? '-' : ''}${{ BDT: '৳', NPR: 'रू ', USD: '$' }[c] || `${c} `}${new Intl.NumberFormat(/^(BDT|NPR|INR|BTN)$/.test(c) ? 'en-IN' : 'en-US', { maximumFractionDigits: 0 }).format(Math.abs(v))}`;
     const line = (t, a, b) => { const r = document.createElement('tr'); if (b) r.className = 'sum'; for (const x of [t, a]) { const d = document.createElement('td'); d.textContent = x; r.append(d); } return r; };
     const price = async () => {
       const d = { ...values(book), slug: book.dataset.slug }; last = null; if (!d.date && !d.departure_id) return; const id = ++run;
@@ -45,7 +45,7 @@
       if (m.dataset.ready || m.offsetParent === null || !window.L) return; m.dataset.ready = 1; const pl = JSON.parse(m.dataset.places), map = L.map(m, { scrollWheelZoom: false });
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors', maxZoom: 18 }).addTo(map); const pts = pl.map(p => [p.lat, p.lng]);
       pl.forEach((p, i) => L.circleMarker([p.lat, p.lng], { radius: 9, weight: 3, color: '#fff', fillColor: getComputedStyle(document.documentElement).getPropertyValue('--brand').trim(), fillOpacity: 1 }).addTo(map).bindTooltip(`${i + 1}. ${p.city.replace(/[<&]/g, '')}`, { permanent: pl.length < 6, direction: 'top' }));
-      if (pts.length > 1) { L.polyline(pts, { color: '#0f2a44', weight: 2, dashArray: '6 6' }).addTo(map); map.fitBounds(pts, { padding: [46, 46] }); } else map.setView(pts[0], 9);
+      if (pts.length > 1) { L.polyline(pts, { color: getComputedStyle(document.documentElement).getPropertyValue('--hi').trim() || '#f97171', weight: 2, dashArray: '6 6' }).addTo(map); map.fitBounds(pts, { padding: [46, 46] }); } else map.setView(pts[0], 9);
     });
     $$('.tabs button', it).forEach(b => b.addEventListener('click', () => { $$('.tabs button', it).forEach(x => x.setAttribute('aria-selected', x === b)); $$('.opt', it).forEach(o => { o.hidden = o.dataset.opt !== b.dataset.opt; }); maps(); }));
     const option = () => $('aside .opt:not([hidden])', it)?.dataset.id;

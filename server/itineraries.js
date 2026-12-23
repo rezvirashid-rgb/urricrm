@@ -16,16 +16,19 @@ export const uid = () => crypto.randomBytes(6).toString('hex');
 export const ratesMap = () => Object.fromEntries([...rows('currencies').map(c => [c.code, c.rate || 1]), [setting('company').base_currency, 1]]);
 
 // Domestic or international decides which tax rules apply.
-export function taxScope(destinations = []) {
-  const home = (setting('company').home_country || '').toLowerCase();
+// The country whose taxes apply: the branch that sells the trip, or the company's own.
+export const homeOf = branch_id => (branch_id && get('branches', branch_id)?.country) || setting('company').home_country || '';
+// Website visitors have no branch yet. A package priced in a branch's own currency belongs to that branch.
+export const branchForPackage = p => { return (row('branches', 'WHERE active=1 AND currency=? ORDER BY id', p?.currency || '') || row('branches', 'WHERE active=1 ORDER BY id'))?.id; };
+export function taxScope(destinations = [], branch_id) {
+  const home = homeOf(branch_id).toLowerCase();
   for (const n of destinations) { const d = row('destinations', 'WHERE lower(name)=lower(?)', n); if (d?.country && d.country.toLowerCase() !== home) return 'international'; }
   return 'domestic';
 }
 export const taxRules = (scope, region) => rows('tax_rules', 'WHERE active=1').filter(r => (!r.scope || r.scope === 'all' || r.scope === scope) && (!r.region || !region || r.region.toLowerCase() === String(region).toLowerCase()) && (!r.applies_to || r.applies_to === 'packages'));
-const regionOf = () => setting('company').home_country;
 
 export function priceItinerary(it) {
-  const rules = it.tax_mode === 'none' ? [] : taxRules(it.tax_scope || taxScope(it.destinations), regionOf());
+  const rules = it.tax_mode === 'none' ? [] : taxRules(it.tax_scope || taxScope(it.destinations, it.branch_id), homeOf(it.branch_id));
   const rates = ratesMap();
   return (it.options || []).map(o => ({ id: o.id, name: o.name, ...priceOption(o, it, rates, rules) }));
 }
@@ -79,14 +82,15 @@ export function createItinerary(d, user) {
     title: d.title || src?.title || src?.name || `${(q?.destinations || d.destinations || ['Custom']).join(' & ')} trip`, destinations: d.destinations?.length ? d.destinations : src?.destinations?.length ? src.destinations : q?.destinations || [], start_date: start,
     nights: Number(d.nights ?? src?.nights ?? q?.nights ?? 3), adults: d.adults ?? q?.adults ?? tpl?.adults ?? 2, children: d.children ?? q?.children ?? 0, infants: d.infants ?? q?.infants ?? 0, child_ages: d.child_ages ?? q?.child_ages,
     cover_image: src?.cover_image, currency: d.currency || src?.currency || q?.currency || c.base_currency, markup_type: src?.markup_type || s.default_markup_type, markup_value: src?.markup_value ?? s.default_markup_value, discount: 0, tax_mode: src?.tax_mode || 'exclusive', show_breakup: false,
-    inclusions: src?.inclusions || [], exclusions: src?.exclusions || [], terms: src?.terms || [setting('terms').booking, 'Payment: ' + setting('terms').payment, 'Cancellation:\n' + setting('terms').cancellation].join('\n\n'), language: d.language || (['hi', 'bn', 'es', 'fr'].includes(q?.language) ? q.language : 'en'), trip_type: d.trip_type || q?.trip_type
+    inclusions: src?.inclusions || [], exclusions: src?.exclusions || [], terms: src?.terms || [setting('terms').booking, 'Payment: ' + setting('terms').payment, 'Cancellation:\n' + setting('terms').cancellation].join('\n\n'), language: d.language || (['bn', 'ne', 'hi', 'es', 'fr'].includes(q?.language) ? q.language : 'en'), trip_type: d.trip_type || q?.trip_type
   };
   base.options = src?.options?.length ? reprice(freshIds(src.options), base) : [blankOption(base.nights)];
   base.nights = Math.max(0, (base.options[0].days.length || 1) - 1);
-  base.tax_scope = taxScope(base.destinations);
+  const branch_id = q?.branch_id || user?.branch_id;
+  base.tax_scope = taxScope(base.destinations, branch_id);
   base.options = normaliseOptions(base.options, base);
   if (!base.cover_image) base.cover_image = base.destinations.map(n => row('destinations', 'WHERE lower(name)=lower(?)', n)?.image).find(Boolean) || '';
-  const it = insert('itineraries', { ...base, ref: nextNumber('itinerary'), query_id: q?.id, customer_id: d.customer_id || q?.customer_id, agent_id: d.agent_id || q?.agent_id, package_id: pkg?.id, status: 'draft', is_template: !!d.is_template, version: 1, share_token: token(12), share_enabled: false, owner_id: user?.id || q?.assigned_to, branch_id: q?.branch_id || user?.branch_id });
+  const it = insert('itineraries', { ...base, ref: nextNumber('itinerary'), query_id: q?.id, customer_id: d.customer_id || q?.customer_id, agent_id: d.agent_id || q?.agent_id, package_id: pkg?.id, status: 'draft', is_template: !!d.is_template, version: 1, share_token: token(12), share_enabled: false, owner_id: user?.id || q?.assigned_to, branch_id });
   saveVersion(it, user);
   if (q) activity('itinerary', `Itinerary ${it.ref} created`, { query_id: q.id, customer_id: q.customer_id }, { user_id: user?.id, meta: { itinerary_id: it.id } });
   audit({ user }, 'create', 'itineraries', it.id, `Created itinerary ${it.ref}`);
@@ -106,7 +110,7 @@ hook('itineraries', {
   beforeCreate: (d, req) => ({ __created: createItinerary({ ...req.body, ...d }, req.user) }),
   beforeUpdate(d, old) {
     if (old.status === 'accepted' && (d.options || d.discount !== undefined)) throw bad('This itinerary was accepted. Change the booking instead, or copy the itinerary.');
-    if (d.destinations) d.tax_scope = d.tax_scope || taxScope(d.destinations);
+    if (d.destinations) d.tax_scope = d.tax_scope || taxScope(d.destinations, old.branch_id);
     if (d.options) { d.options = normaliseOptions(d.options, { ...old, ...d }); d.nights = Math.max(0, (d.options[0]?.days.length || 1) - 1); }
     if (d.discount !== undefined) d.discount = Math.max(0, Number(d.discount) || 0);
     if (SNAP.some(k => d[k] !== undefined && JSON.stringify(d[k]) !== JSON.stringify(old[k]))) d.version = (old.version || 1) + 1;
@@ -311,9 +315,10 @@ export function checkPromo(code, amount, packageId) {
   if (p.min_amount && amount !== undefined && amount < p.min_amount) throw bad(`This promo code needs a minimum order of ${p.min_amount}`);
   return p;
 }
-export function pricePackage(pkg, { tier, date, adults, children, infants, promo_code, priceList = 'retail', departure_id, occ } = {}) {
+export function pricePackage(pkg, { tier, date, adults, children, infants, promo_code, priceList = 'retail', departure_id, occ, branch_id } = {}) {
+  branch_id ||= branchForPackage(pkg);
   const dep = departure_id && get('departures', departure_id);
-  const rules = taxRules(taxScope(pkg.destinations), regionOf());
+  const rules = taxRules(taxScope(pkg.destinations, branch_id), homeOf(branch_id));
   const args = { tier, date: dep?.start_date || date, adults: Number(adults) || 2, children: Number(children) || 0, infants: Number(infants) || 0, occ, priceList, today: localDate(), departurePrice: dep?.price, taxRules: rules };
   const plain = packagePrice(pkg, args);
   if (!plain.available || !promo_code) return plain;

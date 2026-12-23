@@ -11,7 +11,7 @@ import { sendMessage } from './comms.js';
 import { computeTaxes, cancellationCharge, occupancy } from '../shared/pricing.js';
 import { BASE_URL } from './config.js';
 import { fmtDate } from './html.js';
-import { pricePackage, taxRules, taxScope, reprice } from './itineraries.js';
+import { pricePackage, taxRules, taxScope, homeOf, reprice } from './itineraries.js';
 
 const sum = (list, k) => round2(list.reduce((a, x) => a + (Number(x[k]) || 0), 0));
 const liveServices = id => rows('booking_services', "WHERE booking_id=? AND status<>'cancelled' ORDER BY date, id", id);
@@ -49,7 +49,7 @@ export function createBooking(d, user) {
 export function bookPackage({ package_id, tier, date, adults, children, infants, promo_code, priceList, departure_id, customer_id, agent_id, owner_id, branch_id, source, query_id, sell_override, custom }, user) {
   const p = must(get('packages', package_id), 'Package');
   return tx(() => {
-    const pr = pricePackage(p, { tier, date, adults, children, infants, promo_code, priceList, departure_id });
+    const pr = pricePackage(p, { tier, date, adults, children, infants, promo_code, priceList, departure_id, branch_id });
     if (!pr.available) throw bad(pr.reason);
     const dep = departure_id && must(get('departures', departure_id), 'Departure'), start = dep?.start_date || date;
     if (!start || start < localDate()) throw bad('Choose a travel date in the future');
@@ -216,7 +216,7 @@ export function amendBooking(id, ch, user, preview) {
   // Keep the agreed total and move it by the change in service prices.
   const delta = round2(sum(next, 'sell') - sum(old, 'sell'));
   const sell = Math.max(0, round2(b.sell_total + delta)), fee = round2(ch.fee || 0);
-  const discount = Math.min(b.discount || 0, sell), rules = (b.taxes || []).length ? b.taxes.map(t => ({ name: t.name, type: t.type, rate: t.rate })) : taxRules(taxScope(b.destinations));
+  const discount = Math.min(b.discount || 0, sell), rules = (b.taxes || []).length ? b.taxes.map(t => ({ name: t.name, type: t.type, rate: t.rate })) : taxRules(taxScope(b.destinations, b.branch_id), homeOf(b.branch_id));
   const t = b.taxes?.length ? computeTaxes(sell - discount + fee, rules) : { taxes: [], tax_total: 0, grand: round2(sell - discount + fee) };
   const result = { old_total: b.grand_total, new_total: t.grand, delta: round2(t.grand - b.grand_total), taxes: t.taxes, warnings: [...new Set(warnings)], services: next.map(s => ({ id: s.id, title: s.title, date: s.date, cost: s.cost, sell: s.sell, changed: !!s.changed, added: !!s.added })), removed: old.filter(s => removed.has(s.id)).map(s => s.title) };
   if (preview) return result;

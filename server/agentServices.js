@@ -2,7 +2,7 @@
 import { get, row, rows, setting, addDays, daysBetween, localDate } from './db.js';
 import { bad } from './core.js';
 import { quoteService, slotLeft } from './inventory.js';
-import { ratesMap, taxRules, taxScope, uid } from './itineraries.js';
+import { ratesMap, taxRules, taxScope, homeOf, uid } from './itineraries.js';
 import { createBooking } from './bookings.js';
 import { priceOption } from '../shared/pricing.js';
 
@@ -42,17 +42,17 @@ function line(d, party) {
   return { id: uid(), type, ref_id: rec.id, date, end_date, title: q.title, details: [q.details, type === 'transfer' && params.km ? `${params.km} km` : '', params.days > 1 ? `${params.days} days` : ''].filter(Boolean).join(' · '), city: rec.city, image: q.image, cost: q.cost, currency: q.currency, supplier_id: q.supplier_id, params: { ...params, ...q.params }, on_request: type === 'hotel' && (notes.some(w => /on request/.test(w)) || !row('allotments', 'WHERE room_type_id=? AND date=?', params.room_type_id, date)), destination: destinationOf(rec) };
 }
 
-function total(items, party) {
+function total(items, party, branch_id) {
   const s = setting('sales'), c = setting('company'), destinations = [...new Set(items.map(x => x.destination))], rates = ratesMap();
-  const p = priceOption({ days: [{ services: items }] }, { currency: c.base_currency, markup_type: 'percent', markup_value: s.agent_markup_value ?? 10, discount: 0, tax_mode: 'exclusive', ...party }, rates, taxRules(taxScope(destinations), c.home_country));
+  const p = priceOption({ days: [{ services: items }] }, { currency: c.base_currency, markup_type: 'percent', markup_value: s.agent_markup_value ?? 10, discount: 0, tax_mode: 'exclusive', ...party }, rates, taxRules(taxScope(destinations, branch_id), homeOf(branch_id)));
   return { ...p, destinations, currency: c.base_currency };
 }
 
-export function priceBasket(d) {
+export function priceBasket(d, branch_id) {
   const list = Array.isArray(d.items) ? d.items : []; if (!list.length) throw bad('Add at least one service'); if (list.length > 20) throw bad('Book at most 20 services together');
   const party = partyOf(d), items = list.map(x => line(x, party)).sort((a, b) => a.date.localeCompare(b.date)), seen = new Set();
   for (const x of items.filter(i => i.type === 'activity')) { const k = `${x.ref_id}|${x.date}|${x.params.slot}`; if (seen.has(k)) throw bad(`${x.title} is in the list twice for the same time`); seen.add(k); }
-  const p = total(items, party), by = new Map(p.services.map(s => [s.id, s]));
+  const p = total(items, party, branch_id), by = new Map(p.services.map(s => [s.id, s]));
   return { ...p, party, items: items.map(x => ({ ...x, sell: by.get(x.id).sell, base_cost: by.get(x.id).cost })) };
 }
 

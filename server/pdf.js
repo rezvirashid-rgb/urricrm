@@ -6,26 +6,28 @@ import QRCode from 'qrcode';
 import { ROOT, BASE_URL } from './config.js';
 import { get, row, rows, setting, localDate } from './db.js';
 import { must } from './core.js';
-import { money as fmtMoney, fmtDate, fmtDateTime, color, symbol } from './html.js';
+import { money as fmtMoney, fmtDate, fmtDateTime, color, symbol, creditsIn } from './html.js';
 import { readFile } from './files.js';
-import { tr } from '../shared/i18n.js';
+import { count, tr } from '../shared/i18n.js';
+import { isOwnLogo, PLANE } from '../shared/brand.js';
 import { PRICE_KEYS } from '../shared/pricing.js';
 import { priceItinerary } from './itineraries.js';
 import { allocationFields } from './bookings.js';
 
 const F = path.join(ROOT, 'server/assets/fonts');
-const FONTS = { inter: 'Inter', deva: 'NotoSansDevanagari', beng: 'NotoSansBengali' };
-const INK = '#1b2a3b', MUTED = '#5f7082', LINE = '#dbe3ea', SOFT = '#f3f7f9';
+const FONTS = { main: 'Poppins', inter: 'Inter', deva: 'NotoSansDevanagari', beng: 'NotoSansBengali' };
+const INK = '#221838', MUTED = '#665c7c', LINE = '#e7e3f1', SOFT = '#f6f3fc';
 const FULL = 515, LEFT = 40, BOTTOM = 780;
 
-const script = s => (/[\u0980-\u09ff\u09f3]/.test(s) ? 'beng' : /[\u0900-\u097f]/.test(s) ? 'deva' : 'inter');
-// ৳ exists only in the Bengali font, so taka amounts print as "BDT 1,000" to keep mixed lines intact.
-const money = (n, c) => (symbol(c) === '৳' ? `BDT ${fmtMoney(n, c).replace('৳', '')}` : fmtMoney(n, c));
+const script = s => (/[\u0980-\u09ff\u09f3]/.test(s) ? 'beng' : /[\u0900-\u097f]/.test(s) ? 'deva' : /[→★✓฿₩]/.test(s) ? 'inter' : 'main'); // Poppins has no arrows, stars or ticks
+// Amounts print with the currency code (BDT 1,000), the usual way on invoices here. It also keeps mixed lines in one font.
+const money = (n, c) => (['USD', 'EUR', 'GBP'].includes(c) ? fmtMoney(n, c) : fmtMoney(n, c).replace(symbol(c), `${c} `));
 
 async function imageBuffer(src) {
   try {
     if (!src) return null;
     let b;
+    if (isOwnLogo(src)) src = '/img/logo.png';
     if (src.startsWith('/img/')) b = fs.readFileSync(path.join(ROOT, 'server/assets/img', path.basename(src)));
     else if (src.startsWith('/media/')) { const d = get('documents', src.split('/')[2]); b = d?.entity_type === 'public' ? readFile(d) : null; }
     else if (/^https:\/\//.test(src)) { const r = await fetch(src, { signal: AbortSignal.timeout(6000) }); b = Buffer.from(await r.arrayBuffer()); }
@@ -38,7 +40,7 @@ class Pdf {
   constructor(type, { brand, lang = 'en', title } = {}) {
     const c = setting('company'), t = row('doc_templates', 'WHERE type=? AND is_default=1', type) || {};
     this.co = { name: c.name, address: c.address, phone: c.phone, email: c.email, tax_no: c.tax_no, logo: c.logo, ...(brand || {}) };
-    this.t = t; this.lang = lang; this.color = color(brand?.color || t.color || c.color); this.accent = color(brand?.color || c.accent, '#0f2a44');
+    this.t = t; this.lang = lang; this.color = color(brand?.color || t.color || c.color); this.accent = color(brand?.color || c.accent); this.hi = color(brand ? brand.color : c.highlight, '#f97171'); this.own = !brand && isOwnLogo(c.logo);
     this.d = new PDFDocument({ size: 'A4', margins: { top: 40, bottom: 50, left: LEFT, right: LEFT }, bufferPages: true, info: { Title: title || type, Author: this.co.name } });
     for (const [k, f] of Object.entries(FONTS)) { this.d.registerFont(k, path.join(F, `${f}_400Regular.ttf`)); this.d.registerFont(k + 'b', path.join(F, `${f}_700Bold.ttf`)); }
     this.chunks = []; this.d.on('data', x => this.chunks.push(x));
@@ -46,7 +48,7 @@ class Pdf {
   }
   text(s, { x = LEFT, y, w = FULL, size = 10, bold, color: col = INK, align, gap = 2 } = {}) {
     s = String(s ?? ''); const f = script(s);
-    if (f !== 'inter') s = s.replace(/★/g, '*').replace(/→/g, '-').replace(/✓/g, '-');
+    if (f === 'beng' || f === 'deva') s = s.replace(/★/g, '*').replace(/→/g, '-').replace(/✓/g, '-');
     this.d.font(f + (bold ? 'b' : '')).fontSize(size).fillColor(col);
     const h = this.d.heightOfString(s || ' ', { width: w, lineGap: gap });
     if (y === undefined) { this.room(Math.min(h, 200)); y = this.d.y; }
@@ -56,17 +58,21 @@ class Pdf {
   room(h) { if (this.d.y + h > BOTTOM) { this.d.addPage(); this.d.y = 40; } }
   gap(n = 8) { this.d.y += n; }
   rule() { this.d.moveTo(LEFT, this.d.y).lineTo(LEFT + FULL, this.d.y).lineWidth(0.7).strokeColor(LINE).stroke(); this.gap(8); }
-  heading(s) { this.room(60); this.gap(10); this.text(s, { size: 13, bold: true, color: this.accent }); this.d.rect(LEFT, this.d.y + 2, 36, 2).fill(this.color); this.gap(12); }
+  heading(s) { this.room(60); this.gap(10); this.text(s, { size: 13, bold: true, color: this.accent }); this.d.rect(LEFT, this.d.y + 2, 36, 2).fill(this.hi); this.gap(12); }
   async header(title, sub, own) {
     const logo = this.t.show_logo === false ? null : await imageBuffer(this.co.logo);
     let x = LEFT;
-    if (logo) { try { this.d.image(logo, LEFT, 36, { fit: [110, 42] }); x = LEFT + 120; } catch { /* unreadable logo */ } }
-    this.text(this.co.name, { x, y: 38, w: 260, size: 15, bold: true, color: this.accent });
-    this.text([this.co.address, [this.co.phone, this.co.email].filter(Boolean).join(' · '), this.co.tax_no && `Tax no. ${this.co.tax_no}`].filter(Boolean).join('\n') || ' ', { x, y: 58, w: 260, size: 8, color: MUTED });
+    if (logo) { try { this.d.image(logo, LEFT, this.own ? 28 : 36, this.own ? { height: 58 } : { fit: [110, 42] }); x = LEFT + (this.own ? 150 : 120); } catch { /* unreadable logo */ } }
+    const plain = logo && this.own; this.text(plain ? setting('company').legal_name || this.co.name : this.co.name, { x, y: 38, w: 175, size: plain ? 9.5 : 14, bold: true, color: plain ? INK : this.accent });
+    this.text([this.co.address, [this.co.phone, this.co.email].filter(Boolean).join(' · '), this.co.tax_no && `Tax no. ${this.co.tax_no}`].filter(Boolean).join('\n') || ' ', { x, y: this.d.y + 1, w: 175, size: 8, color: MUTED });
     const left = this.d.y;
     this.text((own && this.t.title) || title, { x: 320, y: 38, w: 235, size: 16, bold: true, color: this.color, align: 'right' });
     if (sub) this.text(sub, { x: 320, w: 235, size: 9, color: MUTED, align: 'right', y: this.d.y });
-    this.d.y = Math.max(left, this.d.y, 82) + 6; this.rule();
+    this.d.y = Math.max(left, this.d.y, 82) + 9; const y = this.d.y;
+    if (this.own) { // the dashed trail and the plane from the logo
+      this.d.save().moveTo(LEFT, y).lineTo(LEFT + FULL - 22, y).lineWidth(1).dash(4, { space: 3 }).strokeColor(this.hi).stroke().undash().restore();
+      this.d.save().translate(LEFT + FULL - 19, y - 12).scale(0.06).path(PLANE.top).fill(this.hi).path(PLANE.bottom).fill(this.color).restore(); this.d.y = y; this.gap(10);
+    } else this.rule();
     if (this.t.header) { this.text(this.t.header, { size: 9, color: MUTED }); this.gap(6); }
   }
   pairs(list, cols = 3) {
@@ -103,18 +109,18 @@ class Pdf {
   }
 }
 const agentBrand = id => { const a = id && get('agents', id); return a ? { name: a.branding?.name || a.company, phone: a.branding?.phone || a.mobile, email: a.branding?.email || a.email, address: a.branding?.address || a.city, logo: a.branding?.logo || '', color: a.branding?.color, tax_no: '' } : null; };
-const partyText = (x, l) => [`${x.adults || 0} ${tr(l, 'adults')}`, x.children ? `${x.children} ${tr(l, 'children')}` : ''].filter(Boolean).join(', ');
+const partyText = (x, l) => [count(l, x.adults || 0, 'adults'), x.children ? count(l, x.children, 'children') : ''].filter(Boolean).join(', ');
 
 async function days(p, option, { cover, lang }) {
   const img = await imageBuffer(cover);
-  if (img) { p.room(170); const y = p.d.y; try { p.d.save().roundedRect(LEFT, y, FULL, 160, 6).clip().image(img, LEFT, y, { cover: [FULL, 160], align: 'center', valign: 'center' }).restore(); p.d.y = y + 172; } catch { p.d.restore(); } }
+  if (img) { p.room(170); const y = p.d.y; try { p.d.save().roundedRect(LEFT, y, FULL, 160, 6).clip().image(img, LEFT, y, { cover: [FULL, 160], align: 'center', valign: 'center' }).restore(); p.d.y = y + 166; const c = creditsIn(cover)[0]; if (c) p.text(`Photo: ${c.by}, ${c.licence}`, { size: 7, color: MUTED }); p.gap(6); } catch { p.d.restore(); } }
   for (const d of option.days || []) {
     p.room(70); const y = p.d.y;
     p.d.roundedRect(LEFT, y, 52, 20, 4).fill(p.color);
     p.text(`${tr(lang, 'day')} ${d.day}`, { x: LEFT, y: y + 4, w: 52, size: 9, bold: true, color: '#fff', align: 'center' });
     p.text(d.title, { x: LEFT + 62, y: y + 2, w: FULL - 62, size: 11.5, bold: true });
     if (d.city) p.text(`${tr(lang, 'overnight')} ${d.city}`, { x: LEFT + 62, w: FULL - 62, size: 8.5, color: MUTED });
-    if (d.description) { p.gap(2); p.text(d.description, { x: LEFT + 62, w: FULL - 62, size: 9.5, color: '#33465a' }); }
+    if (d.description) { p.gap(2); p.text(d.description, { x: LEFT + 62, w: FULL - 62, size: 9.5, color: '#3f3557' }); }
     for (const s of d.services || []) { p.gap(2); p.text(`• ${s.title}${s.details ? ` (${s.details})` : ''}`, { x: LEFT + 62, w: FULL - 62, size: 9.5 }); if (s.notes_customer) p.text(s.notes_customer, { x: LEFT + 72, w: FULL - 72, size: 8.5, color: MUTED }); }
     if (d.meals?.length) p.text(`${tr(lang, 'meals')}: ${d.meals.join(', ')}`, { x: LEFT + 62, w: FULL - 62, size: 8.5, color: MUTED });
     if (d.notes_customer) p.text(d.notes_customer, { x: LEFT + 62, w: FULL - 62, size: 8.5, color: MUTED });

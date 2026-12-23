@@ -4,7 +4,7 @@ import { get, update, row, run, now, setting } from '../db.js';
 import { limit, clientIp, sendTo } from '../core.js';
 import { cfg, live, minorUnits, stripeSignatureOk, hmacOk, twilioSignatureOk, fetchMetaLead, waDownload, downloadRecording, saveIntegration } from '../integrations.js';
 import { receiveMessage, deliveryStatus, incomingCall, finishCall, callTargets, normPhone } from '../comms.js';
-import { linkPaid } from '../finance.js';
+import { linkPaid, confirmFromGateway } from '../finance.js';
 import { createQuery } from '../sales.js';
 import { storeFile } from '../files.js';
 import { safeEqual, token } from '../crypto.js';
@@ -60,7 +60,8 @@ hooksIn.post('/leads', safe((req, res) => {
 // ── Payments ────────────────────────────────────────────────────
 const settle = (l, id, gateway, amount, currency) => { if (!l || l.status === 'paid') return; if (currency && String(currency).toUpperCase() !== l.currency) throw new Error('Currency does not match'); if (amount !== undefined && Number(amount) !== minorUnits(l.amount, l.currency)) throw new Error('Amount does not match the payment link'); linkPaid(l, { gateway, gateway_id: id }); };
 hooksIn.post('/stripe', safe((req, res) => { const c = cfg('payments'); if (!c.stripe_webhook_secret || !stripeSignatureOk(raw(req), req.headers['stripe-signature'], c.stripe_webhook_secret)) return fail(res, 400); const e = req.body, s = e.data?.object || {}; if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(e.type) && s.payment_status === 'paid') settle(row('payment_links', 'WHERE gateway_id=? OR token=?', s.id, s.client_reference_id || '-'), s.payment_intent || s.id, 'stripe', s.amount_total, s.currency); res.json({ received: true }); }));
-hooksIn.post('/razorpay', safe((req, res) => { const c = cfg('payments'); if (!c.razorpay_webhook_secret || !hmacOk(raw(req), req.headers['x-razorpay-signature'], c.razorpay_webhook_secret)) return fail(res, 400); if (req.body.event === 'payment_link.paid') { const pl = req.body.payload.payment_link.entity, p = req.body.payload.payment?.entity; settle(row('payment_links', 'WHERE gateway_id=?', pl.id), p?.id || pl.id, 'razorpay', pl.amount_paid, pl.currency); } res.json({ received: true }); }));
+// SSLCommerz sends a notice (IPN). It only tells us to look: the result comes from SSLCommerz itself.
+hooksIn.post('/sslcommerz', express.urlencoded({ extended: false }), safe(async (req, res) => { limit(`ipn:${clientIp(req)}`, 120, 60); const l = row('payment_links', "WHERE gateway='sslcommerz' AND gateway_id=?", String(req.body?.tran_id || '-')); if (!l) return fail(res, 404); if (l.status === 'active') await confirmFromGateway(l); res.json({ received: true }); }));
 
 // ── Telephone (Twilio) ──────────────────────────────────────────
 hooksIn.use(['/voice', '/sms-status', '/sms'], express.urlencoded({ extended: false }));

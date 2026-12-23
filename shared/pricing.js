@@ -12,15 +12,16 @@ export function convertWith(rates, amount, from, to) {
 export const isFlat = type => type === 'flat' || type === 'fixed';
 const applyMarkup = (cost, type, value) => (isFlat(type) ? cost + num(value) : cost * (1 + num(value) / 100));
 
-// Percentage taxes first; collection-at-source (TCS) is charged on the taxed total.
+// Percentage taxes first; a 'Tax on total' is charged on the price including those taxes ('TCS' is its name in older records).
+export const onTotal = t => t.type === 'Tax on total' || t.type === 'TCS';
 export function computeTaxes(net, taxRules = [], mode = 'exclusive') {
   if (mode === 'none') return { base: r2(net), taxes: [], tax_total: 0, grand: r2(net) };
-  const normal = taxRules.filter(t => t.type !== 'TCS'), tcs = taxRules.filter(t => t.type === 'TCS');
+  const normal = taxRules.filter(t => !onTotal(t)), last = taxRules.filter(onTotal);
   const pct = normal.reduce((a, t) => a + num(t.rate), 0);
   const base = mode === 'inclusive' ? net / (1 + pct / 100) : net;
   const taxes = normal.map(t => ({ name: t.name, type: t.type, rate: num(t.rate), amount: r2(base * num(t.rate) / 100) }));
   const taxed = base + taxes.reduce((a, t) => a + t.amount, 0);
-  for (const t of tcs) taxes.push({ name: t.name, type: 'TCS', rate: num(t.rate), amount: r2(taxed * num(t.rate) / 100) });
+  for (const t of last) taxes.push({ name: t.name, type: t.type, rate: num(t.rate), amount: r2(taxed * num(t.rate) / 100) });
   const tax_total = r2(taxes.reduce((a, t) => a + t.amount, 0));
   return { base: r2(base), taxes, tax_total, grand: r2(base + tax_total) };
 }

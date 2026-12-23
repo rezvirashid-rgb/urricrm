@@ -4,11 +4,11 @@ import { t, num, money, date, baseCurrency } from './lib.jsx';
 import { Btn, Table } from './ui.jsx';
 
 // Fixed order. Colour follows the series, never its rank.
-export const COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
-const TEAL = '#0f8b7f';
+export const COLORS = ['#6a35cf', '#f2685f', '#0f9f8f', '#d99200', '#3b82f6', '#db4f9a', '#4d9a1c', '#9a5b00'];
+const BRAND = '#7e4cd0';
 
 // Horizontal bars with the value beside each bar. items: [{ name, value, sub, to }]
-export function Bars({ items, fmt = num, color = TEAL, label }) {
+export function Bars({ items, fmt = num, color = BRAND, label }) {
   const max = Math.max(1, ...items.map(i => Math.abs(Number(i.value) || 0)));
   return <div className="hb" role="list" aria-label={label && t(label)}>{items.map((i, k) => { const b = <><span className="n">{t(String(i.name ?? '–'))}</span><span className="v"><i style={{ width: `${(Math.abs(Number(i.value) || 0) / max) * 62}%`, background: color }} /><span>{fmt(i.value)}{i.sub ? ` · ${i.sub}` : ''}</span></span></>, tip = `${i.name}: ${fmt(i.value)}${i.sub ? ` · ${i.sub}` : ''}`; return i.to ? <Link role="listitem" key={k} to={i.to} title={tip}>{b}</Link> : <div role="listitem" className="b" key={k} title={tip}>{b}</div>; })}</div>;
 }
@@ -18,7 +18,7 @@ const nice = m => { if (m <= 0) return 1; const p = 10 ** Math.floor(Math.log10(
 export function Trend({ data, series, fmt = num, xfmt = x => x, type = 'line', height = 210, label = 'Trend' }) {
   const [hit, set] = useState(null), [tab, setTab] = useState(false), [W, setW] = useState(720), box = useRef(), H = height, L = 52, R = 10, T = 10, B = 26;
   const max = nice(Math.max(...data.flatMap(d => series.map(s => Number(d[s.key]) || 0)), 0)), iw = W - L - R, ih = H - T - B, n = data.length, step = iw / Math.max(1, n);
-  const x = i => L + step * (i + 0.5), y = v => T + ih - (Math.max(0, Number(v) || 0) / max) * ih, col = (s, i) => s.color || (series.length === 1 ? TEAL : COLORS[i]);
+  const x = i => L + step * (i + 0.5), y = v => T + ih - (Math.max(0, Number(v) || 0) / max) * ih, col = (s, i) => s.color || (series.length === 1 ? BRAND : COLORS[i]);
   const every = Math.ceil(n / Math.max(2, Math.floor(iw / 78))), bw = Math.min(24, Math.max(3, (step * 0.7 - 2 * (series.length - 1)) / series.length));
   const move = e => { const b = e.currentTarget.getBoundingClientRect(), i = Math.floor((((e.clientX - b.left) / b.width) * W - L) / step); set(i >= 0 && i < n ? i : null); };
   useEffect(() => { if (!box.current) return; const o = new ResizeObserver(([e]) => setW(Math.max(260, Math.round(e.contentRect.width)))); o.observe(box.current); return () => o.disconnect(); }, [tab]);
@@ -27,7 +27,7 @@ export function Trend({ data, series, fmt = num, xfmt = x => x, type = 'line', h
     <div className="legend">{series.length > 1 && series.map((s, i) => <span key={s.key}><i style={{ background: col(s, i) }} />{t(s.name)}</span>)}<span style={{ marginLeft: 'auto' }}><Btn sm kind="quiet" onClick={() => setTab(true)}>Show table</Btn></span></div>
     <div style={{ position: 'relative' }} ref={box}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t(label)} onPointerMove={move} onPointerLeave={() => set(null)}>
-        {[0, 0.5, 1].map(k => <g key={k}><line x1={L} x2={W - R} y1={y(max * k)} y2={y(max * k)} stroke="#e1e7ed" /><text x={L - 8} y={y(max * k) + 4} textAnchor="end">{fmt(max * k)}</text></g>)}
+        {[0, 0.5, 1].map(k => <g key={k}><line x1={L} x2={W - R} y1={y(max * k)} y2={y(max * k)} stroke="#e7e3f1" /><text x={L - 8} y={y(max * k) + 4} textAnchor="end">{fmt(max * k)}</text></g>)}
         {data.map((d, i) => i % every === 0 && <text key={i} x={x(i)} y={H - 7} textAnchor="middle">{xfmt(d.name)}</text>)}
         {hit !== null && type === 'line' && <line x1={x(hit)} x2={x(hit)} y1={T} y2={T + ih} stroke="#8fa0b0" />}
         {type === 'line' ? series.map((s, j) => <g key={s.key}><polyline fill="none" stroke={col(s, j)} strokeWidth="2" strokeLinejoin="round" points={data.map((d, i) => `${x(i)},${y(d[s.key])}`).join(' ')} />{(n === 1 || hit !== null) && <circle cx={x(hit ?? 0)} cy={y(data[hit ?? 0][s.key])} r="4" fill={col(s, j)} stroke="#fff" strokeWidth="2" />}</g>)
