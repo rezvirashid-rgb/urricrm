@@ -44,3 +44,13 @@ test('a vendor sends prices, and nothing changes until someone approves', async 
   const other = s.one('SELECT id FROM vendor_rates WHERE supplier_id<>?', v.id); await assert.rejects(price({ rate_id: other.id, cost: 1, currency: 'BDT' }), /not found/); await assert.rejects(price({ type: 'hotel', hotel: `${s.one('SELECT id FROM hotels WHERE COALESCE(supplier_id,0)<>?', v.id).id}:`, cost: 1 }), /your hotel/); await assert.rejects(price({ type: 'transfer', title: 'x', cost: -5 }), /Enter your price/);
   assert.equal(await status(sales.post(`/price-requests/${c.id}`, { approve: true })), 403);
 });
+
+test('public visa pages and requests for a single service', async () => {
+  const list = await web('/site/visa'); assert.equal(list.status, 200); assert.match(list.text, /United Arab Emirates/);
+  const v = s.one('SELECT * FROM visa_requirements WHERE publish_web=1'), hidden = s.one('SELECT * FROM visa_requirements WHERE COALESCE(publish_web,0)=0'), page = await web(`/site/visa/${v.id}`); assert.equal(page.status, 200); assert.match(page.text, /Documents you need/); assert.equal((await web(`/site/visa/${hidden.id}`)).status, 404, 'only the rules switched on are public');
+  assert.equal((await web('/site/services?s=hotel')).status, 200);
+  assert.equal((await web('/site/api/request', { service: 'ticket', name: 'Ticket Asker', mobile: '+8801000077001', from_place: 'Dhaka', to_place: 'Dubai', travel_date: day(30), adults: 3, note: 'Window seats' })).status, 200);
+  const q = s.one("SELECT * FROM queries WHERE name='Ticket Asker'"); assert.equal(q.adults, 3); assert.match(q.special_requests, /Request: Air ticket/); assert.match(q.special_requests, /From: Dhaka/); assert.match(q.special_requests, /Window seats/); assert.match(q.destinations, /Dubai/);
+  await web('/site/api/request', { service: 'visa', rule: v.id, to_place: 'Elsewhere', name: 'Visa Asker', mobile: '+8801000077002' }); assert.match(s.one("SELECT destinations FROM queries WHERE name='Visa Asker'").destinations, new RegExp(v.country));
+  assert.equal((await web('/site/api/request', { service: 'nothing', name: 'x', mobile: '+8801000077003' })).status, 400);
+});
