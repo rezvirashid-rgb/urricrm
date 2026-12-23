@@ -113,9 +113,14 @@ export const tables = {
   refunds: T('finance', 'booking_id:i service_id:i customer_id:i amount:n currency reason keep_price:b status approval_id:i payment_id:i processed_at', { refs: { booking_id: 'bookings', customer_id: 'customers' }, noCreate: true }),
   supplier_bills: T('finance', 'supplier_id:i booking_id:i service_id:i bill_no amount:n tax:n paid:n currency fx_rate:n due_date status document_id:i notes', { refs: { supplier_id: 'suppliers', booking_id: 'bookings' }, search: ['bill_no'], sort: 'due_date' }),
   supplier_payments: T('finance', 'bill_id:i supplier_id:i amount:n currency fx_rate:n date mode reference recorded_by:i reconciled:b', { refs: { supplier_id: 'suppliers', bill_id: 'supplier_bills', recorded_by: 'users' }, noCreate: true }),
-  expenses: T('finance', 'booking_id:i branch_id:i category description amount:n currency fx_rate:n date recorded_by:i campaign_id:i', { refs: { booking_id: 'bookings', branch_id: 'branches', recorded_by: 'users', campaign_id: 'campaigns' }, search: ['category', 'description'] }),
-  commissions: T('finance', 'kind agent_id:i user_id:i booking_id:i base:n rate:n amount:n currency status paid_on reference period', { refs: { agent_id: 'agents', user_id: 'users', booking_id: 'bookings' } }),
+  expenses: T('finance', 'booking_id:i branch_id:i category description amount:n currency fx_rate:n date mode recorded_by:i campaign_id:i', { refs: { booking_id: 'bookings', branch_id: 'branches', recorded_by: 'users', campaign_id: 'campaigns' }, search: ['category', 'description'] }),
+  commissions: T('finance', 'kind agent_id:i user_id:i booking_id:i base:n rate:n amount:n currency status paid_on reference period mode to_wallet:b', { refs: { agent_id: 'agents', user_id: 'users', booking_id: 'bookings' } }),
   bank_transactions: T('finance', 'date description reference amount:n currency balance:n matched_type matched_id:i status', { search: ['description', 'reference'], sort: 'date desc' }),
+
+  // Where the money is. A vendor account is money we keep with a vendor and spend by booking.
+  money_accounts: T('finance', 'name kind currency branch_id:i keeper_id:i supplier_id:i account_no modes:j opening:n opening_date low_at:n overdraft:n count_daily:b closed_to low_alerted:b reminded_on notes active:b', { search: ['name', 'account_no'], refs: { branch_id: 'branches', keeper_id: 'users', supplier_id: 'suppliers' }, scope: { owner: 'keeper_id', branch: 'branch_id', orNull: true }, sort: 'id' }),
+  money_moves: internal('account_id:i date dated amount:n kind text reference source_type source_id:i booking_id:i pair_id:i user_id:i', { refs: { account_id: 'money_accounts', booking_id: 'bookings', user_id: 'users' } }),
+  day_closes: internal('account_id:i date expected:n counted:n difference:n notes user_id:i move_id:i previous', { refs: { account_id: 'money_accounts', user_id: 'users' } }),
 
   // ── Communication ─────────────────────────────────────────────
   channel_accounts: T('communication', 'channel name identifier phone_number_id branch_id:i department active:b is_default:b', { refs: { branch_id: 'branches' }, search: ['name', 'identifier'], readAll: true }),
@@ -139,7 +144,7 @@ export const tables = {
 
   // ── Partners ──────────────────────────────────────────────────
   agents: T('agents', 'ref company contact_name email mobile city country password_hash status kyc:j markup_type markup_value:n commission_slabs:j price_list credit_limit:n wallet_balance:n currency branding:j parent_id:i manager_id:i branch_id:i notes', { search: ['company', 'contact_name', 'email', 'ref'], refs: { parent_id: 'agents', manager_id: 'users', branch_id: 'branches' }, private: ['password_hash'], scope: { owner: 'manager_id', branch: 'branch_id' } }),
-  wallet_tx: T('agents', 'agent_id:i type amount:n balance:n booking_id:i reference notes', { refs: { agent_id: 'agents', booking_id: 'bookings' }, noCreate: true }),
+  wallet_tx: T('agents', 'agent_id:i type amount:n balance:n booking_id:i reference notes mode', { refs: { agent_id: 'agents', booking_id: 'bookings' }, noCreate: true }),
 
   // ── Reports ───────────────────────────────────────────────────
   report_defs: T('reports', 'name entity fields:j filters:j group_by aggregate aggregate_field chart user_id:i shared:b', { search: ['name'], refs: { user_id: 'users' } }),
@@ -159,7 +164,7 @@ export const uniqueIndexes = {
 };
 export const indexes = {
   queries: ['customer_id', 'assigned_to', 'stage_id', 'mobile', 'email', 'created_at'], customers: ['mobile', 'email'], messages: ['conversation_id', 'customer_id', 'query_id', 'status', 'token', 'provider_id'],
-  activities: ['query_id', 'customer_id', 'booking_id'], bookings: ['customer_id', 'start_date', 'status', 'query_id'], booking_services: ['booking_id', 'supplier_id'], vendor_rates: ['type, ref_id', 'supplier_id'], payments: ['booking_id'],
+  activities: ['query_id', 'customer_id', 'booking_id'], bookings: ['customer_id', 'start_date', 'status', 'query_id'], booking_services: ['booking_id', 'supplier_id'], vendor_rates: ['type, ref_id', 'supplier_id'], payments: ['booking_id'], money_moves: ['account_id, date', 'source_type, source_id'],
   tasks: ['assigned_to', 'due_at', 'status'], notifications: ['user_id, read'], jobs: ['status, run_at', 'dedupe_key'], sessions: ['token_hash'], documents: ['entity_type, entity_id'],
   itineraries: ['share_token', 'query_id'], quotes: ['query_id', 'itinerary_id'], link_views: ['itinerary_id'], invoices: ['booking_id'], payment_links: ['token'], conversations: ['channel, address'], audit_log: ['entity, entity_id'], hotel_rates: ['hotel_id']
 };

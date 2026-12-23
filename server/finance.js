@@ -7,6 +7,7 @@ import { refreshBooking, ensurePaymentLink, bookingProfit, sendSupplierRequests,
 import { requestApproval, onDecision } from './approvals.js';
 import { checkoutPaid } from './integrations.js';
 import { esc } from './html.js';
+import { placeNew, place, unplace, ensureAccounts, accountFor } from './money.js';
 import { onTotal } from '../shared/pricing.js';
 
 // ── Money in ────────────────────────────────────────────────────
@@ -23,6 +24,7 @@ export function recordPayment(d, user) {
   const p = tx(() => {
     if (d.gateway_id) { const same = row('payments', 'WHERE gateway_id=?', d.gateway_id); if (same) return { ...same, __dup: true }; }
     const pay = insert('payments', { ref: nextNumber('receipt'), direction: 'in', booking_id: b?.id, customer_id: b?.customer_id || d.customer_id, agent_id: b?.agent_id || d.agent_id, amount: given, currency, fx_rate: b?.fx_rate || rateOf(currency), mode: d.mode, reference: d.reference, gateway: d.gateway, gateway_id: d.gateway_id, status: 'success', date: d.date || localDate(), notes: [d.notes, given !== amount ? `Received ${amount} ${d.currency}` : ''].filter(Boolean).join('. '), reconciled: false, owner_id: b?.owner_id || user?.id, branch_id: b?.branch_id || user?.branch_id, recorded_by: user?.id, payer_name: d.payer_name });
+    placeNew('payments', pay, { account_id: d.account_id, user });
     if (b) {
       let left = given;
       for (const s of rows('payment_schedules', "WHERE booking_id=? AND status IN ('pending','partial') ORDER BY due_date, id", b.id)) {
@@ -67,7 +69,7 @@ export function linkPaid(link, { gateway, gateway_id, mode = 'Online Link' }) {
   link = get('payment_links', link.id);
   if (link.status === 'paid') return get('payments', link.payment_id);
   if (link.purpose === 'wallet') {
-    const w = walletMove(link.agent_id, link.amount, { type: 'deposit', reference: gateway_id, notes: 'Online deposit' });
+    const w = walletMove(link.agent_id, link.amount, { type: 'deposit', reference: gateway_id, notes: 'Online deposit', mode });
     update('payment_links', link.id, { status: 'paid', paid_at: now(), gateway, gateway_id });
     return w;
   }
@@ -91,13 +93,14 @@ export function requestRefund({ booking_id, amount, reason, keep_price }, user) 
   return get('refunds', r.id);
 }
 onDecision.refund = (a, ok, user) => { update('refunds', a.entity_id, { status: ok ? 'approved' : 'rejected' }); if (ok) notify(usersWithRole('Finance'), 'payment', a.title, 'Approved, ready to pay', `/bookings/${a.booking_id}`); activity('payment', `${a.title}: ${ok ? 'approved' : 'rejected'}`, { booking_id: a.booking_id }, { user_id: user.id }); };
-export function processRefund(id, { mode, reference }, user) {
+export function processRefund(id, { mode, reference, account_id }, user) {
   const r = must(get('refunds', id), 'Refund');
   if (r.status !== 'approved') throw bad(`This refund is ${r.status}`);
   if (!mode) throw bad('Choose how the refund was paid');
   const b = get('bookings', r.booking_id);
   tx(() => {
     const p = insert('payments', { ref: nextNumber('refund'), direction: 'out', booking_id: r.booking_id, customer_id: r.customer_id, amount: r.amount, currency: r.currency, fx_rate: b.fx_rate, mode, reference, status: 'success', date: localDate(), notes: r.reason, reconciled: false, owner_id: b.owner_id, branch_id: b.branch_id, recorded_by: user.id });
+    placeNew('payments', p, { account_id, user });
     update('refunds', id, { status: 'processed', payment_id: p.id, processed_at: now() });
     update('bookings', b.id, { refunded_total: round2((b.refunded_total || 0) + r.amount), paid_total: round2((b.paid_total || 0) - r.amount) });
     if (b.status !== 'cancelled') {
@@ -113,25 +116,30 @@ export function processRefund(id, { mode, reference }, user) {
 }
 
 // ── Payables ────────────────────────────────────────────────────
-export function paySupplier(billId, { amount, mode, reference, date }, user) {
+export function paySupplier(billId, { amount, mode, reference, date, account_id }, user) {
   const b = must(get('supplier_bills', billId), 'Supplier bill'), due = round2(b.amount + (b.tax || 0) - (b.paid || 0)), amt = round2(amount ?? due);
   if (!(amt > 0) || amt > due + 0.01) throw bad(`Only ${due} ${b.currency} is due on this bill`);
   if (!mode) throw bad('Choose how the payment was made');
   const paid = round2((b.paid || 0) + amt);
-  insert('supplier_payments', { bill_id: b.id, supplier_id: b.supplier_id, amount: amt, currency: b.currency, fx_rate: b.fx_rate, date: date || localDate(), mode, reference, recorded_by: user.id, reconciled: false });
+  return tx(() => {
+  const p = insert('supplier_payments', { bill_id: b.id, supplier_id: b.supplier_id, amount: amt, currency: b.currency, fx_rate: b.fx_rate, date: date || localDate(), mode, reference, recorded_by: user.id, reconciled: false });
+  placeNew('supplier_payments', p, { account_id, user });
   audit({ user }, 'payment', 'supplier_bills', b.id, `Paid supplier ${get('suppliers', b.supplier_id)?.name}: ${amt} ${b.currency}`);
   return update('supplier_bills', b.id, { paid, status: paid + 0.01 >= b.amount + (b.tax || 0) ? 'paid' : 'partial' });
+  });
 }
 hook('supplier_bills', { beforeCreate: d => ({ currency: setting('company').base_currency, ...d, paid: 0, status: 'unpaid', fx_rate: rateOf(d.currency), due_date: d.due_date || addDays(localDate(), get('suppliers', d.supplier_id)?.payment_terms_days || 0) }) });
-hook('expenses', { beforeCreate: d => { const currency = d.currency || setting('company').base_currency; return { ...d, currency, fx_rate: rateOf(currency), date: d.date || localDate() }; } });
+hook('expenses', { beforeCreate: d => { const currency = d.currency || setting('company').base_currency; return { ...d, currency, fx_rate: rateOf(currency), date: d.date || localDate(), mode: d.mode || 'Cash' }; }, afterCreate(e, req) { placeNew('expenses', e, { account_id: req.body.account_id, user: req.user }); }, beforeUpdate(d, old) { if (d.currency && d.currency !== old.currency) d.fx_rate = rateOf(d.currency); return d; }, afterUpdate(e, old, req) { ensureAccounts(); place('expenses', e, { account_id: req.body.account_id || (e.mode !== old.mode ? accountFor(e.mode, e.branch_id, e.currency)?.id : undefined), user: req.user }); }, afterDelete(e, req) { ensureAccounts(); unplace('expenses', e, req.user); } });
 
 // ── Commissions and incentives ──────────────────────────────────
-export function payCommission(id, { reference, to_wallet }, user) {
+export function payCommission(id, { reference, to_wallet, mode, account_id }, user) {
   const c = must(get('commissions', id), 'Commission');
   if (c.status !== 'pending') throw bad(`This commission is ${c.status}`);
   if (to_wallet && c.agent_id) walletMove(c.agent_id, convert(c.amount, c.currency, get('agents', c.agent_id).currency), { type: 'commission', booking_id: c.booking_id, reference });
   audit({ user }, 'payment', 'commissions', id, `Commission paid: ${c.amount} ${c.currency}`);
-  return update('commissions', id, { status: 'paid', paid_on: localDate(), reference });
+  const paid = update('commissions', id, { status: 'paid', paid_on: localDate(), reference, mode: mode || 'Bank Transfer', to_wallet: !!(to_wallet && c.agent_id) });
+  placeNew('commissions', paid, { account_id, user });
+  return paid;
 }
 export const periodRange = (type, period) => {
   if (type === 'quarterly') { const [y, q] = period.split('-Q'), m = (q - 1) * 3 + 1; return [`${y}-${String(m).padStart(2, '0')}-01`, addDays(new Date(Number(y), m + 2, 1, 12).toISOString().slice(0, 10), -1)]; }
@@ -164,13 +172,15 @@ export function calculateIncentives(type, period, user) {
 }
 
 // ── Agent wallet and credit ─────────────────────────────────────
-export function walletMove(agentId, amount, { type, booking_id, reference, notes, user } = {}) {
+export function walletMove(agentId, amount, { type, booking_id, reference, notes, user, mode, account_id } = {}) {
   return tx(() => {
     const a = must(get('agents', agentId), 'Agent'), balance = round2((a.wallet_balance || 0) + Number(amount));
     if (balance < -(a.credit_limit || 0)) throw bad(`Not enough balance. Available: ${round2((a.wallet_balance || 0) + (a.credit_limit || 0))} ${a.currency}`);
     update('agents', agentId, { wallet_balance: balance });
     if (user) audit({ user }, 'wallet', 'agents', agentId, `Wallet ${type}: ${amount} ${a.currency}`);
-    return insert('wallet_tx', { agent_id: agentId, type, amount: round2(amount), balance, booking_id, reference, notes });
+    const w = insert('wallet_tx', { agent_id: agentId, type, amount: round2(amount), balance, booking_id, reference, notes, mode });
+    placeNew('wallet_tx', w, { account_id, user });
+    return w;
   });
 }
 export function payFromWallet(agentId, bookingId, amount) {
