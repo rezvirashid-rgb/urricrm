@@ -8,7 +8,9 @@ export function convertWith(rates, amount, from, to) {
   return num(amount) * (rates[from] || 1) / (rates[to] || 1);
 }
 
-const applyMarkup = (cost, type, value) => (type === 'flat' ? cost + num(value) : cost * (1 + num(value) / 100));
+// Older settings stored a fixed mark-up as 'fixed'.
+export const isFlat = type => type === 'flat' || type === 'fixed';
+const applyMarkup = (cost, type, value) => (isFlat(type) ? cost + num(value) : cost * (1 + num(value) / 100));
 
 // Percentage taxes first; collection-at-source (TCS) is charged on the taxed total.
 export function computeTaxes(net, taxRules = [], mode = 'exclusive') {
@@ -32,13 +34,13 @@ export function priceOption(option, trip, rates = {}, taxRules = []) {
     let sell;
     if (s.sell_fixed !== undefined && s.sell_fixed !== null && s.sell_fixed !== '') sell = num(s.sell_fixed);
     else if (s.markup_value !== undefined && s.markup_value !== null && s.markup_value !== '') sell = applyMarkup(cost, s.markup_type || 'percent', s.markup_value);
-    else sell = trip.markup_type === 'flat' ? cost : applyMarkup(cost, 'percent', trip.markup_value);
+    else sell = isFlat(trip.markup_type) ? cost : applyMarkup(cost, 'percent', trip.markup_value);
     sell = r2(sell);
     return { id: s.id, type: s.type, title: s.title, day: s.day, cost, sell, margin: r2(sell - cost) };
   });
   const cost = r2(services.reduce((a, s) => a + s.cost, 0));
   let sell = services.reduce((a, s) => a + s.sell, 0);
-  if (trip.markup_type === 'flat') sell += num(trip.markup_value);
+  if (isFlat(trip.markup_type)) sell += num(trip.markup_value);
   sell = r2(sell);
   const discount = r2(Math.min(num(trip.discount), sell));
   const net = r2(sell - discount);

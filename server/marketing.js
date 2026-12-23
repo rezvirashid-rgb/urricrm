@@ -1,5 +1,5 @@
 // Segments, campaigns and follow-up sequences.
-import { get, rows, all, val, update, insert, run, now, minutesFromNow, addDays, localDate } from './db.js';
+import { get, rows, all, val, update, insert, run, now, minutesFromNow, addDays, localDate, setting } from './db.js';
 import { must, bad, audit, notify } from './core.js';
 import { sendMessage, mergeContext } from './comms.js';
 
@@ -50,6 +50,7 @@ export function enrol(sequenceId, queryIds) {
   return n;
 }
 export function advanceSequences() {
+  if (setting('automation').drip_enabled === false) return 0;
   // Automatic audience: open queries with no activity for the chosen number of days.
   for (const s of rows('sequences', 'WHERE active=1')) { const d = Number(String(s.audience || '').match(/^idle:(\d+)/)?.[1]); if (d) enrol(s.id, all("SELECT q.id FROM queries q JOIN pipeline_stages p ON p.id=q.stage_id WHERE p.type='open' AND q.closed_at IS NULL AND q.merged_into IS NULL AND (q.spam IS NULL OR q.spam=0) AND q.stage_since<? LIMIT 200", minutesFromNow(-d * 1440)).map(r => r.id)); }
   for (const e of rows('enrolments', "WHERE status='active' AND next_at<=? LIMIT 200", now())) {

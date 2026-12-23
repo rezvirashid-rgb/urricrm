@@ -83,7 +83,7 @@ export function refreshBooking(id) {
   const r = update('bookings', id, { paid_total: paid, payment_status, supplier_status, status, cost_total: sum(s, 'cost') });
   const ctx = { booking_id: id, query_id: b.query_id, customer_id: b.customer_id };
   if (status !== b.status && b.status !== 'created') activity('status', `Booking status: ${label(b.status)} → ${label(status)}`, ctx);
-  if (payment_status === 'paid' && b.payment_status !== 'paid') { emit('booking.fully_paid', ctx); if (!row('invoices', "WHERE booking_id=? AND type='tax'", id)) issueInvoice(id, 'tax'); }
+  if (payment_status === 'paid' && b.payment_status !== 'paid') { emit('booking.fully_paid', ctx); if (!row('invoices', "WHERE booking_id=? AND type='tax' AND status<>'cancelled'", id)) issueInvoice(id, 'tax'); else settleInvoices(id, null, `Addition to ${b.ref}`, true); }
   if (supplier_status === 'confirmed' && b.supplier_status !== 'confirmed') { run("UPDATE checklist_items SET done=1, done_at=? WHERE booking_id=? AND category='suppliers'", now(), id); emit('booking.supplier_confirmed', ctx); }
   if (status === 'completed' && b.status !== 'completed') completeTrip(r);
   broadcast('booking', { id });
@@ -144,9 +144,31 @@ export function issueVouchers(bookingId, user, serviceId) {
 // ── Invoices and links ──────────────────────────────────────────
 export function issueInvoice(bookingId, type, user, over = {}) {
   const b = get('bookings', bookingId), intl = b.agent_id;
+  if (type === 'proforma') run("UPDATE invoices SET status='cancelled' WHERE booking_id=? AND type='proforma' AND status<>'cancelled'", bookingId); // the newest replaces the others
   const inv = insert('invoices', { ref: nextNumber(type === 'tax' ? 'invoice' : type), type, booking_id: b.id, customer_id: intl ? null : b.customer_id, agent_id: b.agent_id, date: localDate(), due_date: val("SELECT MIN(due_date) FROM payment_schedules WHERE booking_id=? AND status<>'paid'", b.id) || localDate(), items: [{ description: `${b.title} · ${fmtDate(b.start_date)} to ${fmtDate(b.end_date)} · ${(b.adults || 0) + (b.children || 0)} travellers`, qty: 1, amount: b.sell_total }], subtotal: b.sell_total, discount: b.discount || 0, taxes: b.taxes || [], tax_total: b.tax_total, total: b.grand_total, currency: b.currency, fx_rate: b.fx_rate, status: 'issued', owner_id: b.owner_id, branch_id: b.branch_id, ...over });
   activity('invoice', `${{ proforma: 'Proforma invoice', tax: 'Tax invoice', credit_note: 'Credit note' }[type]} ${inv.ref} issued`, { booking_id: b.id, customer_id: b.customer_id }, { user_id: user?.id });
   return inv;
+}
+// What has been invoiced so far: tax invoices less credit notes. Credit notes made by hand carry related_id and are counted only when asked.
+export const taxedTotal = (id, byHand) => round2(val(`SELECT COALESCE(SUM(CASE WHEN type='tax' THEN total ELSE -total END),0) FROM invoices WHERE booking_id=? AND type IN ('tax','credit_note') AND status<>'cancelled'${byHand ? '' : ' AND related_id IS NULL'}`, id));
+// Lines for part of a booking's price, with tax in the same proportion.
+function partInvoice(b, total, description) {
+  const k = b.grand_total ? total / b.grand_total : 0, taxes = (b.taxes || []).map(t => ({ ...t, amount: round2(t.amount * k) })), tax_total = sum(taxes, 'amount'), net = round2(total - tax_total);
+  return { items: [{ description, qty: 1, amount: net }], subtotal: net, discount: 0, taxes, tax_total, total: round2(total) };
+}
+// After the price moves, a credit note takes back what was invoiced too much. An increase is invoiced once it is paid.
+export function settleInvoices(id, user, why, paid) {
+  if (!row('invoices', "WHERE booking_id=? AND type='tax' AND status<>'cancelled'", id)) return;
+  const b = get('bookings', id), diff = round2(b.grand_total - taxedTotal(id));
+  if (diff < -0.5) { const back = Math.min(-diff, taxedTotal(id, true)); if (back > 0) issueInvoice(id, 'credit_note', user, partInvoice(b, back, why)); }
+  else if (diff > 0.5 && paid) issueInvoice(id, 'tax', user, { ...partInvoice(b, diff, why), status: 'paid' });
+}
+// Money given back on a trip that still goes ahead lowers its price by that amount.
+export function lowerPrice(id, amount, reason, user) {
+  const b = get('bookings', id), grand = round2(b.grand_total - amount), k = b.grand_total ? grand / b.grand_total : 0, taxes = (b.taxes || []).map(t => ({ ...t, amount: round2(t.amount * k) })), tax_total = sum(taxes, 'amount');
+  const after = update('bookings', id, { taxes, tax_total, grand_total: grand, discount: round2(b.sell_total + tax_total - grand) });
+  insert('booking_changes', { booking_id: id, type: 'amendment', summary: `Refund: ${reason || ''}`, before: { grand_total: b.grand_total }, after: { grand_total: grand }, delta: -amount, user_id: user?.id });
+  if (after.agent_id) agentCommission(after);
 }
 export function ensurePaymentLink(bookingId, { amount, description } = {}) {
   const b = get('bookings', bookingId);
@@ -218,7 +240,7 @@ export function amendBooking(id, ch, user, preview) {
     const pick = x => ({ start_date: x.start_date, end_date: x.end_date, adults: x.adults, children: x.children, infants: x.infants, grand_total: x.grand_total });
     insert('booking_changes', { booking_id: id, type: 'amendment', summary: ch.reason || 'Booking changed', before: pick(b), after: pick(after), delta: result.delta, user_id: user?.id });
     respreadSchedule(id);
-    if (result.delta) issueInvoice(id, result.delta > 0 || !row('invoices', "WHERE booking_id=? AND type='tax'", id) ? 'proforma' : 'credit_note', user, result.delta < 0 && row('invoices', "WHERE booking_id=? AND type='tax'", id) ? { items: [{ description: `Amendment to ${b.ref}`, qty: 1, amount: -result.delta }], subtotal: -result.delta, discount: 0, taxes: [], tax_total: 0, total: -result.delta } : {});
+    if (result.delta) { settleInvoices(id, user, `Change to ${b.ref}`); if (result.delta > 0 || !row('invoices', "WHERE booking_id=? AND type='tax' AND status<>'cancelled'", id)) issueInvoice(id, 'proforma', user); }
     if (after.agent_id) agentCommission(after);
     ensurePaymentLink(id);
   });
@@ -227,7 +249,7 @@ export function amendBooking(id, ch, user, preview) {
   refreshBooking(id);
   return result;
 }
-function respreadSchedule(id) {
+export function respreadSchedule(id) {
   const b = get('bookings', id), paid = val("SELECT COALESCE(SUM(amount),0) FROM payments WHERE booking_id=? AND direction='in' AND status='success'", id) - (b.refunded_total || 0);
   run('DELETE FROM payment_schedules WHERE booking_id=?', id);
   let left = paid;
@@ -263,7 +285,7 @@ export function cancelBooking(id, { reason, charge }, user) {
   if (b.status === 'cancelled') return b;
   const r = tx(() => {
     for (const s of liveServices(id)) cancelService(s);
-    if (row('invoices', "WHERE booking_id=? AND type='tax'", id)) issueInvoice(id, 'credit_note', user, { items: [{ description: `Cancellation of ${b.ref}`, qty: 1, amount: round2(b.grand_total - charge) }], subtotal: round2(b.grand_total - charge), discount: 0, taxes: [], tax_total: 0, total: round2(b.grand_total - charge) });
+    const back = round2(taxedTotal(id, true) - charge); if (back > 0) issueInvoice(id, 'credit_note', user, partInvoice(b, back, `Cancellation of ${b.ref}`));
     run("UPDATE invoices SET status='cancelled' WHERE booking_id=? AND type='proforma'", id);
     run("UPDATE payment_links SET status='replaced' WHERE booking_id=? AND status='active'", id);
     run("UPDATE payment_schedules SET status='cancelled' WHERE booking_id=? AND status<>'paid'", id);

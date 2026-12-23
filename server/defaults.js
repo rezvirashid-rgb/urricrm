@@ -9,7 +9,7 @@ export const DEFAULT_SETTINGS = {
   },
   leads: { sla_minutes: 15, auto_reassign: true, max_reassign: 3, duplicate_days: 90, spam_words: ['viagra', 'casino', 'crypto investment', 'seo services', 'backlinks', 'loan offer'], default_team_id: null, api_key: '',
     source_scores: { Referral: 20, 'Repeat Customer': 20, 'Walk-in': 18, Phone: 16, Website: 14, WhatsApp: 14, 'Google Ads': 12, 'Facebook Ads': 9, 'Instagram Ads': 9, Email: 11, 'B2B Agent': 15, Marketplace: 7, 'Landing Page': 12, 'Bulk Upload': 5 } },
-  sales: { min_margin_pct: 10, max_discount_pct: 5, quote_validity_days: 7, default_markup_type: 'percent', default_markup_value: 15, low_margin_approval: true },
+  sales: { min_margin_pct: 10, max_discount_pct: 5, quote_validity_days: 7, default_markup_type: 'percent', default_markup_value: 15, agent_markup_value: 10, low_margin_approval: true },
   payment: { advance_pct: 30, balance_days_before: 21, reminder_days: [7, 3, 1], supplier_request_on: 'first_payment', supplier_reminder_hours: 24, modes: ['Bank Transfer', 'Cash', 'Cheque', 'UPI', 'Card', 'Net Banking', 'Wallet', 'Online Link'] },
   cancellation_policy: [{ days: 30, pct: 10 }, { days: 15, pct: 25 }, { days: 7, pct: 50 }, { days: 0, pct: 100 }],
   terms: {

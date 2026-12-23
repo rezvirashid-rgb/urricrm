@@ -1,6 +1,6 @@
 // JSON API behind the customer, agent and supplier portals. Each has its own login and sees only its own records.
 import express from 'express';
-import { get, insert, update, row, rows, val, now, setting, withLabels, localDate, addDays, minutesFromNow, round2, run, nextNumber } from '../db.js';
+import { get, insert, update, row, rows, val, now, setting, withLabels, localDate, addDays, minutesFromNow, round2, run, nextNumber, rateOf, tx } from '../db.js';
 import { bad, must, forbidden, limit, clientIp, HttpError, activity, notify, startSession, readSession, endSession, endAllSessions, COOKIE, usersWithRole, audit } from '../core.js';
 import { normPhone, normEmail, findCustomer, sendOtp, receiveMessage, sendMessage, emailLayout } from '../comms.js';
 import { live, sendEmail, describeIntegrations } from '../integrations.js';
@@ -14,7 +14,8 @@ import { payFromWallet } from '../finance.js';
 import { createQuery, assignQuery } from '../sales.js';
 import { seatCounts, roomsLeft } from '../inventory.js';
 import { renderPdf } from '../pdf.js';
-import { fromPrice } from '../../shared/pricing.js';
+import { fromPrice, isFlat } from '../../shared/pricing.js';
+import { searchServices, priceBasket, bookBasket } from '../agentServices.js';
 import { checkPassword } from './auth.js';
 import { submitFeedback } from './public.js';
 import { setAllotment } from './bookings.js';
@@ -99,17 +100,29 @@ ag.get('/me', (req, res) => { const a = publicRow('agents', { ...req.p }), ids =
 const agPk = () => rows('packages', "WHERE publish_agent=1 AND status='active' AND (valid_to IS NULL OR valid_to='' OR valid_to>=?) ORDER BY name", localDate());
 const listOf = a => a.price_list || 'b2b';
 ag.get('/packages', (req, res) => { const a = req.p; res.json(agPk().map(p => { const l = p.price_lists?.[listOf(a)], f = fromPrice(p); return { id: p.id, name: p.name, type: p.type, destinations: p.destinations, nights: p.nights, cover_image: p.cover_image, currency: p.currency, tiers: Object.keys(p.pricing || {}), from: !Number.isFinite(f) ? null : round2(l ? (l.type === 'flat' ? f + Number(l.value) : f * (1 + Number(l.value) / 100)) : f), highlights: p.highlights, inclusions: p.inclusions, exclusions: p.exclusions, days: p.options?.[0]?.days?.map(d => ({ title: d.title, city: d.city, description: d.description })), departures: rows('departures', "WHERE package_id=? AND start_date>=? AND status NOT IN ('cancelled','completed') ORDER BY start_date", p.id, localDate()).map(d => ({ id: d.id, start_date: d.start_date, left: seatCounts(d.id).available })) }; })); });
-const markup = (a, n) => round2(a.markup_type === 'flat' ? n + Number(a.markup_value || 0) : n * (1 + Number(a.markup_value || 0) / 100));
+const markup = (a, n) => round2(isFlat(a.markup_type) ? n + Number(a.markup_value || 0) : n * (1 + Number(a.markup_value || 0) / 100));
 ag.post('/price', (req, res) => { const p = must(agPk().find(x => x.id === Number(req.body.package_id)), 'Package'), d = req.body, x = pricePackage(p, { tier: d.tier, date: d.date, adults: d.adults, children: d.children, infants: d.infants, departure_id: d.departure_id || undefined, priceList: listOf(req.p) }); res.json({ available: x.available, reason: x.reason, currency: p.currency, lines: x.lines, taxes: x.taxes, discount: x.discount, net: x.grand, sell: x.grand ? markup(req.p, x.grand) : null }); });
+// The end traveller stays the agent's client: no marketing consent, no direct contact.
+const agentClient = (a, d) => { const mobile = normPhone(d.mobile), email = normEmail(d.email), known = findCustomer(mobile, email); return (known && row('bookings', 'WHERE customer_id=? AND agent_id=?', known.id, a.id) ? known : null) || insert('customers', { ref: nextNumber('customer'), name: d.name, type: 'individual', mobile, email, source: 'B2B Agent', opt_email: false, opt_sms: false, opt_whatsapp: false, loyalty_points: 0, owner_id: a.manager_id, branch_id: a.branch_id, tags: [] }); };
+const finishBooking = (a, b, wallet) => { if (wallet) payFromWallet(a.id, b.id, b.grand_total); const l = !wallet && ensurePaymentLink(b.id); notify(b.owner_id, 'booking', `Agent booking: ${b.title}`, `${a.company} · ${b.ref}`, `/bookings/${b.id}`); return { id: b.id, ref: b.ref, pay: l ? `/pay/${l.token}` : null }; };
 ag.post('/book', (req, res) => {
   const a = req.p, d = req.body, p = must(agPk().find(x => x.id === Number(d.package_id)), 'Package'); if (!d.name || !(normPhone(d.mobile) || normEmail(d.email))) throw bad('Enter the lead traveller name and a contact'); limit(`agb:${a.id}`, 30, 3600);
   if (d.departure_id && get('departures', d.departure_id)?.package_id !== p.id) throw bad('Choose a departure of this trip');
   const x = pricePackage(p, { tier: d.tier, date: d.date, adults: d.adults, children: d.children, infants: d.infants, departure_id: d.departure_id || undefined, priceList: listOf(a) }); if (!x.available) throw bad(x.reason);
   if (d.pay_wallet && credit(a) < x.grand) throw bad('Your wallet and credit do not cover this booking. Add money or pay by link.');
-  // The end traveller stays the agent's client: no marketing consent, no direct contact.
-  const mobile = normPhone(d.mobile), email = normEmail(d.email), known = findCustomer(mobile, email), c = (known && row('bookings', 'WHERE customer_id=? AND agent_id=?', known.id, a.id) ? known : null) || insert('customers', { ref: nextNumber('customer'), name: d.name, type: 'individual', mobile, email, source: 'B2B Agent', opt_email: false, opt_sms: false, opt_whatsapp: false, loyalty_points: 0, owner_id: a.manager_id, branch_id: a.branch_id, tags: [] });
+  const c = agentClient(a, d);
   const b = bookPackage({ package_id: p.id, tier: d.tier, date: d.date, departure_id: d.departure_id || undefined, adults: d.adults, children: d.children, infants: d.infants, priceList: listOf(a), customer_id: c.id, agent_id: a.id, owner_id: a.manager_id || usersWithRole('Sales Manager')[0], branch_id: a.branch_id, source: 'agent' });
-  if (d.pay_wallet) payFromWallet(a.id, b.id, b.grand_total); const l = !d.pay_wallet && ensurePaymentLink(b.id); notify(b.owner_id, 'booking', `Agent booking: ${b.title}`, `${a.company} · ${b.ref}`, `/bookings/${b.id}`); res.json({ id: b.id, ref: b.ref, pay: l ? `/pay/${l.token}` : null });
+  res.json(finishBooking(a, b, d.pay_wallet));
+});
+// Hotels, transfers and activities, sold one by one or together at net prices.
+ag.get('/services', (req, res) => { limit(`ags:${req.p.id}`, 120, 60); res.json(searchServices(req.query).map(x => ({ ...x, sell: markup(req.p, x.net) }))); });
+ag.post('/services/price', (req, res) => { const p = priceBasket(req.body); res.json({ currency: p.currency, items: p.items.map(x => ({ title: x.title, details: x.details, date: x.date, end_date: x.end_date, amount: x.sell, on_request: x.on_request })), taxes: p.taxes, net: p.grand, sell: markup(req.p, p.grand) }); });
+ag.post('/services/book', (req, res) => {
+  const a = req.p, d = req.body; if (!d.name || !(normPhone(d.mobile) || normEmail(d.email))) throw bad('Enter the lead traveller name and a contact'); limit(`agb:${a.id}`, 30, 3600);
+  const p = priceBasket(d); if (d.expected !== undefined && Math.abs(Number(d.expected) - p.grand) > 0.5) throw bad('The price has changed. Please check it and book again.');
+  if (d.pay_wallet && credit(a) < p.grand * rateOf(p.currency)) throw bad('Your wallet and credit do not cover this booking. Add money or pay by link.');
+  const b = tx(() => bookBasket(p, { customer_id: agentClient(a, d).id, agent_id: a.id, owner_id: a.manager_id || usersWithRole('Sales Manager')[0], branch_id: a.branch_id, source: 'agent' }));
+  res.json(finishBooking(a, b, d.pay_wallet));
 });
 ag.post('/bookings/:id/pay', (req, res) => { const b = aBk(req), a = req.p; if (b.agent_id !== a.id) throw forbidden(); const due = round2(b.grand_total - (b.paid_total || 0)); if (due <= 0 || b.status === 'cancelled') throw bad('Nothing is due on this booking'); if (req.body.wallet) { payFromWallet(a.id, b.id, due); return res.json({ ok: true }); } res.json({ url: `/pay/${ensurePaymentLink(b.id).token}` }); });
 ag.get('/bookings/:id', (req, res) => { const b = aBk(req); res.json({ booking: showBooking(b), customer: get('customers', b.customer_id)?.name, services: rows('booking_services', 'WHERE booking_id=? ORDER BY date', b.id).map(s => ({ id: s.id, title: s.title, date: s.date, status: s.status, voucher: !!s.voucher_issued_at })), schedule: rows('payment_schedules', 'WHERE booking_id=? ORDER BY due_date', b.id), invoices: rows('invoices', 'WHERE booking_id=? ORDER BY id DESC', b.id).map(i => ({ id: i.id, ref: i.ref, type: i.type, total: i.total, currency: i.currency })), kit: b.kit_token && b.payment_status === 'paid' ? `/kit/${b.kit_token}` : null }); });

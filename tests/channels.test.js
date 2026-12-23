@@ -54,3 +54,21 @@ test('a campaign reaches only people who agreed and can stop it', async () => {
   const bad = s.sql('SELECT m.id FROM messages m JOIN customers c ON c.id=m.customer_id WHERE m.campaign_id=? AND (c.opt_email IS NULL OR c.opt_email=0)', c.id); assert.equal(bad.length, 0);
 });
 test('no background errors were logged', () => assert.doesNotMatch(s.log().replace(/Webhook error: Amount does not match.*/g, ''), /Error|\[event|\[job/));
+test('an agent books a hotel, a car and an activity together', async () => {
+  const from = day(45), to = day(47), find = q => agent.get(`/agent/services?${new URLSearchParams({ adults: 2, ...q })}`);
+  const [h] = await find({ type: 'hotel', city: 'Goa', date: from, end_date: to }), [c] = await find({ type: 'transfer', city: 'Goa', date: from }), act = (await find({ type: 'activity', city: 'Goa', date: from })).find(x => x.slots.length);
+  assert.ok(h && c && act, 'each kind is on sale'); assert.ok(h.net > 0 && h.sell > h.net); for (const x of [h, c, act]) for (const k of ['cost', 'supplier_id', 'base_cost']) assert.ok(!(k in x), `${k} stays hidden`);
+  const items = [{ ...h, date: from, end_date: to }, { ...c, date: from }, { ...act, date: from, params: { ...act.params, slot: act.slots[0].time } }], body = { items, adults: 2 }, pr = await agent.post('/agent/services/price', body);
+  assert.ok(Math.abs(pr.net - h.net - c.net - act.net) < 0.1, 'the list adds up to the single prices');
+  await assert.rejects(agent.post('/agent/services/book', { ...body, name: 'Client Two', mobile: '9822200022', expected: pr.net - 50 }), /price has changed/);
+  const me = await agent.get('/agent/me'); if (me.credit < pr.net) await admin.post(`/agents/${me.agent.id}/wallet`, { amount: pr.net, reference: 'Top up' });
+  const b = await agent.post('/agent/services/book', { ...body, name: 'Client Two', mobile: '9822200022', expected: pr.net, pay_wallet: true }), bk = s.one('SELECT * FROM bookings WHERE id=?', b.id), sv = s.sql('SELECT * FROM booking_services WHERE booking_id=?', b.id);
+  assert.equal(bk.payment_status, 'paid'); assert.equal(sv.length, 3); assert.equal(bk.start_date, from); assert.equal(bk.end_date, to); assert.ok(bk.cost_total > 0 && bk.cost_total < bk.sell_total);
+  assert.ok(Math.abs(sv.reduce((n, x) => n + x.sell, 0) - bk.sell_total) < 0.1); assert.ok((await admin.get(`/bookings/${b.id}/full`)).booking);
+  await assert.rejects(agent.post('/agent/services/price', { items: [{ ...h, date: day(-3), end_date: day(-1) }], adults: 2 }), /today onwards/); await assert.rejects(agent.post('/agent/services/price', { items: [items[2], items[2]], adults: 2 }), /twice/);
+});
+test('a fixed mark-up adds an amount, not a percentage', async () => {
+  const id = s.one("SELECT id FROM agents WHERE email='agent@partner.example'").id, p = (await agent.get('/agent/packages')).find(x => !x.departures.length), q = { package_id: p.id, tier: p.tiers[0], date: day(50), adults: 2 };
+  for (const type of ['flat', 'fixed']) { await admin.put(`/r/agents/${id}`, { markup_type: type, markup_value: 500 }); const x = await agent.post('/agent/price', q); assert.equal(Math.round(x.sell - x.net), 500, type); }
+  await admin.put(`/r/agents/${id}`, { markup_type: 'percent', markup_value: 10 });
+});

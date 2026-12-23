@@ -60,3 +60,4 @@ dialog.modal{border:0;border-radius:12px;padding:0;width:min(600px,96vw);max-hei
 @media(max-width:860px){.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}}
 @media(max-width:860px){.svc .acts{grid-column:2/-1;justify-self:start}}
 .portal .msgs{background:#e9eef2}.bub small{display:block;color:var(--ink2);font-size:11.5px;text-align:right;margin-top:3px}.card .body>h3,.card>.body h3{margin-top:14px}.portal .ph .acts{margin-left:auto}.tile .badge{justify-self:start}
+.svcs>li{padding:12px 16px;align-items:flex-start}.svcs select{width:auto;max-width:100%;margin-top:6px}.svcs .badge{margin-top:4px}

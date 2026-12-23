@@ -100,8 +100,9 @@ const openCount = id => val('SELECT COUNT(*) FROM queries WHERE assigned_to=? AN
 export function pickAssignee(q, exclude = []) {
   const rules = rows('assignment_rules', 'WHERE active=1 ORDER BY priority, id');
   const salesRoles = usersWithRole('Travel Consultant', 'Sales Manager');
+  const team = setting('leads').default_team_id, last = team ? [{ name: 'Default team: fewest open queries', strategy: 'load', online_first: true, team_id: Number(team) }] : [];
   for (const pass of ['available', 'any']) {
-    for (const r of [...rules, { name: 'Default: fewest open queries', strategy: 'load', skip_unavailable: true, fallback: true }]) {
+    for (const r of [...rules, ...last, { name: 'Default: fewest open queries', strategy: 'load', skip_unavailable: true, fallback: true }]) {
       if (!(r.conditions || []).every(c => matches(c, q))) continue;
       let pool = r.user_ids?.length ? r.user_ids.map(i => get('users', i)) : r.team_id ? rows('users', 'WHERE team_id=? ORDER BY id', r.team_id) : rows('users', 'WHERE active=1 ORDER BY id').filter(u => salesRoles.includes(u.id));
       pool = pool.filter(u => u?.active && !exclude.includes(u.id));
@@ -116,7 +117,8 @@ export function pickAssignee(q, exclude = []) {
         update('assignment_rules', r.id, { last_user_id: u.id });
         return { user: u, rule: r };
       }
-      pool.sort((a, b) => openCount(a.id) - openCount(b.id) || a.id - b.id);
+      const away = u => (r.online_first && presenceOf(u) === 'offline' ? 1 : 0);
+      pool.sort((a, b) => away(a) - away(b) || openCount(a.id) - openCount(b.id) || a.id - b.id);
       return { user: pool[0], rule: r };
     }
   }

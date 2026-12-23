@@ -3,7 +3,7 @@ import { get, insert, update, row, rows, val, all, run, now, tx, setting, nextNu
 import { activity, audit, notify, usersWithRole, bad, must } from './core.js';
 import { hook } from './crud.js';
 import { emit } from './events.js';
-import { refreshBooking, ensurePaymentLink, bookingProfit, sendSupplierRequests, issueInvoice } from './bookings.js';
+import { refreshBooking, ensurePaymentLink, bookingProfit, sendSupplierRequests, issueInvoice, settleInvoices, lowerPrice, respreadSchedule } from './bookings.js';
 import { requestApproval, onDecision } from './approvals.js';
 import { checkoutPaid } from './integrations.js';
 import { esc } from './html.js';
@@ -38,7 +38,8 @@ export function recordPayment(d, user) {
     const before = b.paid_total || 0, after = refreshBooking(b.id);
     ensurePaymentLink(b.id);
     run("UPDATE invoices SET status=? WHERE booking_id=? AND type IN ('proforma','tax') AND status<>'cancelled'", after.payment_status === 'paid' ? 'paid' : 'partly_paid', b.id);
-    if (!before && setting('payment').supplier_request_on === 'first_payment') sendSupplierRequests(b.id, user);
+    const when = setting('payment').supplier_request_on;
+    if ((when === 'first_payment' && !before) || (when === 'full_payment' && b.payment_status !== 'paid' && after.payment_status === 'paid')) sendSupplierRequests(b.id, user);
     earnLoyalty(b, given);
   }
   activity('payment', `Payment received: ${given} ${currency} by ${d.mode}`, { booking_id: b?.id, query_id: b?.query_id, customer_id: p.customer_id }, { user_id: user?.id, body: d.reference && `Reference ${d.reference}` });
@@ -80,10 +81,10 @@ export async function confirmFromGateway(link) {
 }
 
 // ── Refunds ─────────────────────────────────────────────────────
-export function requestRefund({ booking_id, amount, reason }, user) {
+export function requestRefund({ booking_id, amount, reason, keep_price }, user) {
   const b = must(get('bookings', booking_id), 'Booking'), amt = round2(amount), open = val("SELECT COALESCE(SUM(amount),0) FROM refunds WHERE booking_id=? AND status IN ('pending','approved')", b.id);
   if (!(amt > 0) || amt > round2((b.paid_total || 0) - open)) throw bad(`You can refund up to ${round2((b.paid_total || 0) - open)} ${b.currency}`);
-  const r = insert('refunds', { booking_id: b.id, customer_id: b.customer_id, amount: amt, currency: b.currency, reason, status: 'pending' });
+  const r = insert('refunds', { booking_id: b.id, customer_id: b.customer_id, amount: amt, currency: b.currency, reason, keep_price: !!keep_price, status: 'pending' });
   const a = requestApproval({ type: 'refund', entity: 'refunds', entity_id: r.id, booking_id: b.id, title: `Refund ${amt} ${b.currency} on ${b.ref}`, amount: round2(amt * b.fx_rate), details: { reason }, user });
   update('refunds', r.id, { approval_id: a.id });
   return get('refunds', r.id);
@@ -97,8 +98,12 @@ export function processRefund(id, { mode, reference }, user) {
   tx(() => {
     const p = insert('payments', { ref: nextNumber('refund'), direction: 'out', booking_id: r.booking_id, customer_id: r.customer_id, amount: r.amount, currency: r.currency, fx_rate: b.fx_rate, mode, reference, status: 'success', date: localDate(), notes: r.reason, reconciled: false, owner_id: b.owner_id, branch_id: b.branch_id, recorded_by: user.id });
     update('refunds', id, { status: 'processed', payment_id: p.id, processed_at: now() });
-    update('bookings', b.id, { refunded_total: round2((b.refunded_total || 0) + r.amount) });
-    if (b.status !== 'cancelled' && row('invoices', "WHERE booking_id=? AND type='tax'", b.id)) issueInvoice(b.id, 'credit_note', user, { items: [{ description: `Refund: ${r.reason || b.ref}`, qty: 1, amount: r.amount }], subtotal: r.amount, discount: 0, taxes: [], tax_total: 0, total: r.amount });
+    update('bookings', b.id, { refunded_total: round2((b.refunded_total || 0) + r.amount), paid_total: round2((b.paid_total || 0) - r.amount) });
+    if (b.status !== 'cancelled') {
+      const over = Math.max(0, (b.paid_total || 0) - b.grand_total), less = round2(r.amount - over); // money paid in excess goes back without touching the price
+      if (less > 0 && !r.keep_price) lowerPrice(b.id, less, r.reason, user);
+      settleInvoices(b.id, user, `Refund: ${r.reason || b.ref}`); respreadSchedule(b.id); if (!r.keep_price && less > 0 && !row('invoices', "WHERE booking_id=? AND type='tax' AND status<>'cancelled'", b.id)) issueInvoice(b.id, 'proforma', user); refreshBooking(b.id); ensurePaymentLink(b.id);
+    }
   });
   activity('payment', `Refund paid: ${r.amount} ${r.currency}`, { booking_id: b.id, customer_id: b.customer_id }, { user_id: user.id, body: reference });
   audit({ user }, 'refund', 'refunds', id, `Refund paid for ${b.ref}: ${r.amount} ${r.currency}`);

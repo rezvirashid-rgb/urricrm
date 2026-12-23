@@ -60,3 +60,15 @@ test('attendance, visits and leave', async () => {
 test('settings are checked before they are saved', async () => { const n = (await admin.get('/settings')).numbering; await assert.rejects(admin.put('/settings/numbering', { value: { ...n, booking: 'NOSEQ' } })); await admin.put('/settings/numbering', { value: { ...n, query: 'Q-{SEQ:5}' } }); assert.match((await admin.post('/r/queries', { name: 'Number', mobile: '9866600009', source: 'Phone' })).ref, /^Q-\d{5}$/); });
 test('scheduled jobs run', async () => { const r = await admin.post('/scheduler/run'); assert.ok(Array.isArray(r)); });
 test('no background errors were logged', () => assert.doesNotMatch(s.log(), /Error|\[event|\[job/));
+test('payment, team and advertising settings do what they say', async () => {
+  const set = async (k, v) => admin.put(`/settings/${k}`, { value: v }), web = s.client(), ask = async (c, name, mobile) => { await c.post('/site/api/enquire', { name, mobile, destinations: 'Goa' }); return until(() => s.one('SELECT * FROM queries WHERE name=? AND assigned_to IS NOT NULL', name)); };
+  // Requests go to suppliers only when everything is paid.
+  await set('payment', { supplier_request_on: 'full_payment' }); const p = s.one("SELECT id FROM packages WHERE name='Goa Beach Break'").id, c = s.one("SELECT id FROM customers WHERE type='individual'").id, b = await admin.post('/bookings/from-package', { package_id: p, customer_id: c, date: day(80), adults: 2 });
+  const asked = () => s.one("SELECT COUNT(*) n FROM booking_services WHERE booking_id=? AND status='requested'", b.id).n, total = s.one('SELECT grand_total g FROM bookings WHERE id=?', b.id).g;
+  await fin.post('/payments', { booking_id: b.id, amount: 1000, mode: 'Cash' }); assert.equal(asked(), 0); await fin.post('/payments', { booking_id: b.id, amount: Math.round((total - 1000) * 100) / 100, mode: 'Cash' }); assert.ok(asked() > 0); await set('payment', { supplier_request_on: 'first_payment' });
+  // The chosen team takes queries that no rule covers.
+  for (const r of s.sql('SELECT id FROM assignment_rules WHERE active=1')) await admin.put(`/r/assignment_rules/${r.id}`, { active: false });
+  const u = s.one("SELECT id, team_id FROM users WHERE email LIKE 'mumbai@%'"); assert.ok(u.team_id); await set('leads', { default_team_id: u.team_id }); const q = await ask(web, 'Team Test', '9844400001'); assert.equal(s.one('SELECT team_id t FROM users WHERE id=?', q.assigned_to).t, u.team_id);
+  // An advertising link counts for its campaign, also when the enquiry comes from a later page.
+  const k = await admin.post('/r/campaigns', { name: 'Winter ads', kind: 'ads', channel: 'email', source: 'Google Ads', utm: 'winter27' }); await web.get('/site?utm_campaign=Winter27'); await web.get('/site'); const a = await ask(web, 'Ad Visitor', '9844400002'); assert.equal(a.campaign_id, k.id); assert.equal(a.source, 'Google Ads');
+});
