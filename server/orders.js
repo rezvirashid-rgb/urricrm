@@ -98,7 +98,7 @@ export function optionsFor(l, currency) {
 const flightKey = l => [l.params.from, l.params.to, l.date, l.params.return_date || '', l.params.cabin, l.party.adults, l.party.children, l.party.infants].join('|');
 export async function liveFares(l) {
   checkLine(l); const r = await searchFlights({ from: l.params.from, to: l.params.to, date: l.date, return_date: l.params.return_date, adults: l.party.adults, children: l.party.children, cabin: l.params.cabin });
-  for (const o of r.offers) keep({ ...o, sandbox: r.sandbox, key: flightKey(l) });
+  for (const o of r.offers) if (o.price > 0) keep({ ...o, sandbox: r.sandbox, key: flightKey(l) });
   return { sandbox: r.sandbox, found: r.offers.length };
 }
 
@@ -340,7 +340,21 @@ function rateCheck(d, old = {}) {
   if (v.pass_through > v.cost) throw bad('The official fee is part of the cost, so it cannot be more than the cost'); if (v.valid_from && v.valid_to && v.valid_to < v.valid_from) throw bad('The end date is before the start date');
   return d;
 }
-hook('vendor_rates', { beforeCreate: d => { if (!d.supplier_id) throw bad('Choose the vendor'); if (d.cost === undefined || d.cost === '') throw bad('Enter what the vendor charges'); return rateCheck({ active: true, unit: d.type === 'hotel' ? 'night' : 'person', currency: get('suppliers', d.supplier_id)?.currency || setting('company').base_currency, ...d }); }, beforeUpdate: (d, old) => rateCheck(d, old) });
+const naming = r => r.title || (r.type === 'visa' ? (v => v && `${v.country} ${v.visa_type || ''}`.trim())(get('visa_requirements', r.ref_id)) : REC[r.type] && r.type !== 'flight' && r.ref_id ? get(REC[r.type], r.ref_id)?.name : null);
+// A vendor's price list from Excel. The same vendor and service again means a new price, not a second line.
+export function importRate(d) {
+  const s = row('suppliers', 'WHERE lower(name)=lower(?)', str(d.vendor)); if (!s) throw bad(`Vendor "${str(d.vendor)}" is not in Suppliers`);
+  const w = str(d.service).toLowerCase(), type = NAME[w] ? w : { ticket: 'flight', 'air ticket': 'flight', air: 'flight', sightseeing: 'activity', tour: 'activity', car: 'transfer', transport: 'transfer' }[w] || SERVICE_TYPES.find(([, l]) => same(l, w))?.[0]; if (!type) throw bad(`Service "${str(d.service)}" is not known`);
+  const v = { supplier_id: s.id, type, cost: d.cost, currency: str(d.currency).toUpperCase() || s.currency, unit: { person: 'person', night: 'night', booking: 'booking', total: 'booking' }[str(d.unit).toLowerCase().replace(/^per /, '')] || (type === 'hotel' ? 'night' : 'person') };
+  if (!row('currencies', 'WHERE code=?', v.currency)) throw bad(`Currency "${v.currency}" is not in Settings`); if (!(Number(d.cost) > 0)) throw bad('Price is missing');
+  for (const k of ['child_cost', 'infant_cost', 'pass_through', 'carrier', 'meal_plan', 'city', 'processing_days', 'valid_from', 'valid_to', 'notes']) if (d[k] !== undefined && d[k] !== null && d[k] !== '') v[k] = d[k];
+  if (type === 'flight') Object.assign(v, { from_place: d.from_place, to_place: d.to_place, travel_class: str(d.travel_class).toLowerCase().replace(/ /g, '_') || 'economy', trip: /return|round/i.test(str(d.trip)) ? 'return' : 'one_way' });
+  else if (type === 'visa') { const m = rows('visa_requirements', 'WHERE lower(country)=lower(?)', str(d.name).replace(/ visa$/i, '')).filter(x => !d.nationality || same(x.nationality, d.nationality)); if (m.length !== 1) throw bad(m.length ? `More than one visa rule fits "${d.name}". Add the nationality.` : `No visa rule for "${str(d.name)}"`); v.ref_id = m[0].id; }
+  else { const r = REC[type] && row(REC[type], 'WHERE lower(name)=lower(?)', str(d.name)); if (r) v.ref_id = r.id; else if (type === 'hotel') throw bad(`Hotel "${str(d.name)}" is not in Hotels`); else v.title = str(d.name); if (type === 'hotel' && d.room_type) { const rt = row('room_types', 'WHERE hotel_id=? AND lower(name)=lower(?)', r.id, str(d.room_type)); if (!rt) throw bad(`Room "${d.room_type}" is not in ${r.name}`); v.room_type_id = rt.id; } }
+  rateCheck(v); const old = rows('vendor_rates', 'WHERE supplier_id=? AND type=?', s.id, type).find(x => ['ref_id', 'title', 'from_place', 'to_place', 'carrier', 'travel_class', 'trip', 'room_type_id', 'meal_plan', 'valid_from'].every(k => (x[k] ?? '') === (v[k] ?? '')));
+  if (old) { update('vendor_rates', old.id, { ...v, active: true }); return 'updated'; } insert('vendor_rates', { ...v, active: true }); return 'created';
+}
+hook('vendor_rates', { afterList(list) { for (const r of list) r._ref = naming(r); }, beforeCreate: d => { if (!d.supplier_id) throw bad('Choose the vendor'); if (d.cost === undefined || d.cost === '') throw bad('Enter what the vendor charges'); return rateCheck({ active: true, unit: d.type === 'hotel' ? 'night' : 'person', currency: get('suppliers', d.supplier_id)?.currency || setting('company').base_currency, ...d }); }, beforeUpdate: (d, old) => rateCheck(d, old) });
 hook('price_rules', { beforeCreate: d => { if (!str(d.name)) throw bad('Name the rule'); positive(d, ['min_profit']); return { active: true, markup_type: 'percent', per: 'booking', currency: setting('company').base_currency, ...d }; }, beforeUpdate: d => { positive(d, ['min_profit']); return d; } });
 // The vendor of a sold line changes through "Change", so its cost and bill move with it.
 hook('booking_services', { beforeUpdate(d, old) { if (get('bookings', old.booking_id)?.kind === 'services') delete d.supplier_id; return d; } });

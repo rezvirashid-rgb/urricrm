@@ -90,6 +90,7 @@ r.post('/queries/bulk', need('queries', 'edit'), (req, res) => {
 
 // ── Import with field mapping (queries, customers and masters) ──
 const IMPORTS = {
+  vendor_rates: ['vendor', 'service', 'name', 'nationality', 'room_type', 'from_place', 'to_place', 'carrier', 'travel_class', 'trip', 'cost', 'child_cost', 'infant_cost', 'pass_through', 'currency', 'unit', 'meal_plan', 'city', 'processing_days', 'valid_from', 'valid_to', 'notes'],
   queries: ['name', 'mobile', 'email', 'destinations', 'travel_date', 'nights', 'adults', 'children', 'budget_max', 'trip_type', 'source', 'city', 'language', 'special_requests', 'tags', 'priority'],
   customers: ['name', 'type', 'mobile', 'email', 'city', 'country', 'address', 'dob', 'anniversary', 'language', 'tags', 'tax_no', 'notes', 'source'],
   suppliers: ['name', 'type', 'email', 'mobile', 'city', 'country', 'tax_no', 'payment_terms_days', 'currency', 'notes'],
@@ -98,7 +99,7 @@ const IMPORTS = {
   transport_rates: ['name', 'kind', 'from_place', 'to_place', 'city', 'rate', 'per_km', 'min_km', 'currency', 'valid_from', 'valid_to'],
   agents: ['company', 'contact_name', 'email', 'mobile', 'city', 'country', 'credit_limit', 'notes'], destinations: ['name', 'country', 'region', 'lat', 'lng', 'description'], expenses: ['date', 'category', 'description', 'amount', 'currency']
 };
-const ALIAS = { name: ['full name', 'customer', 'customer name', 'lead name', 'guest'], mobile: ['phone', 'phone number', 'mobile number', 'contact', 'whatsapp', 'contact number'], email: ['email address', 'e-mail', 'mail'], destinations: ['destination', 'place'], travel_date: ['date of travel', 'departure date', 'travel'], budget_max: ['budget'], special_requests: ['requirement', 'requirements', 'message', 'remarks', 'comments'], adults: ['pax', 'no of adults'], children: ['kids', 'child'], dob: ['date of birth', 'birthday'], company: ['agency'] };
+const ALIAS = { vendor: ['supplier', 'supplier name', 'vendor name'], service: ['type', 'service type'], cost: ['price', 'rate', 'net rate', 'adult price'], child_cost: ['child price'], infant_cost: ['infant price'], pass_through: ['embassy fee', 'official fee', 'tax'], from_place: ['from'], to_place: ['to'], carrier: ['airline'], travel_class: ['cabin', 'class'], processing_days: ['days'], name: ['full name', 'customer', 'customer name', 'lead name', 'guest'], mobile: ['phone', 'phone number', 'mobile number', 'contact', 'whatsapp', 'contact number'], email: ['email address', 'e-mail', 'mail'], destinations: ['destination', 'place'], travel_date: ['date of travel', 'departure date', 'travel'], budget_max: ['budget'], special_requests: ['requirement', 'requirements', 'message', 'remarks', 'comments'], adults: ['pax', 'no of adults'], children: ['kids', 'child'], dob: ['date of birth', 'birthday'], company: ['agency'] };
 const norm = s => String(s).toLowerCase().replace(/[_\-.]+/g, ' ').trim();
 r.get('/import-fields/:entity', (req, res) => { const f = IMPORTS[req.params.entity]; if (!f) throw bad('This list cannot be imported'); res.json({ fields: [...f, ...(['queries', 'customers'].includes(req.params.entity) ? rows('custom_fields', 'WHERE entity=?', req.params.entity).map(c => `custom.${c.key}`) : [])] }); });
 r.post('/import/:entity/preview', upload.single('file'), (req, res) => {
@@ -116,6 +117,7 @@ r.post('/import/:entity', upload.single('file'), (req, res) => {
       const d = {}; line.forEach((v, j) => { const k = map[j]; if (!k || v === '') return; if (k.startsWith('custom.')) { (d.custom ||= {})[k.slice(7)] = v; return; } if (!f.includes(k)) return; d[k] = cols[k] === 'j' ? String(v).split(/[,;|]/).map(s => s.trim()).filter(Boolean) : ['n', 'i'].includes(cols[k]) ? Number(String(v).replace(/[^\d.-]/g, '')) || 0 : /(_date|dob|anniversary|valid_|^date$)/.test(k) ? toDate(v) : String(v).trim(); });
       if (!Object.keys(d).length) return;
       if (table === 'queries') { const q = createQuery({ ...d, source: d.source || req.body.source || 'Bulk Upload', assigned_to: req.body.assigned_to || undefined }, { user: req.user, via: 'file upload' }); created++; if (q.duplicate_of) duplicates++; return; }
+      if (table === 'vendor_rates') { if (importRate(d) === 'updated') duplicates++; else created++; return; }
       if (!(d.name || d.company || table === 'expenses')) throw bad('Name is missing');
       if (d.mobile) d.mobile = normPhone(d.mobile); if (d.email) d.email = normEmail(d.email);
       if (table === 'customers') { if (!d.mobile && !d.email) throw bad('Mobile or email is missing'); if (row('customers', "WHERE (mobile<>'' AND mobile=?) OR (email<>'' AND email=?)", d.mobile || '-', d.email || '-')) { duplicates++; return; } const c = insert('customers', { opt_whatsapp: false, opt_sms: false, opt_email: false, ...d, type: d.type || 'individual', owner_id: req.user.id, branch_id: req.user.branch_id, loyalty_points: 0 }); importRef('customers', 'customer', c.id); }
@@ -128,6 +130,7 @@ r.post('/import/:entity', upload.single('file'), (req, res) => {
 });
 import { nextNumber } from '../db.js';
 import { newReferralCode } from '../sales.js';
+import { importRate } from '../orders.js';
 const importRef = (table, kind, id) => update(table, id, { ref: nextNumber(kind), ...(table === 'customers' ? { referral_code: newReferralCode(get('customers', id).name) } : {}) });
 
 // ── Customers ───────────────────────────────────────────────────
