@@ -26,9 +26,10 @@ export function scheduleFor(total, start) {
 export function createBooking(d, user) {
   const b = tx(() => {
     const base = d.services || [];
-    const bk = insert('bookings', { ...d, services: undefined, ref: nextNumber('booking'), status: 'created', payment_status: 'pending', supplier_status: 'pending', fx_rate: rateOf(d.currency), cost_total: sum(base, 'cost'), paid_total: 0, refunded_total: 0, commission_total: 0, kit_token: token(12), cancellation_policy: d.cancellation_policy || setting('cancellation_policy'), custom: d.custom || {}, owner_id: d.owner_id || user?.id });
+    const payer = !d.agent_id && d.customer_id && get('customers', d.customer_id)?.type === 'corporate' ? d.customer_id : null;
+    const bk = insert('bookings', { company_id: payer, ...d, services: undefined, ref: nextNumber('booking'), status: 'created', payment_status: 'pending', supplier_status: 'pending', fx_rate: rateOf(d.currency), cost_total: sum(base, 'cost'), paid_total: 0, refunded_total: 0, commission_total: 0, kit_token: token(12), cancellation_policy: d.cancellation_policy || setting('cancellation_policy'), custom: d.custom || {}, owner_id: d.owner_id || user?.id });
     for (const s of base) { const r = insert('booking_services', { ...s, booking_id: bk.id, status: s.supplier_id || d.kind === 'services' ? 'pending' : 'confirmed', currency: d.currency, inventory_held: false }); holdInventory(r); }
-    for (const s of d.payment_schedule || (bk.kind === 'services' ? saleSchedule(bk) : scheduleFor(d.grand_total, d.start_date))) insert('payment_schedules', { ...s, booking_id: bk.id, paid: 0, status: 'pending' });
+    for (const s of d.payment_schedule || termsOf(bk)) insert('payment_schedules', { ...s, booking_id: bk.id, paid: 0, status: 'pending' });
     if (bk.kind !== 'services') for (const [label, category, before] of [['Collect traveller documents', 'documents', 14], ['All supplier confirmations received', 'suppliers', 10], ['Vouchers checked and issued', 'vouchers', 7], ['Driver and vehicle assigned', 'driver', 3], ['Guide assigned', 'guide', 3], ['Travel kit sent', 'documents', 7]]) insert('checklist_items', { booking_id: bk.id, label, category, done: false, due_date: addDays(bk.start_date, -before) });
     issueInvoice(bk.id, 'proforma', user);
     ensurePaymentLink(bk.id);
@@ -78,8 +79,9 @@ export function refreshBooking(id) {
   const vouchers = s.length > 0 && s.every(x => x.voucher_issued_at || !['hotel', 'transfer', 'activity', 'cruise', 'guide', 'meal'].includes(x.type));
   let status = payment_status === 'pending' ? 'payment_pending' : payment_status === 'partial' ? 'partially_paid' : 'fully_paid';
   if (payment_status === 'paid' && supplier_status === 'confirmed') status = vouchers ? 'vouchers_issued' : 'supplier_confirmed';
-  if (payment_status !== 'pending' && today > b.end_date) status = 'completed';
-  else if (payment_status !== 'pending' && today >= b.start_date && isTrip(b)) status = 'travelling';
+  const going = payment_status !== 'pending' || !!b.company_id;
+  if (going && today > b.end_date) status = 'completed';
+  else if (going && today >= b.start_date && isTrip(b)) status = 'travelling';
   const r = update('bookings', id, { paid_total: paid, payment_status, supplier_status, status, cost_total: round2(sum(s, 'cost') + (b.kind === 'services' ? sum(rows('booking_services', "WHERE booking_id=? AND status='cancelled'", id), 'cancel_cost') : 0)) });
   const ctx = { booking_id: id, query_id: b.query_id, customer_id: b.customer_id };
   if (status !== b.status && b.status !== 'created') activity('status', `Booking status: ${label(b.status)} → ${label(status)}`, ctx);
@@ -251,12 +253,18 @@ export function amendBooking(id, ch, user, preview) {
   refreshBooking(id);
   return result;
 }
+// When the money is due: a company on account pays after its agreed days, everyone else before travel.
+export function termsOf(b, total) {
+  const c = b.company_id && get('customers', b.company_id), amount = total ?? b.grand_total;
+  if (c?.credit_days > 0) return [{ label: 'On account', due_date: addDays((b.created_at || now()).slice(0, 10), c.credit_days), amount }];
+  return b.kind === 'services' ? saleSchedule({ ...b, grand_total: amount }) : scheduleFor(amount, b.start_date);
+}
 export function respreadSchedule(id) {
   const b = get('bookings', id), paid = val("SELECT COALESCE(SUM(amount),0) FROM payments WHERE booking_id=? AND direction='in' AND status='success'", id) - (b.refunded_total || 0);
   run('DELETE FROM payment_schedules WHERE booking_id=?', id);
   let left = paid;
-  if (paid > 0) { insert('payment_schedules', { booking_id: id, label: 'Paid so far', due_date: localDate(), amount: Math.min(paid, b.grand_total), paid: Math.min(paid, b.grand_total), status: 'paid' }); left = 0; const rest = round2(b.grand_total - paid); if (rest > 0.5) { const due = addDays(b.start_date, -setting('payment').balance_days_before); insert('payment_schedules', { booking_id: id, label: 'Balance', due_date: due < localDate() ? localDate() : due, amount: rest, paid: 0, status: 'pending' }); } }
-  else for (const s of b.kind === 'services' ? saleSchedule(b) : scheduleFor(b.grand_total, b.start_date)) insert('payment_schedules', { ...s, booking_id: id, paid: left, status: 'pending' });
+  if (paid > 0) { insert('payment_schedules', { booking_id: id, label: 'Paid so far', due_date: localDate(), amount: Math.min(paid, b.grand_total), paid: Math.min(paid, b.grand_total), status: 'paid' }); left = 0; const rest = round2(b.grand_total - paid); if (rest > 0.5) { const due = b.company_id && get('customers', b.company_id)?.credit_days ? termsOf(b, rest)[0].due_date : addDays(b.start_date, -setting('payment').balance_days_before); insert('payment_schedules', { booking_id: id, label: 'Balance', due_date: due < localDate() ? localDate() : due, amount: rest, paid: 0, status: 'pending' }); } }
+  else for (const s of termsOf(b)) insert('payment_schedules', { ...s, booking_id: id, paid: left, status: 'pending' });
 }
 export function cancelService(s, keeps = 0) {
   releaseInventory(s);

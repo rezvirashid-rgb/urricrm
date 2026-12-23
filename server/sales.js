@@ -1,6 +1,6 @@
 // Queries: capture, duplicates, scoring, assignment, response timers, stages and merging.
 import { get, insert, update, row, rows, val, all, one, run, now, tx, setting, nextNumber, minutesFromNow, addDays, daysBetween, localDate, convert } from './db.js';
-import { activity, audit, notify, managersOf, usersWithRole, presenceOf, bad, must, broadcast } from './core.js';
+import { activity, audit, notify, managersOf, usersWithRole, presenceOf, bad, must, broadcast, can, forbidden } from './core.js';
 import { hook } from './crud.js';
 import { findCustomer, normPhone, normEmail } from './comms.js';
 import { emit } from './events.js';
@@ -213,7 +213,7 @@ hook('queries', {
 });
 hook('customers', {
   afterCreate: r => { update('customers', r.id, { mobile: normPhone(r.mobile), email: normEmail(r.email), referral_code: newReferralCode(r.name), loyalty_points: 0 }); },
-  beforeUpdate: d => { if (d.mobile) d.mobile = normPhone(d.mobile); if (d.alt_mobile) d.alt_mobile = normPhone(d.alt_mobile); if (d.email) d.email = normEmail(d.email); return d; }
+  beforeUpdate: (d, old, req) => { if (req && ['credit_limit', 'credit_days'].some(k => d[k] !== undefined && Number(d[k] || 0) !== Number(old[k] || 0)) && !can(req.user, 'finance', 'edit')) throw forbidden('Only finance can change credit terms'); if (d.mobile) d.mobile = normPhone(d.mobile); if (d.alt_mobile) d.alt_mobile = normPhone(d.alt_mobile); if (d.email) d.email = normEmail(d.email); return d; }
 });
 hook('suppliers', { afterCreate: r => { update('suppliers', r.id, { mobile: normPhone(r.mobile), email: normEmail(r.email) }); }, beforeUpdate: d => { if (d.mobile) d.mobile = normPhone(d.mobile); if (d.email) d.email = normEmail(d.email); return d; } });
 hook('assignment_rules', { beforeCreate: d => ({ strategy: 'round_robin', ...d, priority: d.priority ?? (val('SELECT MAX(priority) FROM assignment_rules') || 0) + 1 }) });

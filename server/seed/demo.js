@@ -9,6 +9,8 @@ import { createItinerary, autoCost, createQuote, shareItinerary, sendQuote } fro
 import { bookPackage, respondService, issueVouchers, sendSupplierRequests, allocate, holdSeats, issueInvoice, refreshBooking } from '../bookings.js';
 import { recordPayment, paySupplier, walletMove, currentPeriod, payFromWallet } from '../finance.js';
 import { movePassports } from '../passports.js';
+import { billTo } from '../companies.js';
+import { createSale } from '../orders.js';
 import { submitPrice } from '../vendorprices.js';
 import { ensureAccounts, rebuild, transfer, closeDay, balance } from '../money.js';
 import { drain, receiveMessage } from '../comms.js';
@@ -215,6 +217,9 @@ export async function seedDemo() {
   const sh = get('suppliers', S.shagor), own = row('hotels', 'WHERE supplier_id=? ORDER BY id', S.shagor), room = own && row('room_types', 'WHERE hotel_id=? ORDER BY id', own.id);
   if (room) { submitPrice(sh, { type: 'hotel', hotel: `${own.id}:${room.id}`, cost: 7200, currency: 'BDT', valid_from: D(30), valid_to: D(210), note: 'New season rate (sample)' }); submitPrice(sh, { type: 'transfer', title: 'Cox\'s Bazar airport to hotel', city: "Cox's Bazar", cost: 1800, currency: 'BDT', unit: 'booking' }); }
   for (const [country, nationality] of [['United Arab Emirates', 'Bangladeshi'], ['Thailand', 'Bangladeshi'], ['Malaysia', 'Bangladeshi'], ['Singapore', 'Bangladeshi'], ['Maldives', 'Bangladeshi'], ['United Arab Emirates', 'Nepali'], ['Thailand', 'Nepali']]) { const v = row('visa_requirements', 'WHERE country=? AND nationality=?', country, nationality); if (v) update('visa_requirements', v.id, { publish_web: true }); }
+  { const co = row('customers', "WHERE ref='UTC-90001'"), rule = (c) => row('visa_requirements', "WHERE country=? AND nationality='Bangladeshi'", c)?.id;
+    update('customers', co.id, { credit_limit: 1500000, credit_days: 30 });
+    for (const [i, [name, country]] of [['Farhan Kabir', 'United Arab Emirates'], ['Nusrat Jahan', 'Thailand']].entries()) { const who = insert('customers', { ref: `UTC-9000${i + 2}`, name, type: 'individual', mobile: `+88010000400${i + 1}0`, city: 'Dhaka', country: 'Bangladesh', company_id: co.id, owner_id: U.sales, branch_id: 1, loyalty_points: 0 }); if (rule(country)) billTo(createSale({ customer_id: who.id, adults: 1, lines: [{ type: 'visa', ref_id: rule(country), date: D(40 + i * 10) }] }, usr('sales')).id, co.id, {}, usr('finance')); } }
   ensureAccounts(); const acc = n => row('money_accounts', 'WHERE name=?', n), wing = row('suppliers', "WHERE name='Winglane Ticketing'");
   insert('money_accounts', { name: 'Cash, Kathmandu', kind: 'cash', currency: 'NPR', branch_id: ktm, keeper_id: U.nepal, modes: ['Cash'], opening: 45000, active: true });
   for (const m of ['eSewa', 'Khalti']) insert('money_accounts', { name: m, kind: 'wallet', currency: 'NPR', branch_id: ktm, modes: [m], opening: 0, active: true });

@@ -136,7 +136,7 @@ const importRef = (table, kind, id) => update(table, id, { ref: nextNumber(kind)
 // ── Customers ───────────────────────────────────────────────────
 r.get('/customers/:id/full', need('customers'), (req, res) => {
   const u = req.user, c = withLabels('customers', fetchVisible(u, 'customers', req.params.id, 'Customer')), id = c.id, base = setting('company').base_currency;
-  const bk = can(u, 'bookings') ? rows('bookings', 'WHERE customer_id=? ORDER BY start_date DESC', id).map(({ snapshot, ...b }) => b) : [];
+  const bk = can(u, 'bookings') ? rows('bookings', 'WHERE customer_id=? OR company_id=? ORDER BY start_date DESC', id, id).map(({ snapshot, ...b }) => b) : [];
   res.json({
     customer: c, travellers: rows('travellers', 'WHERE customer_id=? ORDER BY id', id), bookings: bk, queries: withLabels('queries', rows('queries', 'WHERE customer_id=? AND merged_into IS NULL ORDER BY id DESC', id)), quotes: can(u, 'quotes') ? rows('quotes', 'WHERE customer_id=? ORDER BY id DESC', id).map(({ snapshot, ...x }) => x) : [],
     payments: can(u, 'finance') || can(u, 'bookings') ? rows('payments', 'WHERE customer_id=? ORDER BY id DESC', id) : [], documents: docsOf(u, 'customers', id), timeline: timeline('customer_id', id), complaints: rows('complaints', 'WHERE customer_id=? ORDER BY id DESC', id), feedback: rows('feedback', 'WHERE customer_id=? AND submitted_at IS NOT NULL ORDER BY id DESC', id),

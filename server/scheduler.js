@@ -82,7 +82,7 @@ export const steps = {
       if (!b || ['cancelled', 'completed'].includes(b.status)) continue;
       const slot = days.includes(left) ? `d${left}` : left === 0 ? 'd0' : left < 0 && left % 7 === 0 ? `late${left}` : null;
       if (!slot || s.created_at.slice(0, 10) === t || !onceOnly(`pay:${s.id}:${slot}`)) continue;
-      emit('payment.due', { booking_id: b.id, query_id: b.query_id, customer_id: b.customer_id });
+      emit('payment.due', { booking_id: b.id, query_id: b.query_id, customer_id: b.company_id || b.customer_id });
       if (left <= 0) notify([b.owner_id, ...usersWithRole('Finance')], 'payment', `Payment ${left < 0 ? 'overdue' : 'due today'}: ${b.ref}`, `${s.label}: ${money(s.amount - (s.paid || 0), b.currency)}`, `/bookings/${b.id}`);
     }
   },
@@ -100,8 +100,8 @@ export const steps = {
     for (const b of rows('bookings', "WHERE status NOT IN ('cancelled','completed') AND start_date<=?", addDays(t, 7))) {
       const ctx = { booking_id: b.id, query_id: b.query_id, customer_id: b.customer_id }, d = daysBetween(t, b.start_date);
       if (!isTrip(b)) { if (d <= 0) refreshBooking(b.id); continue; }
-      if (d >= 0 && d <= 7 && d > 1 && !b.travel_kit_sent && b.payment_status !== 'pending') { update('bookings', b.id, { travel_kit_sent: true }); run("UPDATE checklist_items SET done=1, done_at=? WHERE booking_id=? AND label='Travel kit sent'", now(), b.id); emit('trip.7_days', ctx); }
-      if (d >= 0 && d <= 1 && !b.day_before_sent && b.payment_status !== 'pending') { update('bookings', b.id, { day_before_sent: true }); emit('trip.1_day', { ...ctx, extra: allocationFields(row('allocations', 'WHERE booking_id=? ORDER BY date_from', b.id)) }); }
+      if (d >= 0 && d <= 7 && d > 1 && !b.travel_kit_sent && (b.payment_status !== 'pending' || b.company_id)) { update('bookings', b.id, { travel_kit_sent: true }); run("UPDATE checklist_items SET done=1, done_at=? WHERE booking_id=? AND label='Travel kit sent'", now(), b.id); emit('trip.7_days', ctx); }
+      if (d >= 0 && d <= 1 && !b.day_before_sent && (b.payment_status !== 'pending' || b.company_id)) { update('bookings', b.id, { day_before_sent: true }); emit('trip.1_day', { ...ctx, extra: allocationFields(row('allocations', 'WHERE booking_id=? ORDER BY date_from', b.id)) }); }
       if (d <= 0) refreshBooking(b.id);
     }
   },

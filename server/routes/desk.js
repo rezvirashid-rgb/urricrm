@@ -5,6 +5,8 @@ import { need, canSee, fetchVisible, bad, must, audit, forbidden, can } from '..
 import { crewLink, sendJob } from '../crew.js';
 import { movePassports, held, history, PLACES } from '../passports.js';
 import { pendingPrices, decidePrice } from '../vendorprices.js';
+import { account, receive, billTo } from '../companies.js';
+import { sendStatement } from '../statements.js';
 import { renderPdf } from '../pdf.js';
 import { sendBuffer } from '../files.js';
 
@@ -14,6 +16,13 @@ r.post('/allocations/:id/send', need('transport', 'edit'), (req, res) => { const
 
 r.get('/price-requests', need('suppliers'), (req, res) => res.json({ list: pendingPrices() }));
 r.post('/price-requests/:id', need('suppliers', 'edit'), (req, res) => { decidePrice(req.params.id, req.body, req.user); res.json({ ok: true }); });
+
+const money = action => (req, _res, next) => next(can(req.user, 'finance', action) ? undefined : forbidden('Only people with finance access can do this'));
+const seen = req => fetchVisible(req.user, 'customers', req.params.id, 'Company');
+r.get('/companies/:id/account', need('customers'), (req, res) => { seen(req); res.json(account(req.params.id)); });
+r.post('/companies/:id/payments', money('create'), (req, res) => { seen(req); res.status(201).json(receive(req.params.id, req.body, req.user)); });
+r.get('/companies/:id/statement.pdf', need('customers'), async (req, res) => { seen(req); await sendStatement(res, req.params.id, req.query.month); });
+r.post('/bookings/:id/bill-to', need('bookings', 'edit'), (req, res) => { fetchVisible(req.user, 'bookings', req.params.id, 'Booking'); const b = billTo(req.params.id, req.body.company_id, { force: !!req.body.force }, req.user); res.json({ company_id: b.company_id }); });
 
 const pass = (req, _res, next) => next(can(req.user, 'visa') || can(req.user, 'bookings') ? undefined : forbidden());
 r.get('/passports', pass, (req, res) => res.json({ list: held(id => canSee(req.user, 'customers', id)), places: Object.entries(PLACES) }));

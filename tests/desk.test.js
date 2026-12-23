@@ -54,3 +54,25 @@ test('public visa pages and requests for a single service', async () => {
   await web('/site/api/request', { service: 'visa', rule: v.id, to_place: 'Elsewhere', name: 'Visa Asker', mobile: '+8801000077002' }); assert.match(s.one("SELECT destinations FROM queries WHERE name='Visa Asker'").destinations, new RegExp(v.country));
   assert.equal((await web('/site/api/request', { service: 'nothing', name: 'x', mobile: '+8801000077003' })).status, 400);
 });
+
+test('a company travels on account: limit, due date, statement and one payment over several bookings', async () => {
+  const co = await admin.post('/r/customers', { name: 'Test Company', type: 'corporate', email: 'desk@testco.example', mobile: '+8801000066001', credit_limit: 100000, credit_days: 30 });
+  const emp = await admin.post('/r/customers', { name: 'Test Employee', mobile: '+8801000066002', company_id: co.id });
+  assert.equal(await status(sales.put(`/r/customers/${co.id}`, { credit_limit: 9999999 })) >= 403, true, 'only finance changes credit');
+  const rule = s.one("SELECT id FROM visa_requirements WHERE country='Thailand' AND nationality='Bangladeshi'").id, sell = async id => s.one('SELECT * FROM bookings WHERE id=?', (await admin.post('/sale', { customer_id: id, adults: 1, lines: [{ type: 'visa', ref_id: rule, date: day(45) }] })).id);
+  const other = await admin.post('/r/customers', { name: 'Own Payer', mobile: '+8801000066003' }), x = await sell(other.id), y = await sell(emp.id);
+  const direct = await sell(co.id); assert.equal(direct.company_id, co.id, 'a sale to the company is on its account'); await admin.post(`/bookings/${direct.id}/bill-to`, { company_id: null });
+  await assert.rejects(admin.post(`/bookings/${x.id}/bill-to`, { company_id: co.id }), /company of this customer first/);
+  await admin.put(`/r/customers/${other.id}`, { company_id: co.id });
+  await admin.put(`/r/customers/${co.id}`, { credit_limit: Math.ceil(x.grand_total) + 1 });
+  await admin.post(`/bookings/${x.id}/bill-to`, { company_id: co.id }); await assert.rejects(admin.post(`/bookings/${y.id}/bill-to`, { company_id: co.id }), /credit left/); await admin.post(`/bookings/${y.id}/bill-to`, { company_id: co.id, force: true });
+  assert.equal(s.one("SELECT due_date FROM payment_schedules WHERE booking_id=? AND status='pending'", x.id).due_date, day(30));
+  let a = await fin.get(`/companies/${co.id}/account`); assert.equal(Math.round(a.used), Math.round(x.grand_total + y.grand_total)); assert.ok(a.available < 0); assert.equal(a.bookings.length, 2);
+
+  await assert.rejects(fin.post(`/companies/${co.id}/payments`, { amount: a.used + 500, mode: 'Bank transfer', date: day(0) }), /Only .* is due/);
+  const paid = await fin.post(`/companies/${co.id}/payments`, { amount: x.grand_total + 1000, mode: 'Bank transfer', date: day(0) }); assert.equal(paid.used.length, 2);
+  a = await fin.get(`/companies/${co.id}/account`); assert.equal(Math.round(a.used), Math.round(y.grand_total - 1000));
+  assert.ok((await fin.get(`/companies/${co.id}/statement.pdf?month=${day(0).slice(0, 7)}`)).byteLength > 1000);
+  assert.equal(await status(sales.post(`/companies/${co.id}/payments`, { amount: 1, mode: 'Cash' })), 403); 
+  const demo = s.one("SELECT * FROM customers WHERE ref='UTC-90001'"); assert.equal(demo.credit_days, 30); assert.ok(s.one('SELECT COUNT(*) n FROM bookings WHERE company_id=?', demo.id).n >= 1);
+});
