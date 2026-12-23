@@ -92,6 +92,7 @@ export const tables = {
 
   // ── Bookings & operations ─────────────────────────────────────
   // What each vendor charges for a service, so several vendors can be compared for the same thing.
+  rate_requests: internal('supplier_id:i rate_id:i data:j note status reason decided_by:i decided_at', { refs: { supplier_id: 'suppliers' } }),
   vendor_rates: T('suppliers', 'supplier_id:i type ref_id:i title city from_place to_place carrier travel_class trip room_type_id:i meal_plan unit cost:n child_cost:n infant_cost:n pass_through:n currency valid_from valid_to processing_days:i cancellation_policy:j notes active:b', { refs: { supplier_id: 'suppliers', room_type_id: 'room_types' }, search: ['title', 'city', 'from_place', 'to_place', 'carrier'], sort: 'type, title' }),
   bookings: T('bookings', 'ref kind price_view query_id:i quote_id:i itinerary_id:i package_id:i departure_id:i customer_id:i agent_id:i owner_id:i branch_id:i title destinations:j source status payment_status supplier_status start_date end_date adults:i children:i infants:i currency fx_rate:n sell_total:n discount:n taxes:j tax_total:n grand_total:n cost_total:n commission_total:n paid_total:n refunded_total:n cancellation_policy:j cancellation_charge:n cancelled_at cancel_reason snapshot:j kit_token travel_kit_sent:b day_before_sent:b feedback_sent:b emergency_contact notes custom:j', {
     search: ['ref', 'title', 'destinations'], refs: { customer_id: 'customers', query_id: 'queries', quote_id: 'quotes', itinerary_id: 'itineraries', package_id: 'packages', departure_id: 'departures', agent_id: 'agents', owner_id: 'users', branch_id: 'branches' }, scope: { owner: 'owner_id', branch: 'branch_id' }, noCreate: true }),
@@ -165,7 +166,7 @@ export const uniqueIndexes = {
 };
 export const indexes = {
   queries: ['customer_id', 'assigned_to', 'stage_id', 'mobile', 'email', 'created_at'], customers: ['mobile', 'email'], messages: ['conversation_id', 'customer_id', 'query_id', 'status', 'token', 'provider_id'],
-  activities: ['query_id', 'customer_id', 'booking_id'], bookings: ['customer_id', 'start_date', 'status', 'query_id'], booking_services: ['booking_id', 'supplier_id'], vendor_rates: ['type, ref_id', 'supplier_id'], payments: ['booking_id'], passport_moves: ['traveller_id', 'batch'], allocations: ['booking_id'], money_moves: ['account_id, date', 'source_type, source_id'],
+  activities: ['query_id', 'customer_id', 'booking_id'], bookings: ['customer_id', 'start_date', 'status', 'query_id'], booking_services: ['booking_id', 'supplier_id'], vendor_rates: ['type, ref_id', 'supplier_id'], payments: ['booking_id'], passport_moves: ['traveller_id', 'batch'], rate_requests: ['supplier_id, status'], allocations: ['booking_id'], money_moves: ['account_id, date', 'source_type, source_id'],
   tasks: ['assigned_to', 'due_at', 'status'], notifications: ['user_id, read'], jobs: ['status, run_at', 'dedupe_key'], sessions: ['token_hash'], documents: ['entity_type, entity_id'],
   itineraries: ['share_token', 'query_id'], quotes: ['query_id', 'itinerary_id'], link_views: ['itinerary_id'], invoices: ['booking_id'], payment_links: ['token'], conversations: ['channel, address'], audit_log: ['entity, entity_id'], hotel_rates: ['hotel_id']
 };

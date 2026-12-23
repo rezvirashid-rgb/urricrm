@@ -333,13 +333,14 @@ B.lineDecision.cancel = (a, ok, user) => { if (ok) cancelLine(a.entity_id, a.det
 
 // ── Vendor rates and price rules ────────────────────────────────
 const positive = (d, keys) => { for (const k of keys) if (d[k] !== undefined && d[k] !== null && d[k] !== '' && !(Number(d[k]) >= 0)) throw bad('Prices cannot be negative'); };
-function rateCheck(d, old = {}) {
+export function rateCheck(d, old = {}) {
   const v = { ...old, ...d }; if (!NAME[v.type]) throw bad('Choose the service'); positive(d, ['cost', 'child_cost', 'infant_cost', 'pass_through']);
   if (v.type === 'flight') { for (const k of ['from_place', 'to_place']) { const c = str(v[k]).toUpperCase(); if (!/^[A-Z]{3}$/.test(c)) throw bad('Use three-letter airport codes, such as DAC or DXB'); d[k] = c; } d.trip = v.trip || 'one_way'; }
   else if (REC[v.type] && v.type !== 'transfer' && !v.ref_id && !str(v.title)) throw bad('Choose the service this price is for'); else if (!v.ref_id && !str(v.title)) throw bad('Name the service');
   if (v.pass_through > v.cost) throw bad('The official fee is part of the cost, so it cannot be more than the cost'); if (v.valid_from && v.valid_to && v.valid_to < v.valid_from) throw bad('The end date is before the start date');
   return d;
 }
+export const rateName = r => naming(r);
 const naming = r => r.title || (r.type === 'visa' ? (v => v && `${v.country} ${v.visa_type || ''}`.trim())(get('visa_requirements', r.ref_id)) : REC[r.type] && r.type !== 'flight' && r.ref_id ? get(REC[r.type], r.ref_id)?.name : null);
 // A vendor's price list from Excel. The same vendor and service again means a new price, not a second line.
 export function importRate(d) {

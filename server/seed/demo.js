@@ -9,6 +9,7 @@ import { createItinerary, autoCost, createQuote, shareItinerary, sendQuote } fro
 import { bookPackage, respondService, issueVouchers, sendSupplierRequests, allocate, holdSeats, issueInvoice, refreshBooking } from '../bookings.js';
 import { recordPayment, paySupplier, walletMove, currentPeriod, payFromWallet } from '../finance.js';
 import { movePassports } from '../passports.js';
+import { submitPrice } from '../vendorprices.js';
 import { ensureAccounts, rebuild, transfer, closeDay, balance } from '../money.js';
 import { drain, receiveMessage } from '../comms.js';
 import { submitFeedback } from '../routes/public.js';
@@ -211,6 +212,8 @@ export async function seedDemo() {
   // Cash and bank: everything above is put on its account, with a starting balance and a deposit at a vendor.
   const holders = rows('travellers', "WHERE passport_no IS NOT NULL AND id IN (SELECT traveller_id FROM booking_travellers WHERE booking_id IN (SELECT id FROM bookings WHERE status<>'cancelled' AND start_date>?)) ORDER BY id LIMIT 6", T0);
   if (holders.length > 3) { movePassports({ traveller_ids: holders.map(p => p.id), place: 'office', person: 'Customer', date: D(-9), notes: 'Sample' }, usr('reservations')); movePassports({ traveller_ids: holders.slice(0, 2).map(p => p.id), place: 'embassy', person: 'Visa centre, Dhaka', date: D(-6) }, usr('reservations')); movePassports({ traveller_ids: [holders[2].id], place: 'vendor', person: 'Paperline Visa Desk', date: D(-4) }, usr('reservations')); }
+  const sh = get('suppliers', S.shagor), own = row('hotels', 'WHERE supplier_id=? ORDER BY id', S.shagor), room = own && row('room_types', 'WHERE hotel_id=? ORDER BY id', own.id);
+  if (room) { submitPrice(sh, { type: 'hotel', hotel: `${own.id}:${room.id}`, cost: 7200, currency: 'BDT', valid_from: D(30), valid_to: D(210), note: 'New season rate (sample)' }); submitPrice(sh, { type: 'transfer', title: 'Cox\'s Bazar airport to hotel', city: "Cox's Bazar", cost: 1800, currency: 'BDT', unit: 'booking' }); }
   ensureAccounts(); const acc = n => row('money_accounts', 'WHERE name=?', n), wing = row('suppliers', "WHERE name='Winglane Ticketing'");
   insert('money_accounts', { name: 'Cash, Kathmandu', kind: 'cash', currency: 'NPR', branch_id: ktm, keeper_id: U.nepal, modes: ['Cash'], opening: 45000, active: true });
   for (const m of ['eSewa', 'Khalti']) insert('money_accounts', { name: m, kind: 'wallet', currency: 'NPR', branch_id: ktm, modes: [m], opening: 0, active: true });

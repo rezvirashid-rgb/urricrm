@@ -30,3 +30,17 @@ test('a passport is followed from the customer to the embassy and back, with rec
   await move({ traveller_ids: [p.id], place: 'embassy', person: 'Royal Thai Embassy' }, admin); const l = (await admin.get('/passports')).list; assert.equal(l.find(x => x.id === p.id).place, 'embassy'); assert.equal(l.find(x => x.id === q.id).place, 'office'); await move({ traveller_ids: [p.id], place: 'customer', person: 'Passport Holder' }, admin); assert.ok(!(await admin.get('/passports')).list.some(x => x.id === p.id)); assert.equal((await admin.get(`/passports/${p.id}/history`)).moves.length, 3);
   assert.ok((await admin.get(`/passports/receipt/${m.batch}`)).byteLength > 1000); assert.equal(await status(sales.get(`/passports/${p.id}/history`)) >= 400, true, 'only people who may see the customer'); assert.equal(await status(sales.get(`/passports/receipt/${m.batch}`)) >= 400, true);
 });
+
+test('a vendor sends prices, and nothing changes until someone approves', async () => {
+  const v = s.one("SELECT * FROM suppliers WHERE email='shagor@supplier.example'"), h = s.one('SELECT * FROM hotels WHERE supplier_id=? ORDER BY id', v.id), room = s.one('SELECT * FROM room_types WHERE hotel_id=? ORDER BY id', h.id);
+  const sp = s.client('/api/portal'); await sp.post('/supplier/login', { email: 'shagor@supplier.example', password: 'Travel2026demo' }); const price = d => sp.post('/supplier/prices', d), count = () => s.one('SELECT COUNT(*) n FROM vendor_rates WHERE supplier_id=? AND active=1', v.id).n;
+  for (const q of (await admin.get('/price-requests')).list) await admin.post(`/price-requests/${q.id}`, { approve: false, reason: 'Sample' });
+  const before = count(), a = await price({ type: 'hotel', hotel: `${h.id}:${room.id}`, cost: 7000, currency: 'BDT' }); assert.equal(count(), before); assert.equal((await admin.get('/price-requests')).list[0].price.cost, 7000);
+  await admin.post(`/price-requests/${a.id}`, { approve: true }); assert.equal(count(), before + 1); await assert.rejects(admin.post(`/price-requests/${a.id}`, { approve: true }), /already answered/);
+  const mine = (await sp.get('/supplier/prices')).prices.find(p => p.cost === 7000); await price({ rate_id: mine.id, cost: 7500, currency: 'BDT', type: 'visa', supplier_id: 1 }); const c = await price({ rate_id: mine.id, cost: 7600, currency: 'BDT' });
+  const list = (await admin.get('/price-requests')).list; assert.equal(list.length, 1, 'the newer one replaces the waiting one'); assert.equal(list[0].now.cost, 7000); assert.equal(list[0].price.type, 'hotel', 'the service cannot be changed');
+  await assert.rejects(admin.post(`/price-requests/${c.id}`, { approve: false }), /Write why/); await admin.post(`/price-requests/${c.id}`, { approve: true }); assert.equal(s.one('SELECT cost FROM vendor_rates WHERE id=?', mine.id).cost, 7600);
+  const stop = await price({ rate_id: mine.id, withdraw: true }); await admin.post(`/price-requests/${stop.id}`, { approve: true }); assert.equal(count(), before);
+  const other = s.one('SELECT id FROM vendor_rates WHERE supplier_id<>?', v.id); await assert.rejects(price({ rate_id: other.id, cost: 1, currency: 'BDT' }), /not found/); await assert.rejects(price({ type: 'hotel', hotel: `${s.one('SELECT id FROM hotels WHERE COALESCE(supplier_id,0)<>?', v.id).id}:`, cost: 1 }), /your hotel/); await assert.rejects(price({ type: 'transfer', title: 'x', cost: -5 }), /Enter your price/);
+  assert.equal(await status(sales.post(`/price-requests/${c.id}`, { approve: true })), 403);
+});

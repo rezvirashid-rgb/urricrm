@@ -4,12 +4,16 @@ import { get, rows, withLabels } from '../db.js';
 import { need, canSee, fetchVisible, bad, must, audit, forbidden, can } from '../core.js';
 import { crewLink, sendJob } from '../crew.js';
 import { movePassports, held, history, PLACES } from '../passports.js';
+import { pendingPrices, decidePrice } from '../vendorprices.js';
 import { renderPdf } from '../pdf.js';
 import { sendBuffer } from '../files.js';
 
 export const r = express.Router();
 r.post('/crew/link', need('transport', 'edit'), (req, res) => { const { kind, id, renew } = req.body; if (!['driver', 'guide'].includes(kind)) throw bad('Choose a driver or guide'); const url = crewLink(kind, id, !!renew); audit(req, 'link', `${kind}s`, id, renew ? 'Made a new job link' : 'Opened the job link'); res.json({ url }); });
 r.post('/allocations/:id/send', need('transport', 'edit'), (req, res) => { const a = must(get('allocations', req.params.id), 'Assignment'); fetchVisible(req.user, 'bookings', a.booking_id, 'Booking'); const sent = sendJob(a, req.user); if (!sent.length) throw bad('Add a mobile number for the driver or guide first'); res.json({ sent }); });
+
+r.get('/price-requests', need('suppliers'), (req, res) => res.json({ list: pendingPrices() }));
+r.post('/price-requests/:id', need('suppliers', 'edit'), (req, res) => { decidePrice(req.params.id, req.body, req.user); res.json({ ok: true }); });
 
 const pass = (req, _res, next) => next(can(req.user, 'visa') || can(req.user, 'bookings') ? undefined : forbidden());
 r.get('/passports', pass, (req, res) => res.json({ list: held(id => canSee(req.user, 'customers', id)), places: Object.entries(PLACES) }));
