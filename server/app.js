@@ -2,9 +2,15 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, SECURE } from './config.js';
+import { ROOT, SECURE, SAAS } from './config.js';
 
 import { HttpError, requireStaff } from './core.js';
+import { hasAgency, ctx } from './tenant.js';
+import { setting } from './db.js';
+import { gate, welcome } from './platform/gate.js';
+import { r as plan } from './routes/plan.js';
+import { isOwnLogo } from '../shared/brand.js';
+import { color, esc } from './html.js';
 import { crud } from './crud.js';
 import { open, authed } from './routes/auth.js';
 import { r as sales } from './routes/sales.js';
@@ -32,11 +38,12 @@ export function createApp() {
   });
   app.use(express.json({ limit: '4mb', verify: (req, _res, buf) => { if (req.originalUrl.startsWith('/webhooks')) req.rawBody = Buffer.from(buf); } }));
   app.get('/health', (_req, res) => res.json({ ok: true }));
+  if (SAAS) app.use(gate, welcome); // from here on, everything happens inside one agency
   app.use('/webhooks', hooksIn);
   app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   app.use('/api/auth', open);
   app.use('/api/portal', portals);
-  app.use('/api', requireStaff, authed, admin, sales, bookings, sale, comms);
+  app.use('/api', requireStaff, authed, plan, admin, sales, bookings, sale, comms);
   app.use('/api/r', crud);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 
@@ -47,11 +54,17 @@ export function createApp() {
 
   const dist = path.join(ROOT, 'dist');
   app.use('/assets', express.static(path.join(dist, 'assets'), { immutable: true, maxAge: '1y', index: false }));
+  // The name, colour and icon of the agency (or of the product, on the platform's own address).
+  const brand = () => { const c = setting('company'); return { name: c.name, color: color(c.color), own: isOwnLogo(c.logo) }; };
+  const letters = n => String(n).trim().split(/\s+/).map(w => [...w][0] || '').join('').slice(0, 2).toUpperCase() || 'A';
+  app.get('/icon.svg', (_req, res, next) => { const b = brand(); if (b.own) return next(); res.setHeader('Cache-Control', 'public, max-age=3600'); res.type('image/svg+xml').send(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${b.color}"/><text x="32" y="42" text-anchor="middle" font-family="Poppins,system-ui,sans-serif" font-weight="600" font-size="27" fill="#fff">${esc(letters(b.name))}</text></svg>`); });
+  app.get('/manifest.webmanifest', (_req, res) => { const b = brand(), at = ctx().platform ? '/console' : '/'; res.setHeader('Cache-Control', 'no-cache'); res.type('application/manifest+json').send(JSON.stringify({ name: b.name, short_name: b.name.slice(0, 24), start_url: at, scope: '/', display: 'standalone', background_color: '#f8f7fc', theme_color: b.color, icons: b.own ? [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] : [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }], ...(ctx().platform ? {} : { shortcuts: [{ name: 'New query', url: '/queries?new=1' }, { name: "Today's tasks", url: '/tasks' }, { name: 'Inbox', url: '/inbox' }] }) })); });
   app.use(express.static(dist, { index: false, maxAge: 0 }));
   app.get(/^\/(?!api|webhooks|assets|media|img|static|vendor).*/, (req, res, next) => {
     const f = path.join(dist, 'index.html');
     if (!fs.existsSync(f)) return res.status(503).type('text').send('The app has not been built yet. Run: npm run build');
-    if (!req.accepts('html')) return next(); res.setHeader('Cache-Control', 'no-cache'); res.sendFile(f);
+    if (!req.accepts('html')) return next(); res.setHeader('Cache-Control', 'no-cache'); const b = brand();
+    res.type('html').send(fs.readFileSync(f, 'utf8').replace(/<title>[^<]*<\/title>/, `<title>${esc(b.name)}</title>`).replace(/(name="theme-color" content=")[^"]*/, `$1${b.color}`).replace('<html lang="en">', `<html lang="en" data-name="${esc(b.name)}">`));
   });
   app.use((_req, res) => res.status(404).send(page('Page not found', '<section class="wrap narrow msg"><h1>Page not found</h1><p>Check the address, or go back to the <a href="/site">website</a>.</p></section>')));
 
@@ -62,6 +75,7 @@ export function createApp() {
     if (status >= 500) { console.error(`${req.method} ${req.originalUrl.split('?')[0]}`, err); msg = 'Something went wrong on the server. The details are in the server log.'; }
     if (res.headersSent) return res.end();
     if (req.originalUrl.startsWith('/api') || req.headers['x-requested-with']) return res.status(status).json({ error: msg, ...(err.extra || {}) });
+    if (!hasAgency() || ctx().platform) return res.status(status).type('text').send(msg);
     res.status(status).send(page('Sorry', `<section class="wrap narrow msg"><h1>Sorry</h1><p>${String(msg).replace(/[<&]/g, c => ({ '<': '&lt;', '&': '&amp;' }[c]))}</p></section>`));
   });
 

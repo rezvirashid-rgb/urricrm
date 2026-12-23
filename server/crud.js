@@ -2,7 +2,7 @@
 // Business rules plug in through `hooks`.
 import express from 'express';
 import { all, one, get, insert, update, remove, meta, decodeRow, withLabels, tx, nextNumber } from './db.js';
-import { can, isAdmin, scopeSql, canSee, audit, diff, bad, forbidden, notFound, restoreHidden, hiddenKeys } from './core.js';
+import { can, isAdmin, scopeSql, canSee, audit, diff, bad, forbidden, notFound, restoreHidden, hiddenKeys, withinLimit } from './core.js';
 
 export const hooks = {};
 export const hook = (table, h) => { hooks[table] = { ...(hooks[table] || {}), ...h }; };
@@ -162,5 +162,5 @@ hook('pipeline_stages', { beforeDelete: once('queries', 'stage_id', 'queries') }
 hook('roles', { beforeDelete: old => { if (old.system) throw bad('Ready-made roles cannot be deleted'); once('users', 'role_id', 'staff')(old); }, beforeUpdate: (d, old, req) => { if (old.permissions === '*') throw bad('The Super Admin role cannot be changed'); if (d.permissions === '*' && !isAdmin(req.user)) throw forbidden(); }, beforeCreate: d => { if (d.permissions === '*') throw bad('Pick permissions for the role'); } });
 hook('suppliers', { beforeDelete: once('booking_services', 'supplier_id', 'booked services') });
 hook('customers', { beforeDelete: old => { once('bookings', 'customer_id', 'bookings')(old); once('queries', 'customer_id', 'queries')(old); }, beforeCreate: d => ({ ...d, ref: nextNumber('customer') }) });
-hook('branches', { beforeDelete: once('users', 'branch_id', 'staff') });
+hook('branches', { beforeCreate: d => { withinLimit('branches', one('SELECT COUNT(*) n FROM branches WHERE active=1').n, 'branches'); return d; }, beforeDelete: once('users', 'branch_id', 'staff') });
 hook('teams', { beforeDelete: once('users', 'team_id', 'staff') });

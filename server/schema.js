@@ -25,7 +25,7 @@ export const tables = {
   destinations: T('packages', 'name country region lat:n lng:n image description featured:b', { search: ['name', 'country'], readAll: true, sort: 'name' }),
 
   // ── People ────────────────────────────────────────────────────
-  users: T('staff', 'name email mobile password_hash role_id:i branch_id:i team_id:i manager_id:i designation department skills:j languages:j destinations:j senior:b active:b twofa_secret:e twofa_enabled:b must_change_password:b presence last_seen_at signature notification_prefs:j dashboard_layout:j ical_token lang dob address joined_on avatar_color', {
+  users: T('staff', 'name email mobile password_hash role_id:i branch_id:i team_id:i manager_id:i designation department skills:j languages:j destinations:j senior:b active:b twofa_secret:e twofa_enabled:b must_change_password:b presence last_seen_at signature notification_prefs:j dashboard_layout:j ical_token lang dob address joined_on avatar_color support:b', {
     search: ['name', 'email', 'mobile'], refs: { role_id: 'roles', branch_id: 'branches', team_id: 'teams', manager_id: 'users' }, private: ['password_hash', 'twofa_secret', 'ical_token'], readAll: true, sort: 'name' }),
   roles: T('roles', 'name description permissions:j visibility hidden_fields:j dashboard system:b', { search: ['name'], readAll: true, sort: 'id' }),
   teams: T('staff', 'name branch_id:i lead_id:i department', { search: ['name'], refs: { branch_id: 'branches', lead_id: 'users' }, readAll: true, sort: 'name' }),

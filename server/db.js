@@ -20,6 +20,7 @@ const describe = defs => { for (const [name, def] of Object.entries(defs)) {
   cols.created_at = 't'; cols.updated_at = 't';
   meta[name] = { ...def, name, cols };
 } };
+for (const k of Object.keys(platformTables)) if (tables[k]) throw new Error(`The table name ${k} is used by both an agency and the platform`);
 describe(tables); describe(platformTables);
 const AGENCY = Object.keys(tables), PLATFORM = ['settings', 'counters', 'daily_flags', ...Object.keys(platformTables)];
 

@@ -2,6 +2,7 @@
 import { all, one, val, run, get, insert, update, rows, row, meta, now, setting, localDate } from './db.js';
 import { sha256, token } from './crypto.js';
 import { SECURE } from './config.js';
+import { FEATURES, featureOf } from '../shared/plans.js';
 import { ctx, hasAgency } from './tenant.js';
 
 export class HttpError extends Error { constructor(status, message, extra) { super(message); this.status = status; this.extra = extra; } }
@@ -60,7 +61,8 @@ export const ipRuleOk = r => { const [base, bits, more] = r.split('/'); return m
 
 export function loadUser(id) {
   const u = get('users', id);
-  if (!u || !u.active) return null;
+  if (!u || !(u.active || u.support)) return null;
+  if (u.support && !(setting('support_access')?.until > now())) return null; // help from the platform ends when the agency's permission does
   u.role = get('roles', u.role_id) || { name: 'None', permissions: {}, visibility: 'own', hidden_fields: [] };
   return u;
 }
@@ -84,8 +86,14 @@ export function requireStaff(req, res, next) {
 
 // ── Permissions ─────────────────────────────────────────────────
 export const isAdmin = u => u?.role?.permissions === '*';
-export const can = (u, module, action = 'view') => isAdmin(u) || !!u?.role?.permissions?.[module]?.includes(action);
-export const need = (module, action = 'view') => (req, res, next) => { if (!can(req.user, module, action)) throw forbidden(); next(); };
+// What the agency's plan includes. An agency on its own computer has everything.
+export const featureOn = key => { const f = hasAgency() && ctx().plan?.features; return !f || f.includes(key); };
+const inPlan = module => { const k = featureOf(module); return !k || featureOn(k); };
+const notInPlan = key => new HttpError(403, `Your plan does not include ${FEATURES.find(f => f[0] === key)[1]}. An administrator can change the plan under Plan and billing.`, { code: 'plan' });
+export const needFeature = key => (_req, _res, next) => { if (!featureOn(key)) throw notInPlan(key); next(); };
+export function withinLimit(key, used, what) { const max = Number(ctx().plan?.limits?.[key]) || 0; if (max && used >= max) throw new HttpError(403, `Your plan includes ${max} ${what}. An administrator can change the plan under Plan and billing.`, { code: 'plan' }); }
+export const can = (u, module, action = 'view') => inPlan(module) && (isAdmin(u) || !!u?.role?.permissions?.[module]?.includes(action));
+export const need = (module, action = 'view') => (req, res, next) => { if (!inPlan(module)) throw notInPlan(featureOf(module)); if (!can(req.user, module, action)) throw forbidden(); next(); };
 
 export function teamUserIds(u) {
   const ids = new Set([u.id]);

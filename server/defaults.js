@@ -1,7 +1,7 @@
 export const DEFAULT_SETTINGS = {
   company: {
     name: 'Urri Travels', legal_name: 'Urri Travels', tagline: 'Journeys, looked after end to end', address: '', phone: '', whatsapp: '', email: '', website: 'https://urritravels.com', tax_no: '',
-    base_currency: 'BDT', dial_code: '+880', fiscal_month: 7, color: '#4902bc', accent: '#4902bc', highlight: '#f97171', logo: '/img/logo.svg', google_review_url: '', social_review_url: '', emergency_phone: '', home_country: 'Bangladesh', bank_details: '', mobile_wallets: ''
+    base_currency: 'BDT', dial_code: '+880', timezone: '', fiscal_month: 7, color: '#4902bc', accent: '#4902bc', highlight: '#f97171', logo: '/img/logo.svg', google_review_url: '', social_review_url: '', emergency_phone: '', home_country: 'Bangladesh', bank_details: '', mobile_wallets: ''
   },
   numbering: {
     query: 'UTQ-{YY}{MM}-{SEQ:4}', customer: 'UTC-{SEQ:5}', itinerary: 'UTI-{YY}{MM}-{SEQ:4}', quote: 'UTQT-{YY}{MM}-{SEQ:4}', booking: 'UTB-{YY}{MM}-{SEQ:4}',
@@ -44,13 +44,13 @@ export const DEFAULT_SETTINGS = {
   },
   loyalty: { enabled: true, points_per_1000: 10, point_value: 1, referral_points: 500 },
   security: { session_timeout_minutes: 60, ip_allowlist: [], require_2fa: false, max_failed_logins: 5, lockout_minutes: 15, backup_hour: 2, backup_keep: 14 },
-  chatbot: { enabled: true, greeting: 'Hi! Welcome to Urri Travels. I can note a few details so a travel expert can help you faster.', questions: [
+  chatbot: { enabled: true, greeting: 'Hi! Welcome to {{company}}. I can note a few details so a travel expert can help you faster.', questions: [
     { key: 'destination', text: 'Which destination are you planning to visit?' },
     { key: 'travel_month', text: 'When would you like to travel? (month or date)' },
     { key: 'pax', text: 'How many adults and children are travelling? (e.g. 2 adults 1 child)' },
     { key: 'budget', text: 'What is your approximate total budget?' }
   ], done: 'Thank you! Your travel expert will message you here shortly.' },
-  ivr: { enabled: true, greeting: 'Welcome to Urri Travels.', options: [{ digit: '1', label: 'New holiday enquiry', department: 'Sales' }, { digit: '2', label: 'An existing booking', department: 'Operations' }, { digit: '3', label: 'Payments', department: 'Finance' }] },
+  ivr: { enabled: true, greeting: 'Welcome to {{company}}.', options: [{ digit: '1', label: 'New holiday enquiry', department: 'Sales' }, { digit: '2', label: 'An existing booking', department: 'Operations' }, { digit: '3', label: 'Payments', department: 'Finance' }] },
   website: { currencies: ['BDT', 'NPR', 'USD'] },
   automation: { drip_enabled: true, digest_hour: 9, digest_enabled: true, performance_report: 'weekly' },
   exports: { audit: true },

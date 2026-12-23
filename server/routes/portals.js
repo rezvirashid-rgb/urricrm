@@ -1,7 +1,7 @@
 // JSON API behind the customer, agent and supplier portals. Each has its own login and sees only its own records.
 import express from 'express';
 import { get, insert, update, row, rows, val, now, setting, withLabels, localDate, addDays, minutesFromNow, round2, run, nextNumber, rateOf, tx } from '../db.js';
-import { bad, must, forbidden, limit, clientIp, HttpError, activity, notify, startSession, readSession, endSession, endAllSessions, COOKIE, usersWithRole, audit } from '../core.js';
+import { bad, must, forbidden, limit, clientIp, HttpError, activity, notify, startSession, readSession, endSession, endAllSessions, COOKIE, usersWithRole, audit, needFeature } from '../core.js';
 import { normPhone, normEmail, findCustomer, sendOtp, receiveMessage, sendMessage, emailLayout } from '../comms.js';
 import { live, sendEmail, describeIntegrations } from '../integrations.js';
 import { digits, sha256, hashPassword, verifyPassword, token, safeEqual } from '../crypto.js';
@@ -75,7 +75,7 @@ cust.post('/feedback/:id', (req, res) => { const f = must(row('feedback', 'WHERE
 cust.post('/privacy', (req, res) => { const what = req.body.kind === 'delete' ? 'delete my personal data' : 'send me a copy of my personal data'; limit(`prv:${req.p.id}`, 3, 86400); const c = createComplaint({ kind: 'request', customer_id: req.p.id, title: `Privacy request: ${what}`, description: `The customer asked us to ${what}.`, channel: 'Customer portal', priority: 'high' }); res.json({ ref: c.ref }); });
 
 // ── Agent ───────────────────────────────────────────────────────
-const ag = express.Router(); portals.use('/agent', ag);
+const ag = express.Router(); portals.use('/agent', needFeature('agents'), ag);
 ag.post('/register', upload.array('files', 6), (req, res) => {
   limit(`agreg:${clientIp(req)}`, 5, 3600); const d = req.body, email = normEmail(d.email), mobile = normPhone(d.mobile); if (!d.company || !d.contact_name || !/^\S+@\S+\.\S+$/.test(email) || !mobile) throw bad('Fill in the company, contact name, email and mobile'); checkPassword(d.password);
   if (row('agents', 'WHERE lower(email)=?', email)) throw bad('This email is already registered. Sign in instead.');
@@ -138,7 +138,7 @@ ag.get('/statement', async (req, res) => { const a = req.p, l = rows('wallet_tx'
 void [createItinerary, shareItinerary];
 
 // ── Supplier ────────────────────────────────────────────────────
-const sp = express.Router(); portals.use('/supplier', sp);
+const sp = express.Router(); portals.use('/supplier', needFeature('supplier_portal'), sp);
 sp.post('/login', pwLogin('supplier', 'suppliers', 'email', 'portal_password', s => { if (!s.portal_enabled || s.blacklisted) throw forbidden('Portal access is switched off. Please contact us.'); }));
 sp.post('/logout', logout('supplier')); resetRoutes(sp, 'supplier', 'suppliers', 'portal_password', '/supplier');
 sp.use(session('supplier', 'suppliers')); sp.use((req, _res, next) => { if (!req.p.portal_enabled || req.p.blacklisted) throw new HttpError(401, 'Portal access is switched off'); next(); });

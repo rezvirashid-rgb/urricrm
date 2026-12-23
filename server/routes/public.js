@@ -1,7 +1,7 @@
 // Pages anyone can open: website, itinerary links, payments, travel kits, feedback, landing pages, tracking.
 import express from 'express';
 import { get, insert, update, row, rows, val, run, now, setting, localDate, addDays, minutesFromNow } from '../db.js';
-import { bad, must, forbidden, limit, clientIp, cookies, HttpError, activity, notify, managersOf } from '../core.js';
+import { bad, must, forbidden, limit, clientIp, cookies, HttpError, activity, notify, managersOf, featureOn } from '../core.js';
 import { esc, nl2br, safeUrl, color, money, fmtDate, fmtDateTime, creditsIn, creditHtml, PHOTO_CREDITS } from '../html.js';
 import { tr, count } from '../../shared/i18n.js';
 import { fromPrice } from '../../shared/pricing.js';
@@ -57,6 +57,7 @@ const published = () => rows('packages', "WHERE publish_web=1 AND status='active
 const nightsText = p => `${p.nights} nights, ${p.nights + 1} days`;
 const card = p => { const f = fromPrice(p); return `<a class="card" href="/site/p/${esc(p.slug)}">${pic(p.cover_image, p.name)}<div class="card-b"><span class="where">${esc((p.destinations || []).join(', '))}</span><h3>${esc(p.name)}</h3><p>${esc(nightsText(p))}</p><p class="from">${Number.isFinite(f) ? `From <b>${esc(money(f, p.currency))}</b> per person` : 'Price on request'}</p></div></a>`; };
 // Advertising links carry utm_campaign. Remember it, so an enquiry on a later page or visit still counts for that campaign.
+pub.use(['/site', '/l'], (_req, res, next) => { if (featureOn('website')) return next(); res.status(404).send(message('This website is not open', 'Please contact us directly.')); });
 pub.use(['/site', '/l'], (req, res, next) => { const code = typeof req.query.utm_campaign === 'string' && req.query.utm_campaign.trim(), k = code && row('campaigns', "WHERE utm<>'' AND lower(utm)=lower(?) ORDER BY id DESC", code); if (k) { res.cookie('urri_campaign', String(k.id), { maxAge: 30 * 864e5, httpOnly: true, sameSite: 'lax', secure: SECURE }); } next(); });
 pub.get('/site', (req, res) => {
   const q = req.query, list = published(), dests = [...new Set(list.flatMap(p => p.destinations || []))].sort(), themes = [...new Set(list.flatMap(p => p.themes || []))].sort(), types = [...new Set(list.map(p => p.type).filter(Boolean))].sort();

@@ -2,7 +2,7 @@
 // and a directory of real hotels, tour operators and airlines. No rates, stars or contracts are made up here.
 import fs from 'node:fs';
 import path from 'node:path';
-import { insert, rows } from '../db.js';
+import { insert, rows, setting } from '../db.js';
 
 export const COUNTRY = { BD: ['Bangladesh', 'BDT'], NP: ['Nepal', 'NPR'], IN: ['India', 'INR'], TH: ['Thailand', 'THB'], MY: ['Malaysia', 'MYR'], SG: ['Singapore', 'SGD'], AE: ['United Arab Emirates', 'AED'], SA: ['Saudi Arabia', 'SAR'], QA: ['Qatar', 'QAR'], ID: ['Indonesia', 'IDR'], MV: ['Maldives', 'USD'], LK: ['Sri Lanka', 'LKR'], BT: ['Bhutan', 'BTN'], VN: ['Vietnam', 'VND'], CN: ['China', 'CNY'], TR: ['Türkiye', 'TRY'], EG: ['Egypt', 'EGP'], JP: ['Japan', 'JPY'], KR: ['South Korea', 'KRW'], GB: ['United Kingdom', 'GBP'], AU: ['Australia', 'AUD'], US: ['United States', 'USD'] };
 
@@ -64,15 +64,19 @@ const VISAS = [ // passport, country, how, documents
   ...['TH', 'VN'].map(c => ['Nepali', c, 'E-visa before travel', [...BASIC, ...WORK]]), ...['MY', 'ID', 'SG', 'CN', 'AE', 'QA', 'SA', 'TR', 'EG', 'JP', 'KR', 'GB', 'AU', 'US'].map(c => ['Nepali', c, 'Visa before travel', [...BASIC, ...WORK]])
 ];
 
-export function seedStarter({ demo = false } = {}) {
-  for (const [code, name, symbol, rate] of CURRENCIES) insert('currencies', { code, name, symbol, rate, active: true });
+export const takaFor = code => CURRENCIES.find(c => c[0] === code)?.[3];
+
+export function seedStarter({ demo = false, directory = true } = {}) {
+  const base = setting('company').base_currency, per = takaFor(base) || 1;
+  for (const [code, name, symbol, rate] of CURRENCIES) insert('currencies', { code, name, symbol, rate: code === base ? 1 : Number((rate / per).toPrecision(8)), active: true });
   const tax = 'Sample rule. Ask your accountant which rate applies before you switch it on.';
   insert('tax_rules', { name: 'VAT 15%', type: 'VAT', region: 'Bangladesh', rate: 15, scope: 'domestic', applies_to: 'packages', active: demo, notes: tax });
   insert('tax_rules', { name: 'VAT 13%', type: 'VAT', region: 'Nepal', rate: 13, scope: 'domestic', applies_to: 'packages', active: demo, notes: tax });
   // Services sold on their own: the visa fee and the fare are passed on, so the tax is on our charge only.
   for (const [region, rate] of [['Bangladesh', 15], ['Nepal', 13]]) { for (const t of ['visa', 'flight']) insert('tax_rules', { name: `VAT ${rate}% on our charge`, type: 'VAT', region, rate, scope: 'all', applies_to: t, tax_on: 'charge', active: demo, notes: tax }); insert('tax_rules', { name: `VAT ${rate}%`, type: 'VAT', region, rate, scope: 'domestic', applies_to: 'hotel', tax_on: 'price', active: demo, notes: tax }); }
   const dest = {}; for (const [name, cc, region, lat, lng, photo, description, featured] of PLACES) dest[name] = insert('destinations', { name, country: COUNTRY[cc][0], region, lat, lng, image: `/img/${photo}.jpg`, description, featured: !!featured }).id;
-  for (const [nationality, cc, visa_type, documents] of VISAS) insert('visa_requirements', { country: COUNTRY[cc][0], nationality, visa_type, documents, currency: 'BDT', notes: CHECK });
+  for (const [nationality, cc, visa_type, documents] of VISAS) insert('visa_requirements', { country: COUNTRY[cc][0], nationality, visa_type, documents, currency: base, notes: CHECK });
+  if (!directory) return { destinations: dest };
   const L = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'data/listings.json'), 'utf8')), kind = { h: 'Hotel', t: 'Travel agency', a: 'Airline' };
   for (const [k, cc, place, name, mobile, email, website, address, lat, lng] of L.rows) {
     const [country, currency] = COUNTRY[cc], city = SPOT[place] ? 'Male' : place, base = { name, email, website, address, lat, lng, active: true, source: L.source, checked_on: L.checked_on };

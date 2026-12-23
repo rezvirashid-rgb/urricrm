@@ -206,7 +206,7 @@ function runChatbot(conv, q, text, fresh) {
   const bot = setting('chatbot');
   if (!bot.enabled || !q) return;
   const say = body => { sendMessage({ channel: 'whatsapp', to: conv.address, body, links: { query_id: q.id, customer_id: q.customer_id } }); };
-  if (fresh) { update('conversations', conv.id, { bot_state: { step: 0 } }); say(`${bot.greeting}\n\n${bot.questions[0].text}`); return; }
+  if (fresh) { update('conversations', conv.id, { bot_state: { step: 0 } }); say(`${bot.greeting.replace('{{company}}', setting('company').name)}\n\n${bot.questions[0].text}`); return; }
   const st = conv.bot_state;
   if (!st) return;
   const key = bot.questions[st.step]?.key, p = parseEnquiry(text), patch = {};

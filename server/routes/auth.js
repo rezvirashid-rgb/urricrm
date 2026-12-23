@@ -7,7 +7,9 @@ import { hashPassword, verifyPassword, newTotpSecret, verifyTotp, token, sha256 
 import { normEmail, normPhone, vapid, emailLayout } from '../comms.js';
 import { describeIntegrations, live, sendEmail, gateway } from '../integrations.js';
 import { ratesMap } from '../itineraries.js';
-import { baseUrl } from '../tenant.js';
+import { baseUrl, ctx } from '../tenant.js';
+import { SAAS } from '../config.js';
+import { P, productName } from '../platform/index.js';
 import { esc } from '../html.js';
 
 export const open = express.Router();   // before sign-in
@@ -63,13 +65,22 @@ open.post('/reset', needHeader, (req, res) => {
   res.json({ ok: true });
 });
 
+// The subscription, for the notices at the top of the screen. Nothing on a computer that serves one agency.
+function planFor(u) {
+  if (!SAAS) return { saas: false, features: null };
+  const c = ctx(), a = P(() => get('agencies', c.id)), t = localDate(), d = x => (x ? Math.round((new Date(`${x}T12:00:00`) - new Date(`${t}T12:00:00`)) / 864e5) : null);
+  return { saas: true, home: !!a.home, product: productName(), status: a.status, name: c.plan.name, features: c.plan.features, trial_left: a.status === 'trial' ? d(a.trial_ends_at) : null, late: a.status === 'past_due', support: !!u.support,
+    due: isAdmin(u) ? P(() => { const i = row('subscriptions', "WHERE agency_id=? AND status='due' ORDER BY id", a.id); return i && { total: i.total, currency: i.currency, due_date: i.due_date }; }) : null,
+    news: P(() => rows('announcements', "WHERE active=1 AND from_date<=? AND to_date>=? AND (plan_id IS NULL OR plan_id=?) ORDER BY id DESC LIMIT 3", t, t, a.plan_id)).map(n => ({ id: n.id, title: n.title, body: n.body, kind: n.kind })) };
+}
+
 // ── Signed in ───────────────────────────────────────────────────
 const mini = u => ({ id: u.id, name: u.name, designation: u.designation, department: u.department, team_id: u.team_id, branch_id: u.branch_id, role_id: u.role_id, avatar_color: u.avatar_color, active: u.active, presence: presenceOf(u) });
 authed.get('/auth/me', (req, res) => {
   const u = req.user, r = u.role, co = setting('company');
   res.json({
     user: { id: u.id, name: u.name, email: u.email, mobile: u.mobile, designation: u.designation || '', department: u.department, branch_id: u.branch_id, team_id: u.team_id, presence: u.presence || 'online', signature: u.signature, lang: u.lang || 'en', avatar_color: u.avatar_color, notification_prefs: u.notification_prefs || {}, dashboard_layout: u.dashboard_layout, twofa_enabled: u.twofa_enabled, must_change_password: u.must_change_password, role: r.name, permissions: r.permissions, visibility: r.visibility, hidden_fields: r.hidden_fields || [], dashboard: r.dashboard, calendar_url: `${baseUrl()}/calendar/${u.ical_token}.ics` },
-    need_2fa_setup: !!setting('security').require_2fa && !u.twofa_enabled, company: co, vapid: vapid().publicKey, base_url: baseUrl(),
+    need_2fa_setup: !!setting('security').require_2fa && !u.twofa_enabled, company: co, plan: planFor(u), vapid: vapid().publicKey, base_url: baseUrl(),
     dropdowns: setting('dropdowns'), rules: { leads: { ...setting('leads'), api_key: undefined }, sales: setting('sales'), payment: setting('payment'), loyalty: setting('loyalty'), terms: setting('terms'), cancellation_policy: setting('cancellation_policy'), ivr: setting('ivr').options }, session_minutes: setting('security').session_timeout_minutes,
     live: Object.fromEntries(describeIntegrations().map(i => [i.key, i.live])), gateway: gateway(), rates: ratesMap(), notification_types: NOTIFICATION_TYPES,
     users: rows('users', 'ORDER BY name').map(mini), teams: rows('teams', 'ORDER BY name'), roles: rows('roles', 'ORDER BY id').map(x => ({ id: x.id, name: x.name, system: x.system })), branches: rows('branches', 'ORDER BY id'), stages: rows('pipeline_stages', 'ORDER BY position'), currencies: rows('currencies', 'WHERE active=1 ORDER BY code'), destinations: rows('destinations', 'ORDER BY name').map(d => ({ id: d.id, name: d.name, country: d.country, lat: d.lat, lng: d.lng, image: d.image })), places: all("SELECT city name, MIN(lat) lat, MIN(lng) lng FROM hotels WHERE lat IS NOT NULL AND city<>'' GROUP BY lower(city)"), custom_fields: rows('custom_fields', 'ORDER BY position'), tax_rules: rows('tax_rules', 'WHERE active=1'),

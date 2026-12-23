@@ -6,7 +6,7 @@ import multer from 'multer';
 import { uploadDir, keepAgency } from './tenant.js';
 import { encryptBuffer, decryptBuffer } from './crypto.js';
 import { insert, get, row, val, update } from './db.js';
-import { bad, notFound } from './core.js';
+import { bad, notFound, withinLimit } from './core.js';
 
 const TYPES = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', csv: 'text/csv', txt: 'text/plain', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg', webm: 'audio/webm', wav: 'audio/wav', mp4: 'video/mp4', zip: 'application/zip', ics: 'text/calendar', xml: 'application/xml' };
 export const mimeOf = name => TYPES[path.extname(name || '').slice(1).toLowerCase()];
@@ -16,6 +16,7 @@ export const upload = { single: n => keepAgency(form.single(n)), array: (n, max)
 export function storeFile(buffer, name, link = {}) {
   const mime = mimeOf(name);
   if (!mime) throw bad(`File type not allowed: ${path.extname(name) || name}`);
+  withinLimit('storage_gb', (val('SELECT COALESCE(SUM(size),0) FROM documents') + buffer.length) / 1073741824, 'GB of files');
   const file = crypto.randomUUID() + '.bin';
   fs.writeFileSync(path.join(uploadDir(), file), encryptBuffer(buffer));
   let version = 1, group_id = null;

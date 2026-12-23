@@ -1,7 +1,7 @@
 // Rules for records that go through the generic endpoints and are not covered by a business module.
 import { get, insert, update, row, rows, val, run, now, setting, localDate, addDays, nextNumber, minutesFromNow } from './db.js';
 import { hook } from './crud.js';
-import { activity, audit, notify, bad, forbidden, isAdmin, can, endAllSessions, usersWithRole, canSee } from './core.js';
+import { activity, audit, notify, bad, forbidden, isAdmin, can, endAllSessions, usersWithRole, canSee, withinLimit } from './core.js';
 import { hashPassword, token, digits } from './crypto.js';
 import { requestApproval, onDecision } from './approvals.js';
 import { emit } from './events.js';
@@ -19,9 +19,10 @@ const roleGuard = (roleId, me) => {
   for (const [m, acts] of Object.entries(r.permissions || {})) for (const a of acts) if (!can(me, m, a)) throw forbidden('You cannot give a role with more access than your own');
 };
 export const tempPassword = () => `Trip-${digits(4)}-${token(4).replace(/[^a-z0-9]/gi, 'x')}`;
+const seats = () => withinLimit('users', val('SELECT COUNT(*) FROM users WHERE active=1'), 'staff logins');
 hook('users', {
   beforeCreate(d, req) {
-    roleGuard(d.role_id, req.user);
+    seats(); roleGuard(d.role_id, req.user); delete d.support;
     d.email = normEmail(d.email); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) throw bad('Enter a valid email address');
     req.tempPassword = tempPassword();
     return { presence: 'online', languages: [], destinations: [], skills: [], ...d, mobile: normPhone(d.mobile), password_hash: hashPassword(req.tempPassword), must_change_password: true, ical_token: token(18), notification_prefs: {}, joined_on: d.joined_on || localDate(), avatar_color: d.avatar_color || ['#4902bc', '#257de0', '#d9622a', '#6a4ce2', '#a8416f', '#4b7a1c'][Math.floor(Math.random() * 6)] };
@@ -32,7 +33,8 @@ hook('users', {
     run("UPDATE messages SET body=replace(body, ?, '(sent)') WHERE address=? AND body LIKE '%Temporary password%' AND status<>'queued'", req.tempPassword, u.email);
   },
   beforeUpdate(d, old, req) {
-    const target = get('roles', old.role_id);
+    const target = get('roles', old.role_id); delete d.support; if (old.support) throw bad('This is the help account. Its access ends by itself.');
+    if (d.active && !old.active) seats();
     if (target?.permissions === '*' && !isAdmin(req.user)) throw forbidden('Only a Super Admin can change this account');
     if (d.role_id && Number(d.role_id) !== old.role_id) { if (old.id === req.user.id) throw bad('You cannot change your own role'); roleGuard(d.role_id, req.user); }
     if (d.active === false && old.active) { if (old.id === req.user.id) throw bad('You cannot deactivate yourself'); if (target?.permissions === '*' && usersWithRole('Super Admin').length < 2) throw bad('Keep at least one active Super Admin'); }

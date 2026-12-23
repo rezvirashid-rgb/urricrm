@@ -17,10 +17,11 @@ const ROLES = [
   ['Marketing', 'Campaigns and lead sources', P({ queries: V, customers: VX, packages: VCE, marketing: ALL, communication: VCE, reports: VX, feedback: V }), 'all', ['cost', 'margin', 'bank', 'identity', 'contact'], 'sales'],
   ['Support', 'Complaints and customer requests', P({ customers: VE, bookings: V, communication: VCE, feedback: ALL, operations: V, queries: VC }), 'all', ['cost', 'margin', 'bank', 'identity'], 'operations']
 ];
+const near = n => Number(n.toPrecision(1)); // sample limits, close to the same worth in every currency
 const T = {}; // template name → id
 const tpl = (name, channel, body, subject, kind = 'automatic', category = 'Utility') => { T[`${name}|${channel}`] = insert('templates', { name, channel, kind, category, language: 'en', subject, body, active: true, approved: channel !== 'whatsapp' }).id; };
 
-export function seedBase({ admin } = {}) {
+export function seedBase({ admin, scale = 1 } = {}) {
   if (val('SELECT COUNT(*) FROM roles')) return null;
   return tx(() => {
     for (const [name, description, permissions, visibility, hidden_fields, dashboard] of ROLES) insert('roles', { name, description, permissions, visibility, hidden_fields, dashboard, system: true });
@@ -58,16 +59,16 @@ export function seedBase({ admin } = {}) {
 
     insert('assignment_rules', { name: 'Share new queries equally', priority: 10, active: true, conditions: [], strategy: 'round_robin', user_ids: [], skip_unavailable: false });
     const st = n => val('SELECT id FROM pipeline_stages WHERE name=?', n);
-    insert('workflows', { name: 'Call high-value queries within an hour', event: 'query.created', conditions: [{ field: 'query.budget_max', op: 'gt', value: '200000' }], actions: [{ type: 'add_tag', on: 'query', tag: 'High value' }, { type: 'create_task', title: 'Call {{name}} about {{destination}}', task_type: 'Call', due_hours: 1, priority: 'high', assign_to: 'owner' }, { type: 'notify', who: 'manager', message: 'High-value query from {{name}}' }], delay_minutes: 0, active: true, runs: 0 });
+    insert('workflows', { name: 'Call high-value queries within an hour', event: 'query.created', conditions: [{ field: 'query.budget_max', op: 'gt', value: String(near(200000 * scale)) }], actions: [{ type: 'add_tag', on: 'query', tag: 'High value' }, { type: 'create_task', title: 'Call {{name}} about {{destination}}', task_type: 'Call', due_hours: 1, priority: 'high', assign_to: 'owner' }, { type: 'notify', who: 'manager', message: 'High-value query from {{name}}' }], delay_minutes: 0, active: true, runs: 0 });
     insert('workflows', { name: 'Follow up when the customer opens the itinerary', event: 'itinerary.viewed', conditions: [], actions: [{ type: 'create_task', title: 'Call {{name}}: itinerary opened', task_type: 'Call', due_hours: 4, priority: 'normal', assign_to: 'owner' }], delay_minutes: 0, active: true, runs: 0 });
     insert('workflows', { name: 'Nudge the manager about stuck queries', event: 'query.idle', conditions: [], actions: [{ type: 'notify', who: 'manager', message: '{{query_ref}} ({{name}}) has not moved for a while' }], delay_minutes: 0, active: false, runs: 0 });
     insert('sequences', { name: 'Not ready yet: three gentle follow-ups', audience: 'manual', active: true, steps: [{ after_days: 2, channel: 'whatsapp', body: 'Hi {{first_name}}, I am still here to help with your {{destination}} trip. Shall I hold some options for you?' + S }, { after_days: 5, channel: 'email', subject: 'Ideas for {{destination}}', body: 'Hi {{first_name}},\n\nHere are trips our travellers like: {{website}}\n\nReply with your dates and I will plan one around you.' + S }, { after_days: 10, channel: 'whatsapp', body: 'Hi {{first_name}}, would you like me to keep your {{destination}} plan open? Reply YES and I will update it with current prices.' + S }] });
     for (const [type, name, title] of [['itinerary', 'Classic itinerary', 'Your itinerary'], ['quote', 'Standard quotation', 'Quotation'], ['invoice', 'Standard invoice', ''], ['voucher', 'Standard voucher', ''], ['receipt', 'Standard receipt', '']]) insert('doc_templates', { type, name, title, show_logo: true, show_terms: true, layout: 'classic', is_default: true, terms: type === 'quote' ? [setting('terms').booking, `Payment: ${setting('terms').payment}`, `Cancellation:\n${setting('terms').cancellation}`].join('\n\n') : '', footer: '' });
     insert('segments', { name: 'Everyone who agreed to email', description: 'All customers', filters: {} }); insert('segments', { name: 'Past travellers', description: 'At least one trip', filters: { min_trips: 1 } }); insert('segments', { name: 'Quiet for 6 months', description: 'No booking or contact in 180 days', filters: { inactive_months: 6 } });
-    insert('incentive_rules', { name: 'Monthly margin bonus', metric: 'margin', threshold: 50000, kind: 'percent', value: 3, role_id: 4, period_type: 'monthly', active: true });
+    insert('incentive_rules', { name: 'Monthly margin bonus', metric: 'margin', threshold: near(50000 * scale), kind: 'percent', value: 3, role_id: 4, period_type: 'monthly', active: true });
     insert('landing_pages', { slug: 'plan-my-trip', title: 'Plan my trip', headline: 'Tell us where. We plan the rest.', subheadline: 'A consultant replies with a day-by-day plan and a clear price.', body: '', fields: ['name', 'mobile', 'email', 'destinations', 'travel_date', 'adults', 'children', 'budget_max', 'special_requests'], button_text: 'Get my plan', thank_you: 'Thank you. A consultant will contact you shortly.', active: true, views: 0, submissions: 0 });
     setSetting('leads', { ...setting('leads'), api_key: token(24) });
-    if (admin) insert('users', { name: admin.name, email: admin.email.toLowerCase(), password_hash: hashPassword(admin.password), role_id: 1, branch_id: 1, designation: 'Administrator', department: 'Management', active: true, must_change_password: !!admin.must_change, presence: 'online', languages: ['en'], skills: [], destinations: [], notification_prefs: {}, ical_token: token(18), avatar_color: '#4902bc', lang: 'en' });
+    if (admin) insert('users', { name: admin.name, email: admin.email.toLowerCase(), password_hash: admin.password_hash || hashPassword(admin.password), role_id: 1, branch_id: 1, designation: 'Administrator', department: 'Management', active: true, must_change_password: !!admin.must_change, presence: 'online', languages: ['en'], skills: [], destinations: [], notification_prefs: {}, ical_token: token(18), avatar_color: '#4902bc', lang: 'en' });
     void st; return true;
   });
 }

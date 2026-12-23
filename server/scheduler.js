@@ -4,7 +4,11 @@ import path from 'node:path';
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import { conn, clock, all, get, rows, row, val, run, update, insert, now, setting, localDate, addDays, daysBetween, minutesFromNow, onceOnly, setSetting } from './db.js';
-import { backupDir } from './tenant.js';
+import { backupDir, ctx } from './tenant.js';
+import { SAAS } from './config.js';
+import { outside } from './net.js';
+import { P, listAgencies, inAgency } from './platform/index.js';
+import { daily, checkOpen } from './platform/billing.js';
 import { activity, notify, managersOf, usersWithRole, audit } from './core.js';
 import { emit, runTrigger, runWorkflow } from './events.js';
 import { autoAssign } from './sales.js';
@@ -160,6 +164,7 @@ export function backupNow() {
   return path.basename(f);
 }
 export async function pollInbox() {
+  await outside(cfg('email').imap_host);
   const c = cfg('email'), client = new ImapFlow({ host: c.imap_host, port: Number(c.imap_port) || 993, secure: Number(c.imap_port || 993) === 993, auth: { user: c.imap_user || c.smtp_user, pass: c.imap_pass || c.smtp_pass }, logger: false });
   await client.connect();
   let n = 0;
@@ -182,10 +187,21 @@ export async function pollInbox() {
   } finally { await client.logout().catch(() => {}); }
   return n;
 }
-let running = false;
+// One round of all the automatic work for the current agency.
 export async function tick(only) {
-  if (running) return; running = true;
-  try { for (const [name, fn] of Object.entries(steps)) { if (only && !only.includes(name)) continue; try { await fn(); } catch (e) { console.error(`[scheduler ${name}]`, e.message); } } } finally { running = false; }
+  const c = ctx(); if (c.ticking) return; c.ticking = true;
+  try { for (const [name, fn] of Object.entries(steps)) { if (only && !only.includes(name)) continue; try { await fn(); } catch (e) { console.error(`[scheduler ${name}${c.slug ? ` ${c.slug}` : ''}]`, e.message); } } } finally { c.ticking = false; }
 }
-export function startScheduler() { setTimeout(tick, 4000).unref(); setInterval(tick, 30000).unref(); }
+let busy = false;
+async function round() {
+  if (!SAAS) return tick();
+  if (busy) return; busy = true;
+  try {
+    if (P(() => onceOnly(`daily:${localDate()}`))) { await checkOpen(); daily(); P(() => { platformBackup(); run('DELETE FROM platform_sessions WHERE last_seen_at<?', minutesFromNow(-30 * 1440)); run('DELETE FROM signups WHERE expires_at<?', minutesFromNow(-1440)); run('DELETE FROM platform_mail WHERE created_at<?', minutesFromNow(-180 * 1440)); }); }
+    // Agencies take turns, so a slow connection in one of them cannot be mistaken for another's work.
+    for (const a of listAgencies()) if (['trial', 'active', 'past_due', 'read_only'].includes(a.status)) { try { await inAgency(a, () => tick()); } catch (e) { console.error(`[scheduler ${a.slug}]`, e.message); } }
+  } catch (e) { console.error('[platform]', e.message); } finally { busy = false; }
+}
+function platformBackup() { const f = path.join(backupDir(), `platform-${localDate()}.db`); if (fs.existsSync(f)) return; conn().exec(`VACUUM INTO '${f.replace(/'/g, "''")}'`); fs.chmodSync(f, 0o600); fs.readdirSync(backupDir()).filter(x => /^platform-.*\.db$/.test(x)).sort().reverse().slice(30).forEach(x => fs.rmSync(path.join(backupDir(), x))); }
+export function startScheduler() { setTimeout(round, 4000).unref(); setInterval(round, 30000).unref(); }
 export { insert, sendEmail };

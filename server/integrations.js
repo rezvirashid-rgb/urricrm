@@ -5,6 +5,7 @@ import nodemailer from 'nodemailer';
 import { setting, setSetting, rateOf } from './db.js';
 import { encrypt, decrypt } from './crypto.js';
 import { baseUrl } from './tenant.js';
+import { safeFetch, outside } from './net.js';
 
 const S = true; // secret
 export const INTEGRATIONS = {
@@ -45,7 +46,7 @@ export const describeIntegrations = () => Object.entries(INTEGRATIONS).map(([key
 });
 
 async function http(url, opt = {}) {
-  const r = await fetch(url, { ...opt, signal: AbortSignal.timeout(20000) });
+  const r = await safeFetch(url, { ...opt, signal: AbortSignal.timeout(20000) });
   const text = await r.text();
   let body; try { body = JSON.parse(text); } catch { body = text; }
   if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}: ${(body?.error?.message || body?.message || body?.errors?.[0]?.message || body?.error?.description || text || '').toString().slice(0, 300)}`);
@@ -60,6 +61,7 @@ export function mailer(c = cfg('email')) {
   return nodemailer.createTransport({ host: c.smtp_host, port, secure: port === 465, auth: c.smtp_user ? { user: c.smtp_user, pass: c.smtp_pass } : undefined, connectionTimeout: 15000 });
 }
 export async function sendEmail({ to, subject, html, text, attachments, replyTo, fromName }) {
+  if (cfg('email').smtp_host) await outside(cfg('email').smtp_host);
   const c = cfg('email');
   const r = await mailer(c).sendMail({ from: { name: fromName || c.from_name || setting('company').name, address: c.from_email || c.smtp_user }, to, subject, html, text, attachments, replyTo });
   return r.messageId;

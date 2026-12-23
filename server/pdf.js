@@ -5,6 +5,7 @@ import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
 import { ROOT } from './config.js';
 import { baseUrl } from './tenant.js';
+import { safeFetch } from './net.js';
 import { get, row, rows, setting, localDate } from './db.js';
 import { must } from './core.js';
 import { money as fmtMoney, fmtDate, fmtDateTime, color, symbol, creditsIn } from './html.js';
@@ -31,7 +32,7 @@ async function imageBuffer(src) {
     if (isOwnLogo(src)) src = '/img/logo.png';
     if (src.startsWith('/img/')) b = fs.readFileSync(path.join(ROOT, 'server/assets/img', path.basename(src)));
     else if (src.startsWith('/media/')) { const d = get('documents', src.split('/')[2]); b = d?.entity_type === 'public' ? readFile(d) : null; }
-    else if (/^https:\/\//.test(src)) { const r = await fetch(src, { signal: AbortSignal.timeout(6000) }); b = Buffer.from(await r.arrayBuffer()); }
+    else if (/^https:\/\//.test(src)) { const r = await safeFetch(src, { signal: AbortSignal.timeout(6000) }); b = Buffer.from(await r.arrayBuffer()); }
     return b && ((b[0] === 0xff && b[1] === 0xd8) || (b[0] === 0x89 && b[1] === 0x50)) ? b : null; // PDF images must be JPEG or PNG
   } catch { return null; }
 }

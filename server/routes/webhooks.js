@@ -1,7 +1,7 @@
 // Events sent to us by outside services. Every one is checked before it is trusted.
 import express from 'express';
 import { get, update, row, run, now, setting } from '../db.js';
-import { limit, clientIp, sendTo } from '../core.js';
+import { limit, clientIp, sendTo, featureOn } from '../core.js';
 import { cfg, live, minorUnits, stripeSignatureOk, hmacOk, twilioSignatureOk, fetchMetaLead, waDownload, downloadRecording, saveIntegration } from '../integrations.js';
 import { receiveMessage, deliveryStatus, incomingCall, finishCall, callTargets, normPhone } from '../comms.js';
 import { linkPaid, confirmFromGateway } from '../finance.js';
@@ -52,6 +52,7 @@ const mapFields = o => { const f = re => Object.entries(o).find(([k]) => re.test
 hooksIn.post('/google-leads', safe((req, res) => { const c = cfg('google_leads'), b = req.body || {}; if (!c.webhook_key || !safeEqual(String(b.google_key || ''), c.webhook_key)) return fail(res); if (!b.is_test && !seen(`gads:${b.lead_id}`)) createQuery({ ...mapFields(Object.fromEntries((b.user_column_data || []).map(x => [x.column_id === 'PHONE_NUMBER' ? 'phone' : x.column_id === 'FULL_NAME' ? 'full_name' : x.column_name || x.column_id, x.string_value]))), source: 'Google Ads', referrer: `campaign ${b.campaign_id || ''}` }, { via: 'lead form' }); res.json({ message: 'Received' }); }));
 // Website forms, portals and marketplaces: POST JSON with your API key from your server.
 hooksIn.post('/leads', safe((req, res) => {
+  if (!featureOn('api')) return res.status(403).json({ error: 'The lead API is not part of this plan' });
   const k = setting('leads').api_key; if (!k || !safeEqual(String(req.headers['x-api-key'] || ''), k)) return res.status(401).json({ error: 'Send your API key in the X-Api-Key header' });
   limit(`api:${clientIp(req)}`, 120, 60); const d = req.body || {}; if (!d.name || !(d.mobile || d.email)) return res.status(400).json({ error: 'name and mobile or email are required' });
   const q = createQuery({ ...pickLead(d), source: setting('dropdowns').sources.includes(d.source) ? d.source : 'Website', referrer: String(d.referrer || '').slice(0, 300), consent: d.consent === true }, { via: 'API' }); res.status(201).json({ ref: q.ref });
@@ -69,7 +70,7 @@ const tw = name => (req, res, next) => { const c = cfg(name); if (!c.auth_token 
 const xml = (res, s) => res.type('text/xml').send(`<?xml version="1.0" encoding="UTF-8"?><Response>${s}</Response>`);
 hooksIn.post('/voice', tw('voice'), safe((req, res) => {
   const v = setting('ivr'), b = req.body, menu = v.enabled && !b.Digits && !req.query.go;
-  if (menu) return xml(res, `<Gather numDigits="1" timeout="6" action="${baseUrl()}/webhooks/voice?go=1"><Say>${esc(`${v.greeting} ${v.options.map(o => `For ${o.label}, press ${o.digit}.`).join(' ')}`)}</Say></Gather><Redirect>${baseUrl()}/webhooks/voice?go=1</Redirect>`);
+  if (menu) return xml(res, `<Gather numDigits="1" timeout="6" action="${baseUrl()}/webhooks/voice?go=1"><Say>${esc(`${v.greeting.replace('{{company}}', setting('company').name)} ${v.options.map(o => `For ${o.label}, press ${o.digit}.`).join(' ')}`)}</Say></Gather><Redirect>${baseUrl()}/webhooks/voice?go=1</Redirect>`);
   const c = incomingCall({ channel: 'voice', from: b.From, provider_id: b.CallSid, ivr_choice: b.Digits }), nums = callTargets(c, b.Digits).map(id => normPhone(get('users', id)?.mobile)).filter(Boolean).slice(0, 5);
   if (!nums.length) { finishCall(c.id, { status: 'missed' }); return xml(res, '<Say>Sorry, everyone is busy. We will call you back shortly.</Say><Hangup/>'); }
   xml(res, `<Dial timeout="25" record="record-from-answer" recordingStatusCallback="${baseUrl()}/webhooks/voice/status?call=${c.id}" action="${baseUrl()}/webhooks/voice/status?call=${c.id}&amp;end=1">${nums.map(n => `<Number>${esc(n)}</Number>`).join('')}</Dial>`);
