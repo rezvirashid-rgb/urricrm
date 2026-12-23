@@ -5,9 +5,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, BASE_URL, MASTER_KEY, SAAS } from '../config.js';
-import { within } from '../tenant.js';
+import { within, ctx } from '../tenant.js';
 import { openStore, closeStore, rows, row, get, insert, update, val, tx, now, setting, setSetting, localDate, addDays, minutesFromNow } from '../db.js';
-import { bad, notFound } from '../core.js';
+import { bad, notFound, featureOn } from '../core.js';
 import { token } from '../crypto.js';
 import { normEmail } from '../comms.js';
 import { live, sendEmail } from '../integrations.js';
@@ -149,3 +149,5 @@ export function measure(a) {
   });
 }
 export const listAgencies = () => P(() => rows('agencies', 'ORDER BY id'));
+
+export const poweredBy = () => (!SAAS || ctx().platform || ctx().home || (featureOn('white_label') && ctx().status !== 'trial') ? null : { name: productName(), url: root.origin });

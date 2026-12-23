@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+if (process.argv.includes('--saas')) process.env.SAAS = '1';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'); process.chdir(root);
 const [major, minor] = process.versions.node.split('.').map(Number);
 if (major < 22 || (major === 22 && minor < 13)) { console.error(`Node.js 22.13 or newer is needed. You have ${process.versions.node}. Get it from https://nodejs.org`); process.exit(1); }
@@ -15,6 +16,6 @@ if (!fs.existsSync(index) || Math.max(newest('client'), newest('shared')) > fs.s
   if (!fs.existsSync(vite)) { console.error('Run "npm install" first.'); process.exit(1); }
   console.log('Building the app. This takes a few seconds.'); run([vite, 'build', '--logLevel', 'warn']);
 }
-const { DB_FILE } = await import('../server/config.js').then(c => ({ DB_FILE: path.join(c.DATA_DIR, 'urri.db') }));
-if (!fs.existsSync(DB_FILE)) { console.log('Creating the database with demo data.'); run([path.join('scripts', 'seed.js'), ...(process.env.EMPTY === '1' ? ['--empty'] : [])]); }
+const { DB_FILE, SAAS } = await import('../server/config.js').then(c => ({ DB_FILE: path.join(c.DATA_DIR, 'urri.db'), SAAS: c.SAAS }));
+if (!SAAS && !fs.existsSync(DB_FILE)) { console.log('Creating the database with demo data.'); run([path.join('scripts', 'seed.js'), ...(process.env.EMPTY === '1' ? ['--empty'] : [])]); }
 await import('../server/index.js');

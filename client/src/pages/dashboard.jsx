@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { GripVertical, X, Phone } from 'lucide-react';
-import { useApi, useMe, qs, put, run, t, money, short, num, date, dayMonth, ago, range, dateTime, human, daysTo } from '../lib.jsx';
+import { GripVertical, X, Phone, Circle, CircleCheck } from 'lucide-react';
+import { useApi, useMe, qs, post, put, run, t, money, short, num, date, dayMonth, ago, range, dateTime, human, daysTo } from '../lib.jsx';
 import { Btn, Card, Page, Load, Kpi, Badge, Empty, Pick, Bar, Table, Field, f, Stage } from '../ui.jsx';
 import { Trend, Bars } from '../charts.jsx';
 import { newQuery, newTask, doneTask } from './quick.jsx';
@@ -31,6 +31,10 @@ const W = {
 };
 const SETS = { management: ['sales', 'trend', 'pipeline', 'finance', 'targets', 'branches', 'destinations', 'sources', 'departures', 'feed'], sales: ['agenda', 'my_queries', 'sales', 'pipeline', 'quotes', 'targets', 'sources', 'feed'], operations: ['agenda', 'departures', 'on_trip', 'suppliers', 'feed'], finance: ['finance', 'ageing', 'overdue', 'trend', 'agenda', 'branches', 'feed'] };
 
+function Starts() {
+  const s = useApi('/setup'), l = s.data?.steps || []; if (!l.length) return null; const n = l.filter(x => x.done).length;
+  return <Card title="Get started" action={<><span className="mute">{n} {t('of')} {l.length}</span><Btn sm kind="quiet" onClick={() => run(() => post('/setup/hide')).then(s.reload)}>Hide this list</Btn></>}><ul className="starts">{l.map(x => <li key={x.title} className={x.done ? 'ok' : ''}>{x.done ? <CircleCheck size={19} aria-label={t('Done')} /> : <Circle size={19} aria-label={t('To do')} />}<div><Link to={x.to}>{t(x.title)}</Link>{!x.done && <small>{t(x.about)}</small>}</div></li>)}</ul></Card>;
+}
 export default function Dashboard() {
   const me = useMe(), [sp, setSp] = useSearchParams(), [edit, setEdit] = useState(false), [drag, setDrag] = useState(null), kind = SETS[me.user.dashboard] ? me.user.dashboard : 'sales';
   const first = useMemo(() => (me.user.dashboard_layout?.length ? me.user.dashboard_layout : SETS[kind]).filter(k => W[k]), []); // eslint-disable-line
@@ -40,6 +44,7 @@ export default function Dashboard() {
   const save = l => { setLay(l); run(() => put('/auth/profile', { dashboard_layout: l })); }, h = new Date().getHours();
   const move = to => { if (drag === null || drag === to) return; const l = [...lay], [x] = l.splice(drag, 1); l.splice(to, 0, x); setDrag(to); setLay(l); };
   return <Page title={`${t(h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening')}, ${me.user.name.split(' ')[0]}`} actions={<><Btn onClick={() => { if (edit) save(lay); setEdit(!edit); }}>{edit ? 'Done' : 'Customise'}</Btn>{me.can('queries', 'create') && <Btn kind="primary" onClick={() => newQuery()}>Add query</Btn>}</>}>
+    {me.admin && <Starts />}
     <div className="acts"><Field f={f('from', '', 'date')} value={q.from || s.data?.from} onChange={v => set({ from: v })} /><Field f={f('to', '', 'date')} value={q.to || s.data?.to} onChange={v => set({ to: v })} />{me.branches.length > 1 && <Pick label="Branch" options="branches" value={Number(q.branch_id) || ''} onChange={v => set({ branch_id: v })} />}{me.user.visibility !== 'own' && <><Pick label="Team" options="teams" value={Number(q.team_id) || ''} onChange={v => set({ team_id: v })} /><Pick label="Person" options="users" value={Number(q.user_id) || ''} onChange={v => set({ user_id: v })} /></>}{sp.size > 0 && <Btn kind="quiet" onClick={() => setSp({})}>Clear</Btn>}</div>
     {edit && <Card title="Add to your dashboard"><div className="acts">{Object.keys(W).filter(k => !lay.includes(k)).map(k => <Btn sm key={k} onClick={() => setLay([...lay, k])}>{W[k][0]}</Btn>)}<Btn sm kind="quiet" onClick={() => setLay(SETS[kind])}>Use the standard layout</Btn></div></Card>}
     <Load s={s}>{d => <div className="widgets">{lay.map((k, i) => { const [title, w, needs, render] = W[k]; if (!edit && !needs(d)) return null; return <Card key={k} title={title} className={`w${w} ${edit ? 'edit' : ''}`} draggable={edit} onDragStart={() => setDrag(i)} onDragOver={e => { if (edit) { e.preventDefault(); move(i); } }} onDragEnd={() => setDrag(null)} action={edit && <><GripVertical size={16} className="mute" /><Btn sm kind="quiet" title="Move up" disabled={!i} onClick={() => { const l = [...lay]; [l[i - 1], l[i]] = [l[i], l[i - 1]]; setLay(l); }}>↑</Btn><Btn sm kind="quiet" icon={X} title="Remove" onClick={() => setLay(lay.filter(x => x !== k))} /></>}>{needs(d) ? render(d, me, s.reload) : <Empty>Nothing to show in this period</Empty>}</Card>; })}</div>}</Load>

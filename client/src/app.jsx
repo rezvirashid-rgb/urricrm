@@ -1,12 +1,13 @@
 import { paint, Logo } from './brand.jsx';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, Menu as MenuIcon, Plus, Search, LayoutDashboard, Inbox, KanbanSquare, CheckSquare, Phone, Users, Map, Route as RouteIcon, FileText, Ticket, BedDouble, Bus, Camera, CalendarRange, Plane, Stamp, Handshake, Compass, Star, Banknote, Megaphone, BarChart3, UserCog, MapPin, Workflow, CheckCheck, FolderOpen, Settings as Cog, Building2, ShoppingBag } from 'lucide-react';
+import { Bell, Menu as MenuIcon, Plus, Search, LayoutDashboard, Inbox, KanbanSquare, CheckSquare, Phone, Users, Map, Route as RouteIcon, FileText, Ticket, BedDouble, Bus, Camera, CalendarRange, Plane, Stamp, Handshake, Compass, Star, Banknote, Megaphone, BarChart3, UserCog, MapPin, Workflow, CreditCard, CheckCheck, FolderOpen, Settings as Cog, Building2, ShoppingBag } from 'lucide-react';
 import { Me, api, get, post, put, useApi, useEvent, useLive, useMe, setBase, t, ago, qs, run, localDate } from './lib.jsx';
 import { setLang } from './i18n.js';
 import { Avatar, Btn, Empty, Loading, Menu, Page, DialogHost } from './ui.jsx';
 import { Softphone } from './phone.jsx';
 import { Login, ChangePassword, Setup2fa, ResetPage } from './pages/auth.jsx';
+import { PlanBar, Closed } from './pages/plan.jsx';
 import { newQuery, newTask, newCustomer, newPayment } from './pages/quick.jsx';
 
 const L = (f, n = 'default') => lazy(() => f().then(m => ({ default: m[n] })));
@@ -17,7 +18,7 @@ const Sale = L(() => import('./pages/sale.jsx'), 'Sale'), Bookings = L(B, 'Booki
 const Hotels = L(I, 'Hotels'), Hotel = L(I, 'Hotel'), Transport = L(I, 'Transport'), Activities = L(I, 'Activities'), Departures = L(I, 'Departures'), Departure = L(I, 'Departure'), Flights = L(I, 'Flights'), Visa = L(I, 'Visa'), Suppliers = L(I, 'Suppliers'), Supplier = L(I, 'Supplier');
 const Finance = L(F, 'Finance'), Agents = L(F, 'Agents'), Agent = L(F, 'Agent'), InboxPage = L(C, 'Inbox'), Calls = L(C, 'Calls'), Marketing = L(C, 'Marketing');
 const Staff = L(T, 'Staff'), Tracking = L(T, 'Tracking'), Profile = L(T, 'Profile'), Approvals = L(T, 'Approvals');
-const Automation = L(A, 'Automation'), Documents = L(A, 'Documents'), Reports = L(A, 'Reports'), Settings = L(A, 'Settings');
+const Plan = L(() => import('./pages/plan.jsx')), Automation = L(A, 'Automation'), Documents = L(A, 'Documents'), Reports = L(A, 'Reports'), Settings = L(A, 'Settings');
 
 const NAV = [
   ['', [['/', 'Dashboard', LayoutDashboard], ['/inbox', 'Inbox', Inbox, 'communication', 'messages'], ['/tasks', 'Tasks', CheckSquare, 'tasks'], ['/calls', 'Calls', Phone, 'communication'], ['/approvals', 'Approvals', CheckCheck, 'approvals']]],
@@ -43,6 +44,7 @@ export default function App() {
   if (me === undefined) return <Loading />;
   if (!me) return <Login done={load} />;
   if (must) return <Me.Provider value={me}>{must === 'change_password' ? <ChangePassword done={load} /> : <Setup2fa done={load} />}</Me.Provider>;
+  if (me.plan?.status === 'suspended') return <Me.Provider value={me}><Closed out={async () => { await run(() => post('/auth/logout')); set(null); }} /><DialogHost /></Me.Provider>;
   return <Me.Provider value={me}><Shell key={me.user.lang} /><DialogHost /></Me.Provider>;
 }
 
@@ -56,15 +58,15 @@ function Shell() {
   // Any real activity keeps the session alive; background refreshes do not.
   useEffect(() => { let last = Date.now(); const h = () => { if (Date.now() - last > 240000) { last = Date.now(); get('/auth/me').catch(() => {}); } }; for (const e of ['pointerdown', 'keydown']) window.addEventListener(e, h); return () => { for (const e of ['pointerdown', 'keydown']) window.removeEventListener(e, h); }; }, []);
   const box = !me.live.whatsapp || !me.live.email;
-  const need = (m, el) => (me.can(m) ? el : <Page title="No access"><Empty>Your role does not include this area. Ask your administrator if you need it.</Empty></Page>);
+  const need = (m, el) => (me.can(m) ? el : <Page title="No access"><Empty>{me.plan?.features && me.user.permissions === '*' ? 'Your plan does not include this area. You can change it under Plan and billing.' : 'Your role does not include this area. Ask your administrator if you need it.'}</Empty></Page>);
   const R = [['queries', 'queries', <Queries />], ['queries/:id', 'queries', <Query />], ['tasks', 'tasks', <Tasks />], ['customers', 'customers', <Customers />], ['customers/:id', 'customers', <Customer />], ['packages', 'packages', <Packages />], ['packages/:id', 'packages', <PackageEdit />], ['itineraries', 'itineraries', <Itineraries />], ['itineraries/:id', 'itineraries', <Builder />], ['quotes', 'quotes', <Quotes />], ['quotes/compare', 'quotes', <Compare />], ['quotes/:id', 'quotes', <Quote />], ['sale', 'bookings', <Sale />], ['bookings', 'bookings', <Bookings />], ['bookings/:id', 'bookings', <Booking />], ['operations', 'operations', <Operations />], ['feedback', 'feedback', <Feedback />], ['hotels', 'hotels', <Hotels />], ['hotels/:id', 'hotels', <Hotel />], ['transport', 'transport', <Transport />], ['activities', 'activities', <Activities />], ['departures', 'departures', <Departures />], ['departures/:id', 'departures', <Departure />], ['flights', 'flights', <Flights />], ['visa', 'visa', <Visa />], ['suppliers', 'suppliers', <Suppliers />], ['suppliers/:id', 'suppliers', <Supplier />], ['finance', 'finance', <Finance />], ['agents', 'agents', <Agents />], ['agents/:id', 'agents', <Agent />], ['inbox', 'communication', <InboxPage />], ['calls', 'communication', <Calls />], ['marketing', 'marketing', <Marketing />], ['staff', 'staff', <Staff />], ['approvals', 'approvals', <Approvals />], ['automation', 'workflows', <Automation />], ['documents', 'documents', <Documents />], ['reports', 'reports', <Reports />], ['settings', 'settings', <Settings />]];
   return <div className="shell">
     {open && <div className="scrim" onClick={() => setOpen(false)} />}
-    <aside className={`side ${open ? 'open' : ''}`}><Link to="/" className="brand"><Logo of={me.company} /></Link><nav aria-label={t('Main')}>{NAV.map(([g, l]) => { const x = l.filter(i => !i[3] || me.can(i[3])); return x.length > 0 && <div key={g}>{g && <h3>{t(g)}</h3>}{x.map(([to, name, Ic, , badge]) => <NavLink key={to} to={to} end={to === '/'}><Ic size={17} aria-hidden />{t(name)}{badge && un[badge] > 0 && <em>{un[badge]}</em>}</NavLink>)}</div>; })}</nav></aside>
+    <aside className={`side ${open ? 'open' : ''}`}><Link to="/" className="brand"><Logo of={me.company} /></Link><nav aria-label={t('Main')}>{NAV.map(([g, l]) => { const x = l.filter(i => !i[3] || me.can(i[3])); return x.length > 0 && <div key={g}>{g && <h3>{t(g)}</h3>}{x.map(([to, name, Ic, , badge]) => <NavLink key={to} to={to} end={to === '/'}><Ic size={17} aria-hidden />{t(name)}{badge && un[badge] > 0 && <em>{un[badge]}</em>}</NavLink>)}{g === 'Business' && me.admin && me.plan?.saas && <NavLink to="/plan"><CreditCard size={17} aria-hidden />{t('Plan and billing')}</NavLink>}</div>; })}</nav></aside>
     <div className="main">
       <header className="bar"><span className="only-m"><Btn icon={MenuIcon} kind="quiet" title="Menu" onClick={() => { setOpen(true); }} /></span><GlobalSearch />{me.can('bookings', 'create') && <Btn icon={ShoppingBag} kind="primary newsale" to="/sale" title="New sale">New sale</Btn>}<QuickAdd /><Bells n={un.notifications} /><UserMenu /></header>
       {box && me.admin && <div className="sandboxbar hide-m"><b>{t('Sandbox')}</b>{t('WhatsApp, email, calls and payments are simulated until you add your own accounts.')} <Link to="/settings?tab=integrations">{t('Connect accounts')}</Link></div>}
-      <main className="content" ref={main}><Guard at={loc.pathname}><Suspense fallback={<Loading />}><Routes><Route index element={<Dashboard />} />{R.map(([p, m, el]) => <Route key={p} path={p} element={need(m, el)} />)}<Route path="tracking" element={<Tracking />} /><Route path="profile" element={<Profile />} /><Route path="*" element={<Page title="Page not found"><Empty action={<Btn to="/">Go to the dashboard</Btn>}>This address does not exist.</Empty></Page>} /></Routes></Suspense></Guard></main>
+      <PlanBar /><main className="content" ref={main}><Guard at={loc.pathname}><Suspense fallback={<Loading />}><Routes><Route index element={<Dashboard />} />{R.map(([p, m, el]) => <Route key={p} path={p} element={need(m, el)} />)}<Route path="tracking" element={<Tracking />} /><Route path="profile" element={<Profile />} /><Route path="plan" element={me.admin ? <Plan /> : <Page title="No access"><Empty>Only an administrator can open this.</Empty></Page>} /><Route path="*" element={<Page title="Page not found"><Empty action={<Btn to="/">Go to the dashboard</Btn>}>This address does not exist.</Empty></Page>} /></Routes></Suspense></Guard></main>
       <nav className="botnav" aria-label={t('Quick links')}>{[['/', 'Home', LayoutDashboard], ['/queries', 'Queries', KanbanSquare, 'queries'], ['/inbox', 'Inbox', Inbox, 'communication'], ['/tasks', 'Tasks', CheckSquare, 'tasks'], ['/bookings', 'Bookings', Ticket, 'bookings'], ['/operations', 'Operations', Compass, 'operations'], ['/customers', 'Customers', Users, 'customers']].filter(x => !x[3] || me.can(x[3])).slice(0, 5).map(([to, n, Ic]) => <NavLink key={to} to={to} end={to === '/'}><Ic size={20} />{t(n)}{to === '/inbox' && un.messages > 0 && <em>{un.messages}</em>}</NavLink>)}</nav>
     </div>
     <Softphone />

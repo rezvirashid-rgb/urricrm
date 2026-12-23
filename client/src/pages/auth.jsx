@@ -27,11 +27,11 @@ export function ResetPage() {
   const [sp] = useSearchParams(), [ok, setOk] = useState(false), T = useTry();
   return <Frame><h1>{t('Set a new password')}</h1>{ok ? <><p>{t('Your password is changed.')}</p><Btn kind="primary" href="/">Sign in</Btn></> : <Form fields={NEW} onSubmit={v => T.go(async () => { same(v); await post('/auth/reset', { token: sp.get('token'), password: v.password }); setOk(true); })}><Err x={T.err} /><Btn type="submit" busy={T.busy} className="btn primary full">Save password</Btn></Form>}</Frame>;
 }
-export function TwoFactor({ done }) {
+export function TwoFactor({ done, send = post, at = '/auth/2fa' }) {
   const [s, set] = useState(null), T = useTry();
-  useEffect(() => { run(() => post('/auth/2fa/setup').then(set)); }, []);
+  useEffect(() => { run(() => send(`${at}/setup`).then(set)); }, []);
   if (!s) return <Loading />;
-  return <><p>{t('Scan this code with an authenticator app, then enter the six digits it shows.')}</p><img src={s.qr} alt={t('Code to scan')} width="200" /><small>{t('Or type this key')}: <code>{s.secret}</code></small><Form fields={[f('code', 'Six-digit code', 'text', { req: 1, full: true, auto: 'one-time-code' })]} onSubmit={v => T.go(async () => { await post('/auth/2fa/enable', v); await done(); })}><Err x={T.err} /><Btn type="submit" busy={T.busy} className="btn primary full">Turn on</Btn></Form></>;
+  return <><p>{t('Scan this code with an authenticator app, then enter the six digits it shows.')}</p><img src={s.qr} alt={t('Code to scan')} width="200" /><small>{t('Or type this key')}: <code>{s.secret}</code></small><Form fields={[f('code', 'Six-digit code', 'text', { req: 1, full: true, auto: 'one-time-code' })]} onSubmit={v => T.go(async () => { await send(`${at}/enable`, v); await done(); })}><Err x={T.err} /><Btn type="submit" busy={T.busy} className="btn primary full">Turn on</Btn></Form></>;
 }
 export const Setup2fa = ({ done }) => <Frame><h1>{t('Set up two-factor login')}</h1><p className="mute">{t('Your company requires it.')}</p><TwoFactor done={done} /></Frame>;
 export { get };

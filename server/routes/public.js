@@ -22,6 +22,7 @@ import { createComplaint } from '../hooks.js';
 import { icalFeed } from './admin.js';
 import { SECURE } from '../config.js';
 import { baseUrl } from '../tenant.js';
+import { poweredBy } from '../platform/index.js';
 
 export const pub = express.Router();
 const co = () => setting('company');
@@ -36,7 +37,9 @@ export function page(title, body, { desc = '', head = '', brand, cls = '', lang 
 const credits = body => { const l = creditsIn(body); return l.length ? `<details class="credits wrap"><summary>Photo credits</summary><p>${l.map(creditHtml).join('<br>')}</p><p>Photos are cropped and resized.</p></details>` : ''; };
 const logo = c => (safeUrl(c.logo) ? `<img src="${esc(c.logo)}" alt="${esc(c.name)}" height="56">` : `<span class="wordmark">${esc(c.name)}</span>`);
 const header = (c, white) => `<header class="top"><div class="wrap"><a class="logo" href="${white ? '#' : '/site'}">${logo(c)}</a>${white ? '' : '<nav><a href="/site#trips">Trips</a><a href="/site#plan">Plan my trip</a><a href="/portal">My bookings</a><a href="/agent">Agents</a></nav>'}${c.phone ? `<a class="tel" href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : ''}</div></header>`;
-const footer = (c, white) => `<footer class="foot"><div class="wrap"><div>${logoFor(c, true).named ? `<img class="mark" src="${logoFor(c, true).src}" alt="${esc(c.name)}">` : `<b>${esc(c.name)}</b>`}${!white && c.tagline ? `<p>${esc(c.tagline)}</p>` : ''}</div><div>${[c.phone && `<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>`, c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`, c.address && `<span>${nl2br(c.address)}</span>`].filter(Boolean).join('')}</div>${white ? '' : '<div><a href="/site/terms">Terms and privacy</a><a href="/portal">My bookings</a><a href="/agent">Partner with us</a></div>'}</div></footer>`;
+const footer = (c, white) => `<footer class="foot"><div class="wrap"><div>${logoFor(c, true).named ? `<img class="mark" src="${logoFor(c, true).src}" alt="${esc(c.name)}">` : `<b>${esc(c.name)}</b>`}${!white && c.tagline ? `<p>${esc(c.tagline)}</p>` : ''}</div><div>${[c.phone && `<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>`, c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`, c.address && `<span>${nl2br(c.address)}</span>`].filter(Boolean).join('')}</div>${white ? '' : '<div><a href="/site/terms">Terms and privacy</a><a href="/portal">My bookings</a><a href="/agent">Partner with us</a></div>'}</div>${credit()}</footer>`;
+// Agencies on a shared installation show whose software it is, unless their plan leaves it out.
+const credit = () => { const n = poweredBy(); return n ? `<div class="wrap powered"><a href="${esc(n.url)}" rel="nofollow">Made with ${esc(n.name)}</a></div>` : ''; };
 const pic = (src, alt = '', cls = '') => (safeUrl(src) ? `<img class="${cls}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy">` : `<div class="noimg ${cls}" role="img" aria-label="${esc(alt)}"></div>`);
 const message = (title, text, extra = '') => page(title, `<section class="wrap narrow msg"><h1>${esc(title)}</h1><p>${esc(text)}</p>${extra}</section>`);
 

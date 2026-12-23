@@ -18,7 +18,7 @@ export default function Portal({ kind }) {
 }
 function Shell({ brand, who, items, tab, out, children }) {
   const [, setSp] = useSearchParams();
-  return <div className="portal" ><header>{logoFor(brand).named ? <Logo of={brand} /> : <>{brand.logo ? <img src={brand.logo} alt="" /> : null}<b>{brand.name}</b></>}<nav aria-label={t('Menu')}>{items.map(([k, l, n]) => <button type="button" key={k} aria-current={tab === k} onClick={() => setSp({ tab: k })}>{t(l)}{n ? ` (${n})` : ''}</button>)}<button type="button" onClick={out}>{t('Sign out')}</button></nav></header><main className="page"><p className="mute" style={{ margin: 0 }}>{who}</p>{children}</main></div>;
+  return <div className="portal" ><header>{logoFor(brand).named ? <Logo of={brand} /> : <>{brand.logo ? <img src={brand.logo} alt="" /> : null}<b>{brand.name}</b></>}<nav aria-label={t('Menu')}>{items.map(([k, l, n]) => <button type="button" key={k} aria-current={tab === k} onClick={() => setSp({ tab: k })}>{t(l)}{n ? ` (${n})` : ''}</button>)}<button type="button" onClick={out}>{t('Sign out')}</button></nav></header><main className="page"><p className="mute" style={{ margin: 0 }}>{who}</p>{children}{brand.powered && <p className="powered"><a href={brand.powered.url} rel="nofollow">{t('Made with')} {brand.powered.name}</a></p>}</main></div>;
 }
 const errBox = x => x && <p className="err full" role="alert">{x}</p>, PASS = f('password', 'New password', 'password', { req: 1, full: true, hint: 'At least 10 characters, with letters and a number' });
 function SignIn({ kind, brand, reset, clear, done }) {

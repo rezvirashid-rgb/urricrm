@@ -21,6 +21,24 @@ import { backupDir, baseUrl } from '../tenant.js';
 export const r = express.Router();
 const filters = q => Object.fromEntries(['from', 'to', 'branch_id', 'team_id', 'user_id', 'destination', 'source', 'supplier_id', 'agent_id', 'customer_id', 'status', 'type', 'period_type', 'period', 'date', 'by'].filter(k => q[k]).map(k => [k, q[k]]));
 
+// The first things a new agency does, each ticked by what is really in the database.
+r.get('/setup', (req, res) => {
+  if (!isAdmin(req.user) || setting('setup_hidden')) return res.json({ steps: [] });
+  const c = setting('company'), n = q => val(q) || 0;
+  const steps = [
+    ['Add your phone, address and logo', 'They stand on every quotation, invoice and voucher.', '/settings', !!(c.phone && c.address && c.logo)],
+    ['Say how customers pay you', 'Bank details and mobile wallets for invoices.', '/settings', !!(c.bank_details || c.mobile_wallets)],
+    ['Check the exchange rates', 'The first ones are only a start. Put in the rate you really use.', '/settings?tab=money', n("SELECT COUNT(*) FROM exchange_rates WHERE source IS NOT 'start'") > 0],
+    ['Set your profit and tax', 'So each sale gets the right price by itself. Ask your accountant about the tax.', '/settings?tab=money', n('SELECT COUNT(*) FROM price_rules WHERE active=1') > 0 && n('SELECT COUNT(*) FROM tax_rules WHERE active=1') > 0],
+    ['Add your vendors and what they charge', 'Type them in or upload a price list from Excel.', '/suppliers?tab=rates', n('SELECT COUNT(*) FROM vendor_rates') > 0],
+    ['Bring your customers', 'Upload your list from Excel or a CSV file.', '/settings?tab=data', n('SELECT COUNT(*) FROM customers') > 0],
+    ['Add your staff', 'Each person sees only what their work needs.', '/staff', n('SELECT COUNT(*) FROM users WHERE active=1') > 1],
+    ['Connect WhatsApp and email', 'Until then messages are only shown inside the CRM.', '/settings?tab=integrations', live('email') || live('whatsapp')],
+    ['Make your first sale', 'A visa, a hotel night, a ticket or a whole trip.', '/sale', n('SELECT COUNT(*) FROM bookings') > 0]
+  ].map(([title, about, to, done]) => ({ title, about, to, done: !!done }));
+  res.json({ steps: steps.every(s => s.done) ? [] : steps });
+});
+r.post('/setup/hide', (req, res) => { if (!isAdmin(req.user)) throw forbidden(); setSetting('setup_hidden', true); res.json({ ok: true }); });
 r.get('/dashboard', need('dashboard'), (req, res) => res.json(dashboard(filters(req.query), req.user)));
 r.get('/search', (req, res) => {
   const q = String(req.query.q || '').trim(), u = req.user, out = []; if (q.length < 2) return res.json(out);

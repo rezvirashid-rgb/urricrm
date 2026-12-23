@@ -24,7 +24,7 @@ export const Fail = ({ e, retry }) => <div className="empty bad"><p>{e.message}<
 export const Load = ({ s, children }) => (s.error ? <Fail e={s.error} retry={s.reload} /> : s.data === null ? <Loading /> : children(s.data));
 export const Card = ({ title, action, children, flush, className = '', ...p }) => <section className={`card ${flush ? 'flush' : ''} ${className}`} {...p}>{(title || action) && <header>{title && <h2>{typeof title === 'string' ? t(title) : title}</h2>}{action && <div className="acts">{action}</div>}</header>}{children}</section>;
 export function Page({ title, sub, back, actions, children, tight }) {
-  useEffect(() => { if (typeof title === 'string') document.title = `${t(title)} · Urri CRM`; }, [title]);
+  useEffect(() => { if (typeof title === 'string') document.title = `${t(title)} · ${document.documentElement.dataset.name || 'CRM'}`; }, [title]);
   return <div className={`page ${tight ? 'tight' : ''}`}><header className="ph">{back && <Link className="back" to={back} aria-label={t('Back')}><ChevronLeft size={20} /></Link>}<div className="pt"><h1>{typeof title === 'string' ? t(title) : title}</h1>{sub && <div className="sub">{sub}</div>}</div><div className="acts">{actions}</div></header>{children}</div>;
 }
 export const KV = ({ items }) => <dl className="kv">{items.filter(i => i && i[1] !== undefined && i[1] !== null && i[1] !== '' && i[1] !== false).map(([k, v], i) => <div key={i}><dt>{t(k)}</dt><dd>{v}</dd></div>)}</dl>;

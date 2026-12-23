@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node scripts/start.js",
+    "saas": "node scripts/start.js --saas",
     "dev": "node scripts/dev.js",
     "build": "vite build",
     "seed": "node scripts/seed.js",

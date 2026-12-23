@@ -130,7 +130,7 @@ export function priceLines(lines, { discount = 0, package_price } = {}) {
   if (num(package_price) > 0 && out.length) { const more = r2(num(package_price) - sum('sell')), by = own(); spread(more, by.some(x => x > 0) ? by : out.map(() => 1)).forEach((x, i) => { out[i].sell = r2(out[i].sell + x); }); }
   const off = r2(Math.min(Math.max(0, num(discount)), sum('sell'))), share = spread(off, own());
   out.forEach((l, i) => {
-    l.discount = share[i]; const net = r2(l.sell - l.discount), charge = Math.max(0, r2(net - num(l.pass)));
+    l.discount = share[i]; const net = r2(l.sell - l.discount), charge = Math.max(0, r2(net - (l.type === 'flight' ? Math.max(num(l.pass), num(l.cost)) : num(l.pass)))); // a fare is passed on whole, so our charge is what we add to it
     const calc = (t, base) => ({ name: t.name, type: t.type, rate: num(t.rate), amount: r2(base * num(t.rate) / 100) });
     const first = (l.taxes || []).filter(t => !onTotal(t)).map(t => calc(t, t.tax_on === 'charge' ? charge : net)), so = first.reduce((a, t) => a + t.amount, 0);
     l.taxes = [...first, ...(l.taxes || []).filter(onTotal).map(t => calc(t, net + so))].filter(t => t.amount);

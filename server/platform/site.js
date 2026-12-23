@@ -8,7 +8,7 @@ import { normEmail } from '../comms.js';
 import { live } from '../integrations.js';
 import { money } from '../../shared/money.js';
 import { COUNTRIES, countryOf } from '../../shared/countries.js';
-import { FEATURES } from '../../shared/plans.js';
+import { FEATURES, limitTexts } from '../../shared/plans.js';
 import { checkPassword } from '../routes/auth.js';
 import { conf, createAgency, addressOf, listAgencies, inAgency, checkSlug, suggestSlug, productName, root, mail, setAgency } from './index.js';
 import { priceOf, startCheckout, checkInvoice, sendProof, canPayOnline, readCoupon } from './billing.js';
@@ -41,14 +41,14 @@ const QA = k => [
   ['Do I need a computer person?', 'No. Your account is ready in a minute, with currencies, message texts, visa checklists and a directory of hotels and airlines to start from.']
 ];
 const priceBox = (cur, cycle, k) => plans().map(p => {
-  const x = priceOf(p, cycle, cur), has = new Set(p.features || []), l = p.limits || {}, n = (v, w) => (Number(v) ? `${v} ${w}` : `Unlimited ${w}`);
-  return `<article class="plan${p.highlight ? ' best' : ''}"><h3>${esc(p.name)}</h3><p>${esc(p.description)}</p><p class="amt">${x ? `<b>${esc(money(x.amount, x.currency))}</b> ${cycle === 'year' ? 'a year' : 'a month'}` : '<b>Ask us</b>'}</p><ul class="ticks"><li>${n(l.users, 'staff logins')}</li><li>${n(l.bookings, 'bookings a month')}</li><li>${Number(l.branches) === 1 ? '1 branch' : n(l.branches, 'branches')}</li>${FEATURES.filter(f => has.has(f[0])).map(f => `<li>${esc(f[1])}</li>`).join('')}</ul>${k.signup === 'closed' ? '' : `<a class="btn${p.highlight ? '' : ' ghost'}" href="/signup?plan=${p.id}&amp;cycle=${cycle}">Try ${esc(p.name)}</a>`}</article>`;
+  const x = priceOf(p, cycle, cur), has = new Set(p.features || []);
+  return `<article class="plan${p.highlight ? ' best' : ''}"><h3>${esc(p.name)}</h3><p>${esc(p.description)}</p><p class="amt">${x ? `<b>${esc(money(x.amount, x.currency))}</b> ${cycle === 'year' ? 'a year' : 'a month'}` : '<b>Ask us</b>'}</p><ul class="ticks">${limitTexts(p.limits).map(x => `<li>${x}</li>`).join('')}${FEATURES.filter(f => has.has(f[0])).map(f => `<li>${esc(f[1])}</li>`).join('')}</ul>${k.signup === 'closed' ? '' : `<a class="btn${p.highlight ? '' : ' ghost'}" href="/signup?plan=${p.id}&amp;cycle=${cycle}">Try ${esc(p.name)}</a>`}</article>`;
 }).join('');
 
 site.get('/', (req, res) => {
   const k = conf(), cur = k.currencies.includes(req.query.cur) ? req.query.cur : k.currencies[0] || 'USD', cycle = req.query.cycle === 'year' ? 'year' : 'month', c = co();
   const pick = (o, label, on) => `<a href="/?${new URLSearchParams({ cur, cycle, ...o })}#prices"${on ? ' aria-current="true"' : ''}>${label}</a>`;
-  res.send(shell(`${c.name}: software for travel agencies`, `<section class="wrap lead-in"><div><h1>Run your whole travel agency from one screen</h1><p class="lead">${esc(k.tagline)}. Made for agencies in Bangladesh, Nepal and everywhere their customers travel.</p>${k.signup === 'closed' ? `<p>New sign-ups are closed at the moment.${k.support_email ? ` Write to <a href="mailto:${esc(k.support_email)}">${esc(k.support_email)}</a>.` : ''}</p>` : `<p class="row"><a class="btn" href="/signup">Start free trial</a><a class="btn ghost" href="#prices">See prices</a></p><p class="note">${k.trial_days} days, every feature, no card.</p>`}</div><img src="/img/product-sale.png" alt="One sale with a visa, an air ticket and a hotel, each from a different vendor" width="1200" height="760"></section>
+  res.send(shell(`${c.name}: software for travel agencies`, `<section class="wrap lead-in"><div><h1>Run your whole travel agency from one screen</h1><p class="lead">${esc(k.tagline)}. Made for agencies in Bangladesh, Nepal and everywhere their customers travel.</p>${k.signup === 'closed' ? `<p>New sign-ups are closed at the moment.${k.support_email ? ` Write to <a href="mailto:${esc(k.support_email)}">${esc(k.support_email)}</a>.` : ''}</p>` : `<p class="row"><a class="btn" href="/signup">Start free trial</a><a class="btn ghost" href="#prices">See prices</a></p><p class="note">${k.trial_days} days, every feature, no card.</p>`}</div><img src="/img/product-sale.webp" alt="One sale with a visa, an air ticket and a hotel, each from a different vendor" width="1144" height="650"></section>
 <section class="band" id="what"><div class="wrap"><h2>What it does</h2><div class="areas">${AREAS.map(([t, d]) => `<div><h3>${t}</h3><p>${d}</p></div>`).join('')}</div></div></section>
 <section class="wrap" id="prices"><div class="phead"><h2>Prices</h2><p class="pick">${pick({ cycle: 'month' }, 'Monthly', cycle === 'month')}${pick({ cycle: 'year' }, 'Yearly', cycle === 'year')}</p><p class="pick">${k.currencies.map(x => pick({ cur: x }, x, x === cur)).join('')}</p></div><div class="plans">${priceBox(cur, cycle, k)}</div>${Number(k.tax_rate) ? `<p class="note">${esc(k.tax_name || 'Tax')} of ${esc(k.tax_rate)}% is added.</p>` : ''}</section>
 <section class="wrap" id="questions"><h2>Questions</h2>${QA(k).map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</section>`, { index: true, desc: k.tagline }));

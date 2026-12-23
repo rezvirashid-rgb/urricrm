@@ -1,6 +1,7 @@
 import { money as fmtMoney, shortMoney, group } from '../../shared/money.js';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { t } from './i18n.js';
+import { featureOf } from '../../shared/plans.js';
 
 // ── Server calls ────────────────────────────────────────────────
 export class ApiError extends Error { constructor(msg, status, body) { super(msg); this.status = status; this.body = body || {}; } }
@@ -9,7 +10,7 @@ export async function api(method, path, body, { background, base = '/api' } = {}
   const form = body instanceof FormData;
   let r; try { r = await fetch(base + path, { method, headers: { 'X-Requested-With': 'fetch', ...(background ? { 'X-Background': '1' } : {}), ...(body && !form ? { 'Content-Type': 'application/json' } : {}) }, body: form ? body : body ? JSON.stringify(body) : undefined }); } catch { throw new ApiError(t('The server cannot be reached. Check that the CRM is running.'), 0); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { if (r.status === 401 && base === '/api') window.dispatchEvent(new Event('signed-out')); if (['change_password', 'setup_2fa'].includes(j.code)) window.dispatchEvent(new CustomEvent('must', { detail: j.code })); throw new ApiError(j.error || 'Something went wrong', r.status, j); }
+  if (!r.ok) { if (r.status === 401 && base === '/api') window.dispatchEvent(new Event('signed-out')); if (r.status === 402 && j.code === 'suspended' && base === '/api') window.dispatchEvent(new Event('me-changed')); if (['change_password', 'setup_2fa'].includes(j.code)) window.dispatchEvent(new CustomEvent('must', { detail: j.code })); throw new ApiError(j.error || 'Something went wrong', r.status, j); }
   return j;
 }
 export const get = (p, o) => api('GET', p, null, o), post = (p, b = {}, o) => api('POST', p, b, o), put = (p, b, o) => api('PUT', p, b, o), del = p => api('DELETE', p);
@@ -37,8 +38,8 @@ export const useEvent = (name, fn) => { const f = useRef(fn); f.current = fn; us
 export const Me = createContext(null);
 export function useMe() {
   const m = useContext(Me); if (!m) return null; const u = m.user;
-  const admin = u.permissions === '*';
-  return { ...m, admin, can: (mod, a = 'view') => admin || !!u.permissions?.[mod]?.includes(a), sees: g => admin || !(u.hidden_fields || []).includes(g), userName: id => m.users.find(x => x.id === id)?.name };
+  const admin = u.permissions === '*', off = feature => !!m.plan?.features && !m.plan.features.includes(feature);
+  return { ...m, admin, has: x => !off(x), can: (mod, a = 'view') => !(featureOf(mod) && off(featureOf(mod))) && (admin || !!u.permissions?.[mod]?.includes(a)), sees: g => admin || !(u.hidden_fields || []).includes(g), userName: id => m.users.find(x => x.id === id)?.name };
 }
 
 // ── Messages at the bottom of the screen ────────────────────────
@@ -56,7 +57,7 @@ export const exact = (v, c) => { const n = Math.round((Number(v) || 0) * 100) / 
 export const short = v => shortMoney(v, base);
 export const num = v => (v === null || v === undefined || v === '' ? '' : group(v, base, { maximumFractionDigits: 2 }));
 const D = v => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T12:00:00`) : new Date(v));
-export const date = (v, o) => (v ? D(v).toLocaleDateString(loc(), o || { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+export const date = (v, o) => (v ? D(v).toLocaleDateString(loc(), o || { day: 'numeric', month: 'short', year: 'numeric' }).replaceAll(' ', '\u00a0') : '');
 export const dayMonth = v => date(v, { day: 'numeric', month: 'short' });
 export const time = v => (v ? D(v).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) : '');
 export const dateTime = v => (v ? `${date(v)}, ${time(v)}` : '');

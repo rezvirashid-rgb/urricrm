@@ -17,3 +17,6 @@ export const featureOf = module => FEATURES.find(f => f[3].includes(module))?.[0
 export const AGENCY_STATUS = [['trial', 'Trial'], ['active', 'Active'], ['past_due', 'Payment late'], ['read_only', 'Read only'], ['suspended', 'Suspended'], ['pending', 'Waiting for approval'], ['closed', 'Closed']];
 export const TICKET_TOPICS = ['Question', 'Problem', 'Billing', 'Idea', 'Data import', 'Other'];
 export const CYCLES = [['month', 'Monthly'], ['year', 'Yearly']];
+// "3 staff logins", "1 branch", "No limit on bookings a month"
+const UNIT = { users: ['staff login', 'staff logins'], branches: ['branch', 'branches'], bookings: ['booking a month', 'bookings a month'], storage_gb: ['GB of files', 'GB of files'] };
+export const limitTexts = (l = {}) => LIMITS.map(([k]) => { const n = Number(l?.[k]) || 0; return n ? `${n} ${UNIT[k][n === 1 ? 0 : 1]}` : `Unlimited ${UNIT[k][1]}`; });

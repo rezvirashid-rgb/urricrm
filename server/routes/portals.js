@@ -1,6 +1,7 @@
 // JSON API behind the customer, agent and supplier portals. Each has its own login and sees only its own records.
 import express from 'express';
 import { get, insert, update, row, rows, val, now, setting, withLabels, localDate, addDays, minutesFromNow, round2, run, nextNumber, rateOf, tx } from '../db.js';
+import { poweredBy } from '../platform/index.js';
 import { bad, must, forbidden, limit, clientIp, HttpError, activity, notify, startSession, readSession, endSession, endAllSessions, COOKIE, usersWithRole, audit, needFeature } from '../core.js';
 import { normPhone, normEmail, findCustomer, sendOtp, receiveMessage, sendMessage, emailLayout } from '../comms.js';
 import { live, sendEmail, describeIntegrations } from '../integrations.js';
@@ -24,7 +25,7 @@ import { esc } from '../html.js';
 
 export const portals = express.Router();
 portals.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store'); if (req.method !== 'GET' && !req.headers['x-requested-with']) throw forbidden('Missing request header'); next(); });
-const brandOf = c => ({ name: c.name, tagline: c.tagline, logo: c.logo, color: c.color, accent: c.accent, highlight: c.highlight, phone: c.phone, email: c.email, whatsapp: c.whatsapp, emergency_phone: c.emergency_phone });
+const brandOf = c => ({ name: c.name, tagline: c.tagline, logo: c.logo, color: c.color, accent: c.accent, highlight: c.highlight, phone: c.phone, email: c.email, whatsapp: c.whatsapp, emergency_phone: c.emergency_phone, powered: poweredBy() });
 portals.get('/brand', (_req, res) => res.json({ ...brandOf(setting('company')), countries: setting('dropdowns').countries }));
 const session = (kind, table) => (req, _res, next) => { const s = readSession(req, kind), p = s && get(table, s.principal_id); if (!p) throw new HttpError(401, 'Please sign in'); req.p = p; req.session = s; next(); };
 const logout = kind => (req, res) => { const s = readSession(req, kind); if (s) endSession(s.id); res.clearCookie(COOKIE[kind], { path: '/' }); res.json({ ok: true }); };
