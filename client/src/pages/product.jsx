@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { GripVertical, Plus, Trash2, Copy, Pencil, BedDouble, Car, Camera, Plane, TrainFront, Ship, Stamp, Shield, UserRound, Utensils, Box, AlertTriangle, ExternalLink } from 'lucide-react';
+import { GripVertical, Plus, Trash2, Copy, Pencil, BedDouble, Car, Camera, Plane, TrainFront, Ship, Smartphone, Stethoscope, Stamp, Shield, UserRound, Utensils, Box, AlertTriangle, ExternalLink } from 'lucide-react';
 import { useApi, useMe, get, post, put, del, qs, run, t, money, exact, num, date, dateTime, range, ago, human, list, addDays, localDate, copy } from '../lib.jsx';
 import { Btn, Badge, Page, Card, Load, Loading, Tabs, useTab, Table, Pager, SearchBox, Pick, Menu, ask, open, confirm, Modal, KV, Kpi, Empty, Field, Form, f } from '../ui.jsx';
 import { Records } from '../entities.jsx';
@@ -9,7 +9,7 @@ import { priceOption, PRICE_KEYS, fromPrice } from 'shared/pricing.js';
 import { SERVICE_TYPES, MEAL_PLANS, LANGUAGES } from 'shared/constants.js';
 import { Totals, shareDialog, compose } from './quick.jsx';
 
-const ICON = { hotel: BedDouble, transfer: Car, activity: Camera, flight: Plane, train: TrainFront, cruise: Ship, visa: Stamp, insurance: Shield, guide: UserRound, meal: Utensils, other: Box };
+const ICON = { hotel: BedDouble, transfer: Car, activity: Camera, flight: Plane, train: TrainFront, cruise: Ship, esim: Smartphone, medical: Stethoscope, visa: Stamp, insurance: Shield, guide: UserRound, meal: Utensils, other: Box };
 const uid = () => Math.random().toString(16).slice(2, 14).padEnd(12, '0');
 const swap = (l, a, b) => { const n = [...l], [x] = n.splice(a, 1); n.splice(b, 0, x); return n; };
 const renum = days => days.map((d, i) => ({ ...d, day: i + 1 }));

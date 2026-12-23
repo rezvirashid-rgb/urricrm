@@ -132,7 +132,7 @@ export function respondService(serviceId, { confirm, confirmation_no, reason }, 
 }
 export function issueVouchers(bookingId, user, serviceId) {
   const b = must(get('bookings', bookingId), 'Booking');
-  const list = liveServices(bookingId).filter(s => s.status === 'confirmed' && !s.voucher_issued_at && ['hotel', 'transfer', 'activity', 'cruise', 'guide', 'meal'].includes(s.type) && (!serviceId || s.id === Number(serviceId)));
+  const list = liveServices(bookingId).filter(s => s.status === 'confirmed' && !s.voucher_issued_at && ['hotel', 'transfer', 'activity', 'cruise', 'guide', 'meal', 'medical'].includes(s.type) && (!serviceId || s.id === Number(serviceId)));
   if (!list.length) throw bad('No confirmed services are waiting for a voucher');
   for (const s of list) update('booking_services', s.id, { voucher_no: nextNumber('voucher'), voucher_issued_at: now() });
   activity('voucher', `${list.length} voucher${list.length > 1 ? 's' : ''} issued`, { booking_id: bookingId, customer_id: b.customer_id }, { user_id: user?.id });

@@ -157,7 +157,7 @@ export function dashboard(f, u) {
     const pend = pendingServices(u);
     out.pending_confirmations = pend.slice(0, 8).map(x => ({ id: x.booking_id, title: x.title, ref: get('bookings', x.booking_id).ref, supplier: get('suppliers', x.supplier_id)?.name, date: x.date, status: x.status })); out.pending_confirmations_count = pend.length;
     const v = scopeSql(u, 'booking_services');
-    out.vouchers_due = val(`SELECT COUNT(*) FROM booking_services WHERE status='confirmed' AND voucher_issued_at IS NULL AND type IN ('hotel','transfer','activity','cruise','guide','meal') AND booking_id IN (SELECT id FROM bookings WHERE status NOT IN ('cancelled','completed')) AND ${v.sql}`, ...v.params);
+    out.vouchers_due = val(`SELECT COUNT(*) FROM booking_services WHERE status='confirmed' AND voucher_issued_at IS NULL AND type IN ('hotel','transfer','activity','cruise','guide','meal','medical') AND booking_id IN (SELECT id FROM bookings WHERE status NOT IN ('cancelled','completed')) AND ${v.sql}`, ...v.params);
   }
   if (can(u, 'queries')) {
     const [w, p] = W('queries', F, u, { extra: Q }), k = one(`SELECT COUNT(*) n, SUM(s.type='won') won FROM queries LEFT JOIN pipeline_stages s ON s.id=stage_id WHERE ${w}`, ...p);

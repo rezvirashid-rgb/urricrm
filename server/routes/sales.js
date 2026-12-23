@@ -169,7 +169,7 @@ r.get('/service-search', need('itineraries'), (req, res) => {
   if (type === 'visa') for (const v of rows('visa_requirements', 'WHERE country LIKE ?', like)) add('visa', { ref_id: v.id, title: `${v.country} ${v.visa_type || ''}`, sub: [v.nationality && `${v.nationality} passport`, v.processing_days && `${v.processing_days} days`, !v.fee && 'no fee yet'].filter(Boolean).join(' · ') });
   if (type === 'insurance') for (const i of rows('insurance_plans', 'WHERE active=1 AND name LIKE ?', like)) add('insurance', { ref_id: i.id, title: i.name, sub: i.insurer });
   if (type === 'guide') for (const g of rows('guides', 'WHERE active=1 AND (name LIKE ? OR city LIKE ?)', like, like)) add('guide', { ref_id: g.id, title: g.name, city: g.city, sub: (g.languages || []).join(', ') });
-  if (['cruise', 'meal', 'train', 'other'].includes(type)) for (const c of rows('content_library', 'WHERE type=? AND title LIKE ?', type, like)) add(type, { title: c.title, city: c.city, sub: c.description?.slice(0, 80) });
+  if (['cruise', 'meal', 'train', 'esim', 'medical', 'other'].includes(type)) for (const c of rows('content_library', 'WHERE type=? AND title LIKE ?', type, like)) add(type, { title: c.title, city: c.city, sub: c.description?.slice(0, 80) });
   res.json(out.slice(0, 80));
 });
 r.get('/itineraries/:id/link', need('itineraries'), (req, res) => { const it = vis(req, 'itineraries'); res.json({ token: it.share_token, enabled: it.share_enabled, expires_at: it.share_expires_at, has_password: !!it.share_password, ...linkStats(it.id) }); });

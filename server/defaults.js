@@ -29,7 +29,7 @@ export const DEFAULT_SETTINGS = {
   dropdowns: {
     countries: ['Bangladesh', 'Nepal', 'India', 'Thailand', 'Malaysia', 'Singapore', 'United Arab Emirates', 'Saudi Arabia', 'Qatar', 'Indonesia', 'Maldives', 'Sri Lanka', 'Bhutan', 'Vietnam', 'China', 'Türkiye', 'Egypt', 'Japan', 'South Korea', 'United Kingdom', 'Australia', 'United States'],
     sources: ['Website', 'WhatsApp', 'Facebook Ads', 'Instagram Ads', 'Google Ads', 'Email', 'Phone', 'Landing Page', 'B2B Agent', 'Marketplace', 'Walk-in', 'Referral', 'Repeat Customer', 'Bulk Upload'],
-    trip_types: ['Honeymoon', 'Family', 'Group', 'Corporate', 'MICE', 'Umrah and Hajj', 'Pilgrimage', 'Adventure', 'Leisure', 'Cruise', 'Solo'],
+    trip_types: ['Honeymoon', 'Family', 'Group', 'Corporate', 'MICE', 'Umrah and Hajj', 'Pilgrimage', 'Adventure', 'Leisure', 'Medical', 'Cruise', 'Solo'],
     lost_reasons: ['Price too high', 'Chose a competitor', 'Plan dropped', 'No response', 'Dates not available', 'Visa issue', 'Booked directly', 'Other'],
     hotel_categories: ['Budget', '3 Star', '4 Star', '5 Star', 'Villa / Boutique'],
     task_types: ['Call', 'WhatsApp', 'Email', 'Meeting', 'Document collection', 'Payment follow-up', 'Operations', 'Other'],
