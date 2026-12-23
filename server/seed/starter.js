@@ -69,6 +69,8 @@ export function seedStarter({ demo = false } = {}) {
   const tax = 'Sample rule. Ask your accountant which rate applies before you switch it on.';
   insert('tax_rules', { name: 'VAT 15%', type: 'VAT', region: 'Bangladesh', rate: 15, scope: 'domestic', applies_to: 'packages', active: demo, notes: tax });
   insert('tax_rules', { name: 'VAT 13%', type: 'VAT', region: 'Nepal', rate: 13, scope: 'domestic', applies_to: 'packages', active: demo, notes: tax });
+  // Services sold on their own: the visa fee and the fare are passed on, so the tax is on our charge only.
+  for (const [region, rate] of [['Bangladesh', 15], ['Nepal', 13]]) { for (const t of ['visa', 'flight']) insert('tax_rules', { name: `VAT ${rate}% on our charge`, type: 'VAT', region, rate, scope: 'all', applies_to: t, tax_on: 'charge', active: demo, notes: tax }); insert('tax_rules', { name: `VAT ${rate}%`, type: 'VAT', region, rate, scope: 'domestic', applies_to: 'hotel', tax_on: 'price', active: demo, notes: tax }); }
   const dest = {}; for (const [name, cc, region, lat, lng, photo, description, featured] of PLACES) dest[name] = insert('destinations', { name, country: COUNTRY[cc][0], region, lat, lng, image: `/img/${photo}.jpg`, description, featured: !!featured }).id;
   for (const [nationality, cc, visa_type, documents] of VISAS) insert('visa_requirements', { country: COUNTRY[cc][0], nationality, visa_type, documents, currency: 'BDT', notes: CHECK });
   const L = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'data/listings.json'), 'utf8')), kind = { h: 'Hotel', t: 'Travel agency', a: 'Airline' };

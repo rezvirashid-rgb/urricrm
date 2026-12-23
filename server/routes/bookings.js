@@ -14,6 +14,7 @@ import { renderPdf } from '../pdf.js';
 import { supplierStats } from '../reports.js';
 import { timeline, docsOf } from './sales.js';
 import { emergencyFor, passengers } from '../pdf.js';
+import { visaForTraveller, addLine } from '../orders.js';
 
 export const r = express.Router();
 const bk = req => fetchVisible(req.user, 'bookings', req.params.id, 'Booking');
@@ -55,7 +56,7 @@ r.post('/bookings/:id/travellers', need('bookings', 'edit'), (req, res) => {
   let t = d.traveller_id && must(get('travellers', d.traveller_id), 'Traveller'); if (t && t.customer_id !== b.customer_id) throw bad('This traveller belongs to another customer');
   if (!t) { if (!d.name) throw bad('Enter the traveller name'); t = insert('travellers', { ...d, id: undefined, customer_id: b.customer_id }); }
   if (row('booking_travellers', 'WHERE booking_id=? AND traveller_id=?', b.id, t.id)) throw bad('Already on this booking');
-  insert('booking_travellers', { booking_id: b.id, traveller_id: t.id, lead: !count, room: d.room }); res.status(201).json(t);
+  insert('booking_travellers', { booking_id: b.id, traveller_id: t.id, lead: !count, room: d.room }); if (b.kind === 'services') visaForTraveller(b.id, t.id); res.status(201).json(t);
 });
 r.delete('/bookings/:id/travellers/:tid', need('bookings', 'edit'), (req, res) => { const b = bk(req); run('DELETE FROM booking_travellers WHERE booking_id=? AND traveller_id=?', b.id, req.params.tid); res.json({ ok: true }); });
 r.post('/bookings/:id/allocate', need('transport', 'edit'), (req, res) => res.json(B.allocate({ ...req.body, booking_id: bk(req).id }, req.user)));
@@ -145,7 +146,8 @@ r.post('/flights/book', need('flights', 'create'), async (req, res) => {
   if (!pax?.length || pax.some(p => !p.given_name || !p.family_name)) throw bad('Enter the name of each passenger as on the passport');
   const o = await bookFlight(offer, pax);
   const t = insert('tickets', { booking_id: b.id, kind: 'flight', carrier: offer.carrier, number: offer.number, from_place: offer.from, to_place: offer.to, departs_at: offer.departs_at, arrives_at: offer.arrives_at, pnr: o.pnr, travel_class: req.body.cabin || 'economy', baggage: offer.baggage, passengers: pax, fare: offer.price, cost: offer.price, currency: offer.currency, status: 'issued', provider_order_id: o.order_id });
-  if (req.body.add_to_booking) B.amendBooking(b.id, { reason: `Flight added: ${offer.carrier} ${offer.number}`, add: [{ type: 'flight', title: `${offer.carrier} ${offer.number} · ${offer.from} → ${offer.to}`, date: offer.departs_at.slice(0, 10), cost: convert(offer.price, offer.currency, b.currency), sell: convert(req.body.sell || offer.price, offer.currency, b.currency) }] }, req.user);
+  if (req.body.add_to_booking && b.kind === 'services') { const x = addLine(b.id, { type: 'flight', title: `${offer.carrier} ${offer.number} · ${offer.from} → ${offer.to}`, date: offer.departs_at.slice(0, 10), params: { from: offer.from, to: offer.to, cabin: req.body.cabin }, party: { adults: pax.length, children: 0, infants: 0 }, pick: 'manual', manual: { cost: offer.price, currency: offer.currency }, sell: req.body.sell ? convert(req.body.sell, offer.currency, b.currency) : undefined }, null, { reason: 'Flight booked' }); update('tickets', t.id, { service_id: x.id }); B.respondService(x.id, { confirm: true, confirmation_no: o.pnr }, { user: req.user }); }
+  else if (req.body.add_to_booking) B.amendBooking(b.id, { reason: `Flight added: ${offer.carrier} ${offer.number}`, add: [{ type: 'flight', title: `${offer.carrier} ${offer.number} · ${offer.from} → ${offer.to}`, date: offer.departs_at.slice(0, 10), cost: convert(offer.price, offer.currency, b.currency), sell: convert(req.body.sell || offer.price, offer.currency, b.currency) }] }, req.user);
   activity('ticket', `Flight booked${o.sandbox ? ' (sandbox)' : ''}: ${offer.carrier} ${offer.number}`, { booking_id: b.id, customer_id: b.customer_id }, { user_id: req.user.id, body: `PNR ${o.pnr}` }); res.status(201).json({ ...t, sandbox: o.sandbox });
 });
 r.post('/tickets/:id/file', need('flights', 'edit'), upload.single('file'), (req, res) => { const t = must(get('tickets', req.params.id), 'Ticket'); if (!req.file) throw bad('Choose the e-ticket file'); const d = storeFile(req.file.buffer, req.file.originalname, { entity_type: t.booking_id ? 'bookings' : 'tickets', entity_id: t.booking_id || t.id, category: 'Ticket', uploaded_by: req.user.id, shared_with_customer: true }); res.json(update('tickets', t.id, { document_id: d.id })); });

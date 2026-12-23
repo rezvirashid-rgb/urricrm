@@ -125,8 +125,8 @@ export function fetchVisible(u, table, id, what) {
 
 // ── Field-level control ─────────────────────────────────────────
 const GROUPS = {
-  cost: ['cost', 'cost_total', 'supplier_cost', 'expenses_total', 'net_cost'],
-  margin: ['margin', 'margin_pct', 'profit', 'markup_type', 'markup_value', 'markup', 'sell_fixed'],
+  cost: ['cost', 'cost_total', 'supplier_cost', 'expenses_total', 'net_cost', 'net_pass', 'pass_through', 'child_cost', 'infant_cost', 'cancel_cost', 'vendor_charge'],
+  margin: ['margin', 'margin_pct', 'profit', 'markup_type', 'markup_value', 'markup', 'sell_fixed', 'min_profit'],
   bank: ['bank_details'], identity: ['passport_no', 'id_no']
 };
 const CONTACT = new Set(['mobile', 'email', 'alt_mobile', 'address']);

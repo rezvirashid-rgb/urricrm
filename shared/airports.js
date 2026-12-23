@@ -1,0 +1,11 @@
+// Airports Bangladeshi and Nepali travellers use most. The country decides whether a ticket is domestic or international.
+export const AIRPORTS = [
+  ['DAC', 'Dhaka', 'Bangladesh'], ['CGP', 'Chattogram', 'Bangladesh'], ['CXB', "Cox's Bazar", 'Bangladesh'], ['ZYL', 'Sylhet', 'Bangladesh'], ['JSR', 'Jashore', 'Bangladesh'], ['SPD', 'Saidpur', 'Bangladesh'], ['RJH', 'Rajshahi', 'Bangladesh'], ['BZL', 'Barishal', 'Bangladesh'],
+  ['KTM', 'Kathmandu', 'Nepal'], ['PKR', 'Pokhara', 'Nepal'], ['BWA', 'Bhairahawa', 'Nepal'], ['BIR', 'Biratnagar', 'Nepal'], ['BHR', 'Bharatpur', 'Nepal'], ['LUA', 'Lukla', 'Nepal'], ['KEP', 'Nepalgunj', 'Nepal'],
+  ['BKK', 'Bangkok Suvarnabhumi', 'Thailand'], ['DMK', 'Bangkok Don Mueang', 'Thailand'], ['HKT', 'Phuket', 'Thailand'], ['KUL', 'Kuala Lumpur', 'Malaysia'], ['LGK', 'Langkawi', 'Malaysia'], ['SIN', 'Singapore', 'Singapore'], ['DPS', 'Bali', 'Indonesia'], ['CGK', 'Jakarta', 'Indonesia'], ['HAN', 'Hanoi', 'Vietnam'], ['SGN', 'Ho Chi Minh City', 'Vietnam'],
+  ['MLE', 'Male', 'Maldives'], ['CMB', 'Colombo', 'Sri Lanka'], ['PBH', 'Paro', 'Bhutan'], ['CCU', 'Kolkata', 'India'], ['DEL', 'Delhi', 'India'], ['BOM', 'Mumbai', 'India'], ['MAA', 'Chennai', 'India'], ['BLR', 'Bengaluru', 'India'],
+  ['DXB', 'Dubai', 'United Arab Emirates'], ['SHJ', 'Sharjah', 'United Arab Emirates'], ['AUH', 'Abu Dhabi', 'United Arab Emirates'], ['JED', 'Jeddah', 'Saudi Arabia'], ['MED', 'Madinah', 'Saudi Arabia'], ['RUH', 'Riyadh', 'Saudi Arabia'], ['DMM', 'Dammam', 'Saudi Arabia'], ['DOH', 'Doha', 'Qatar'], ['KWI', 'Kuwait City', 'Kuwait'], ['MCT', 'Muscat', 'Oman'], ['BAH', 'Bahrain', 'Bahrain'],
+  ['IST', 'Istanbul', 'Türkiye'], ['CAI', 'Cairo', 'Egypt'], ['CAN', 'Guangzhou', 'China'], ['KMG', 'Kunming', 'China'], ['PEK', 'Beijing', 'China'], ['HKG', 'Hong Kong', 'China'], ['NRT', 'Tokyo Narita', 'Japan'], ['ICN', 'Seoul Incheon', 'South Korea'],
+  ['LHR', 'London Heathrow', 'United Kingdom'], ['MAN', 'Manchester', 'United Kingdom'], ['CDG', 'Paris', 'France'], ['FRA', 'Frankfurt', 'Germany'], ['FCO', 'Rome', 'Italy'], ['SYD', 'Sydney', 'Australia'], ['MEL', 'Melbourne', 'Australia'], ['JFK', 'New York', 'United States'], ['YYZ', 'Toronto', 'Canada']
+];
+export const airport = code => AIRPORTS.find(a => a[0] === String(code || '').toUpperCase());

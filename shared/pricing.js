@@ -107,3 +107,35 @@ export function cancellationCharge(policy, total, startDate, today) {
   const pct = slab ? num(slab.pct) : 100;
   return { days, pct, charge: r2(num(total) * pct / 100) };
 }
+
+// ── Single services ─────────────────────────────────────────────
+// Splits an amount over lines by weight. The last weighted line takes the rounding.
+export function spread(amount, weights) {
+  const all = weights.reduce((a, w) => a + w, 0), last = weights.reduce((k, w, i) => (w > 0 ? i : k), -1); let left = r2(amount);
+  return weights.map((w, i) => { if (!(w > 0) || !all) return 0; const x = i === last ? left : r2(amount * w / all); left = r2(left - x); return x; });
+}
+export const mergeTaxes = list => { const m = new Map(); for (const t of list) { const k = `${t.name}|${t.rate}`, x = m.get(k); if (x) x.amount = r2(x.amount + t.amount); else m.set(k, { ...t }); } return [...m.values()].filter(t => t.amount); };
+
+// The price a rule gives. Fees passed on at cost carry no percentage mark-up.
+export function rulePrice({ cost, pass = 0, qty = 1 }, rule) {
+  const add = !rule ? 0 : isFlat(rule.markup_type) ? num(rule.markup_value) * qty : (cost - pass) * num(rule.markup_value) / 100;
+  return r2(cost + Math.max(add, num(rule?.min_profit)));
+}
+
+// Prices the lines of a sale. Each line keeps its own discount share, tax and total, so one line can change without the others.
+// line: { cost, pass, rule_sell, sell (agreed price, optional), taxes: rules with tax_on 'price' | 'charge' }
+export function priceLines(lines, { discount = 0, package_price } = {}) {
+  const out = lines.map(l => ({ ...l, sell: r2(l.sell === undefined || l.sell === null || l.sell === '' ? l.rule_sell : l.sell) })), sum = k => r2(out.reduce((a, l) => a + num(l[k]), 0));
+  const own = () => { const w = out.map(l => Math.max(0, r2(l.sell - num(l.pass)))); return w.some(x => x > 0) ? w : out.map(l => Math.max(0, l.sell)); };
+  if (num(package_price) > 0 && out.length) { const more = r2(num(package_price) - sum('sell')), by = own(); spread(more, by.some(x => x > 0) ? by : out.map(() => 1)).forEach((x, i) => { out[i].sell = r2(out[i].sell + x); }); }
+  const off = r2(Math.min(Math.max(0, num(discount)), sum('sell'))), share = spread(off, own());
+  out.forEach((l, i) => {
+    l.discount = share[i]; const net = r2(l.sell - l.discount), charge = Math.max(0, r2(net - num(l.pass)));
+    const calc = (t, base) => ({ name: t.name, type: t.type, rate: num(t.rate), amount: r2(base * num(t.rate) / 100) });
+    const first = (l.taxes || []).filter(t => !onTotal(t)).map(t => calc(t, t.tax_on === 'charge' ? charge : net)), so = first.reduce((a, t) => a + t.amount, 0);
+    l.taxes = [...first, ...(l.taxes || []).filter(onTotal).map(t => calc(t, net + so))].filter(t => t.amount);
+    l.tax_total = r2(l.taxes.reduce((a, t) => a + t.amount, 0)); l.total = r2(net + l.tax_total); l.profit = r2(net - num(l.cost));
+  });
+  const sell = sum('sell'), rule_sell = sum('rule_sell'), tax_total = sum('tax_total');
+  return { lines: out, cost: sum('cost'), pass_through: sum('pass'), rule_sell, sell, discount: off, taxes: mergeTaxes(out.flatMap(l => l.taxes)), tax_total, grand: sum('total'), profit: sum('profit'), cut_pct: rule_sell > 0 ? Math.max(0, r2((rule_sell - (sell - off)) / rule_sell * 100)) : 0 };
+}

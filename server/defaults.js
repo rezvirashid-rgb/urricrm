@@ -5,7 +5,7 @@ export const DEFAULT_SETTINGS = {
   },
   numbering: {
     query: 'UTQ-{YY}{MM}-{SEQ:4}', customer: 'UTC-{SEQ:5}', itinerary: 'UTI-{YY}{MM}-{SEQ:4}', quote: 'UTQT-{YY}{MM}-{SEQ:4}', booking: 'UTB-{YY}{MM}-{SEQ:4}',
-    proforma: 'PI/{FY}/{SEQ:4}', invoice: 'INV/{FY}/{SEQ:4}', credit_note: 'CN/{FY}/{SEQ:4}', receipt: 'RCT/{FY}/{SEQ:4}', refund: 'RFD/{FY}/{SEQ:4}', voucher: 'V-{YY}{MM}-{SEQ:4}', complaint: 'TKT-{SEQ:5}', agent: 'AG-{SEQ:4}', package: 'PKG-{SEQ:4}'
+    proforma: 'PI/{FY}/{SEQ:4}', invoice: 'INV/{FY}/{SEQ:4}', credit_note: 'CN/{FY}/{SEQ:4}', receipt: 'RCT/{FY}/{SEQ:4}', refund: 'RFD/{FY}/{SEQ:4}', voucher: 'V-{YY}{MM}-{SEQ:4}', complaint: 'TKT-{SEQ:5}', agent: 'AG-{SEQ:4}', package: 'PKG-{SEQ:4}', sale: 'UTS-{YY}{MM}-{SEQ:4}'
   },
   leads: { sla_minutes: 15, auto_reassign: true, max_reassign: 3, duplicate_days: 90, spam_words: ['viagra', 'casino', 'crypto investment', 'seo services', 'backlinks', 'loan offer'], default_team_id: null, api_key: '',
     source_scores: { Referral: 20, 'Repeat Customer': 20, 'Walk-in': 18, Phone: 16, Website: 14, WhatsApp: 14, 'Google Ads': 12, 'Facebook Ads': 9, 'Instagram Ads': 9, Email: 11, 'B2B Agent': 15, Marketplace: 7, 'Landing Page': 12, 'Bulk Upload': 5 } },

@@ -8,6 +8,7 @@ import { crud } from './crud.js';
 import { open, authed } from './routes/auth.js';
 import { r as sales } from './routes/sales.js';
 import { r as bookings } from './routes/bookings.js';
+import { r as sale } from './routes/sale.js';
 import { r as comms } from './routes/comms.js';
 import { r as admin } from './routes/admin.js';
 import { pub, page } from './routes/public.js';
@@ -34,7 +35,7 @@ export function createApp() {
   app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   app.use('/api/auth', open);
   app.use('/api/portal', portals);
-  app.use('/api', requireStaff, authed, admin, sales, bookings, comms);
+  app.use('/api', requireStaff, authed, admin, sales, bookings, sale, comms);
   app.use('/api/r', crud);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 

@@ -25,7 +25,7 @@ export function taxScope(destinations = [], branch_id) {
   for (const n of destinations) { const d = row('destinations', 'WHERE lower(name)=lower(?)', n); if (d?.country && d.country.toLowerCase() !== home) return 'international'; }
   return 'domestic';
 }
-export const taxRules = (scope, region) => rows('tax_rules', 'WHERE active=1').filter(r => (!r.scope || r.scope === 'all' || r.scope === scope) && (!r.region || !region || r.region.toLowerCase() === String(region).toLowerCase()) && (!r.applies_to || r.applies_to === 'packages'));
+export const taxRules = (scope, region) => rows('tax_rules', 'WHERE active=1').filter(r => (!r.scope || r.scope === 'all' || r.scope === scope) && (!r.region || !region || r.region.toLowerCase() === String(region).toLowerCase()) && (!r.applies_to || ['packages', 'all'].includes(r.applies_to)));
 
 export function priceItinerary(it) {
   const rules = it.tax_mode === 'none' ? [] : taxRules(it.tax_scope || taxScope(it.destinations, it.branch_id), homeOf(it.branch_id));
@@ -50,11 +50,12 @@ function normaliseService(s, d, j, it) {
     const date = it.start_date ? addDays(it.start_date, j) : null;
     const q = quoteService({ type: out.type, ref_id: out.ref_id, params: out.params, date, end_date: date && out.type === 'hotel' ? addDays(date, Number(out.params?.nights) || 1) : null, pax: it });
     out.cost = q.cost; out.currency = q.currency; out.supplier_id ??= q.supplier_id;
+    if (q.markup_value !== undefined && !out.markup_type) { out.markup_type = q.markup_type; out.markup_value = q.markup_value; }
   }
   out.cost = round2(out.cost);
   return out;
 }
-export const blankOption = (nights, name = 'Option A') => ({ id: uid(), name, days: Array.from({ length: (Number(nights) || 3) + 1 }, (_, i) => ({ id: uid(), day: i + 1, title: i === 0 ? 'Arrival' : i === Number(nights) ? 'Departure' : `Day ${i + 1}`, city: '', description: '', meals: [], services: [] })) });
+export const blankOption = (nights, name = 'Option A') => ({ id: uid(), name, days: Array.from({ length: (Number(nights ?? 3) || 0) + 1 }, (_, i) => ({ id: uid(), day: i + 1, title: i === 0 ? 'Arrival' : i === Number(nights) ? 'Departure' : `Day ${i + 1}`, city: '', description: '', meals: [], services: [] })) });
 const freshIds = options => (options || []).map(o => ({ ...o, id: uid(), days: (o.days || []).map(d => ({ ...d, id: uid(), services: (d.services || []).map(s => ({ ...s, id: uid() })) })) }));
 
 // Moves every inventory-priced service to the trip dates and party size.
@@ -138,7 +139,7 @@ function checkPrice(it, prices, user) {
   if (!prices.some(p => p.sell > 0)) throw bad('Add at least one priced service first');
   for (const b of breaches(it, prices)) gate({ ...b, entity: 'itineraries', entity_id: it.id, user });
 }
-onDecision.discount = onDecision.low_margin = (a, ok, user) => { const it = get('itineraries', a.entity_id); activity('approval', `${a.title}: ${ok ? 'approved' : 'rejected'} by ${user.name}`, { query_id: it?.query_id, customer_id: it?.customer_id }, { user_id: user.id }); };
+onDecision.discount = onDecision.low_margin = (a, ok, user) => { if (a.entity === 'sales') { if (get('sales', a.entity_id)?.status === 'waiting') update('sales', a.entity_id, { status: ok ? 'approved' : 'rejected' }); return; } if (a.entity !== 'itineraries') return; const it = get('itineraries', a.entity_id); activity('approval', `${a.title}: ${ok ? 'approved' : 'rejected'} by ${user.name}`, { query_id: it?.query_id, customer_id: it?.customer_id }, { user_id: user.id }); };
 
 // ── Sharing ─────────────────────────────────────────────────────
 export function shareItinerary(id, { channels = [], message, expires_at, password, clear_password } = {}, user) {

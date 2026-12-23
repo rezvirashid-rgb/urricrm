@@ -8,6 +8,7 @@ import { emit } from './events.js';
 import { deleteFile } from './files.js';
 import { normPhone, normEmail, sendMessage } from './comms.js';
 import { BASE_URL } from './config.js';
+import { ticketAdded, visaMoved } from './orders.js';
 
 // ── Staff ───────────────────────────────────────────────────────
 const roleGuard = (roleId, me) => {
@@ -86,11 +87,11 @@ hook('trip_issues', { beforeCreate: (d, req) => ({ status: 'open', severity: 'me
 hook('visa_applications', {
   beforeCreate(d) { const r = d.requirement_id && get('visa_requirements', d.requirement_id), b = d.booking_id && get('bookings', d.booking_id); return { status: 'documents_pending', currency: r?.currency || setting('company').base_currency, ...d, customer_id: d.customer_id || b?.customer_id, country: d.country || r?.country, visa_type: d.visa_type || r?.visa_type, fee: d.fee ?? r?.fee, service_charge: d.service_charge ?? r?.service_charge, checklist: d.checklist?.length ? d.checklist : (r?.documents || []).map(label => ({ label, done: false })) }; },
   beforeUpdate(d, old) { if (d.status === 'submitted' && old.status !== 'submitted') d.submitted_on = d.submitted_on || localDate(); if (['approved', 'rejected'].includes(d.status) && old.status !== d.status) d.decided_on = d.decided_on || localDate(); if (d.appointment_at && d.appointment_at !== old.appointment_at) d.appointment_reminded = false; return d; },
-  afterUpdate(v, old, req) { if (v.status !== old.status) { activity('visa', `${v.country} visa: ${v.status.replace(/_/g, ' ')}`, { booking_id: v.booking_id, customer_id: v.customer_id }, { user_id: req.user.id }); const c = get('customers', v.customer_id); if (c && ['submitted', 'approved', 'rejected'].includes(v.status)) sendMessage({ channel: 'whatsapp', to: c.mobile, body: `Hi {{first_name}}, your ${v.country} visa application is now: ${v.status}.${v.visa_no ? ` Visa no. ${v.visa_no}` : ''}\n{{company}}`, links: { customer_id: c.id, booking_id: v.booking_id }, automatic: true, quiet: true }); if (v.traveller_id && v.status === 'approved') { const t = get('travellers', v.traveller_id); if (t) update('travellers', t.id, { visa_records: [...(t.visa_records || []), { country: v.country, type: v.visa_type, number: v.visa_no, valid_to: v.valid_to }] }); } } }
+  afterUpdate(v, old, req) { visaMoved(v, req.user); if (v.status !== old.status) { activity('visa', `${v.country} visa: ${v.status.replace(/_/g, ' ')}`, { booking_id: v.booking_id, customer_id: v.customer_id }, { user_id: req.user.id }); const c = get('customers', v.customer_id); if (c && ['submitted', 'approved', 'rejected'].includes(v.status)) sendMessage({ channel: 'whatsapp', to: c.mobile, body: `Hi {{first_name}}, your ${v.country} visa application is now: ${v.status}.${v.visa_no ? ` Visa no. ${v.visa_no}` : ''}\n{{company}}`, links: { customer_id: c.id, booking_id: v.booking_id }, automatic: true, quiet: true }); if (v.traveller_id && v.status === 'approved') { const t = get('travellers', v.traveller_id); if (t) update('travellers', t.id, { visa_records: [...(t.visa_records || []), { country: v.country, type: v.visa_type, number: v.visa_no, valid_to: v.valid_to }] }); } } }
 });
 hook('tickets', {
-  beforeCreate: d => ({ status: 'issued', kind: 'flight', currency: setting('company').base_currency, passengers: [], ...d }),
-  afterCreate(t, req) { if (t.booking_id) activity('ticket', `Ticket added: ${t.carrier || ''} ${t.number || ''} ${t.from_place || ''} → ${t.to_place || ''}`, { booking_id: t.booking_id }, { user_id: req.user.id, body: t.pnr ? `PNR ${t.pnr}` : '' }); },
+  beforeCreate(d) { const s = d.service_id && get('booking_services', d.service_id); if (d.service_id && s?.booking_id !== Number(d.booking_id)) throw bad('This service belongs to another booking'); return { status: 'issued', kind: 'flight', currency: setting('company').base_currency, passengers: [], ...d, supplier_id: d.supplier_id || s?.supplier_id }; },
+  afterCreate(t, req) { ticketAdded(t, req.user); if (t.booking_id) activity('ticket', `Ticket added: ${t.carrier || ''} ${t.number || ''} ${t.from_place || ''} → ${t.to_place || ''}`, { booking_id: t.booking_id }, { user_id: req.user.id, body: t.pnr ? `PNR ${t.pnr}` : '' }); },
   afterUpdate(t, old, req) {
     const at = s => (s ? String(s).replace('T', ' ').slice(0, 16) : '');
     if (t.booking_id && (t.departs_at !== old.departs_at || t.arrives_at !== old.arrives_at)) {

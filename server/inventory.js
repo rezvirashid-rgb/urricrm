@@ -80,7 +80,7 @@ export function quoteService({ type, ref_id, params = {}, date, end_date, pax = 
     if (left < heads) w.push(`Only ${left} block seats left`);
     return out({ cost: (b.cost || 0) * heads, available: left >= heads, currency: b.currency || base, supplier_id: b.supplier_id, title: `${b.airline} ${b.flight_no} · ${b.from_place} → ${b.to_place}`, details: `${heads} seats`, params: { ...p, seats: heads } });
   }
-  if (type === 'visa' && ref_id) { const v = need('visa_requirements', ref_id); if (!v) return out({}); return out({ cost: ((v.fee || 0) + (v.service_charge || 0)) * (heads + infants), currency: v.currency || base, title: `${v.country} visa`, details: [v.visa_type, `${heads + infants} applications`, v.processing_days && `about ${v.processing_days} days`].filter(Boolean).join(' · '), ...(v.fee || v.service_charge ? {} : { warnings: ['No visa fee is set yet. Add it under Visa rules.'] }) }); }
+  if (type === 'visa' && ref_id) { const v = need('visa_requirements', ref_id); if (!v) return out({}); const own = v.fee && v.service_charge ? { markup_type: 'percent', markup_value: Math.round(v.service_charge / v.fee * 1e6) / 1e4 } : {}; /* our own charge is profit, not cost */ return out({ ...own, cost: (v.fee || v.service_charge || 0) * (heads + infants), currency: v.currency || base, title: `${v.country} visa`, details: [v.visa_type, `${heads + infants} applications`, v.processing_days && `about ${v.processing_days} days`].filter(Boolean).join(' · '), ...(v.fee || v.service_charge ? {} : { warnings: ['No visa fee is set yet. Add it under Visa rules.'] }) }); }
   if (type === 'insurance' && ref_id) {
     const i = need('insurance_plans', ref_id); if (!i) return out({});
     const days = Number(p.days) || (date && end_date ? daysBetween(date, end_date) + 1 : 7), slab = [...(i.premiums || [])].sort((a, b) => a.max_days - b.max_days).find(x => days <= x.max_days) || i.premiums?.at(-1);
@@ -92,7 +92,7 @@ export function quoteService({ type, ref_id, params = {}, date, end_date, pax = 
 
 // ── Stock control for booked services ───────────────────────────
 export function holdInventory(s) {
-  if (s.inventory_held || !s.ref_id) return false;
+  if (s.inventory_held || !s.ref_id || s.params?.no_hold) return false; // bought from another vendor, not from our own stock
   if (s.type === 'hotel' && s.params?.room_type_id && s.date) {
     const n = Number(s.params.rooms) || 1, nights = nightsOf(s.date, s.end_date);
     if (!nights.every(d => { const a = roomsLeft(s.params.room_type_id, d); return a.state === 'available' && a.left >= n; })) return false;

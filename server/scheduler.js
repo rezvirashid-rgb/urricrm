@@ -9,7 +9,7 @@ import { activity, notify, managersOf, usersWithRole, audit } from './core.js';
 import { emit, runTrigger, runWorkflow } from './events.js';
 import { autoAssign } from './sales.js';
 import { dispatch, sendMessage, receiveMessage } from './comms.js';
-import { refreshBooking, promoteWaitlist, supplierMessage, allocationFields } from './bookings.js';
+import { refreshBooking, promoteWaitlist, supplierMessage, allocationFields, isTrip } from './bookings.js';
 import { cfg, live, sendEmail } from './integrations.js';
 import { runCampaign, advanceSequences } from './marketing.js';
 import { runReport, exportTable, staffStats } from './reports.js';
@@ -91,6 +91,7 @@ export const steps = {
     const t = localDate();
     for (const b of rows('bookings', "WHERE status NOT IN ('cancelled','completed') AND start_date<=?", addDays(t, 7))) {
       const ctx = { booking_id: b.id, query_id: b.query_id, customer_id: b.customer_id }, d = daysBetween(t, b.start_date);
+      if (!isTrip(b)) { if (d <= 0) refreshBooking(b.id); continue; }
       if (d >= 0 && d <= 7 && d > 1 && !b.travel_kit_sent && b.payment_status !== 'pending') { update('bookings', b.id, { travel_kit_sent: true }); run("UPDATE checklist_items SET done=1, done_at=? WHERE booking_id=? AND label='Travel kit sent'", now(), b.id); emit('trip.7_days', ctx); }
       if (d >= 0 && d <= 1 && !b.day_before_sent && b.payment_status !== 'pending') { update('bookings', b.id, { day_before_sent: true }); emit('trip.1_day', { ...ctx, extra: allocationFields(row('allocations', 'WHERE booking_id=? ORDER BY date_from', b.id)) }); }
       if (d <= 0) refreshBooking(b.id);

@@ -14,7 +14,7 @@ const on = r => r && r.active !== false && r.active !== 0;
 const partyOf = d => ({ adults: int(d.adults, 1, 40, 2), children: int(d.children, 0, 20, 0), infants: int(d.infants, 0, 10, 0) });
 function checkDate(d) { if (!isDate(d) || d < localDate()) throw bad('Choose a date from today onwards'); return d; }
 // A place without its own destination takes it from a hotel or activity in the same city, so the right tax applies.
-function destinationOf(rec) {
+export function destinationOf(rec) {
   const id = rec.destination_id || row('hotels', 'WHERE lower(city)=lower(?) AND destination_id IS NOT NULL', rec.city || '')?.destination_id || row('sightseeing', 'WHERE lower(city)=lower(?) AND destination_id IS NOT NULL', rec.city || '')?.destination_id;
   return get('destinations', id)?.name || rec.city || 'Custom';
 }
