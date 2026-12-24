@@ -20,7 +20,7 @@ export function quoteChange(b, d) {
   if (d.kind === 'other') return { kind: 'other', priced: false, currency: b.currency };
   if (left < (Number(R.min_days) || 0)) return { kind: d.kind, priced: false, currency: b.currency, note: `Less than ${R.min_days} days before travel, so we check it by hand.` };
   if (d.kind === 'date' && (!isDate(d.start_date) || d.start_date <= localDate())) throw bad('Choose a date in the future'); if (d.kind === 'date' && d.start_date === b.start_date) throw bad('This is already the date of your trip');
-  if (d.kind === 'people' && !(heads(d).adults >= 1 && heads(d).adults <= 200)) throw bad('Enter how many people travel');
+  if (d.kind === 'people' && !(heads(d).adults >= 1 && heads(d).adults <= 200)) throw bad('Enter how many people travel'); if (d.kind === 'people' && ['adults', 'children', 'infants'].every(k => heads(d)[k] === (b[k] || 0))) throw bad('This is already the number of travellers');
   if (b.kind === 'services' || b.departure_id) return { kind: d.kind, priced: false, currency: b.currency, note: 'We check this with each supplier and send you the price.' };
   const fee = round2(b.grand_total * (Number(R.change_fee_pct) || 0) / 100), r = amendBooking(b.id, { ...(d.kind === 'date' ? { start_date: d.start_date } : heads(d)), fee }, null, true);
   return { kind: d.kind, priced: true, currency: b.currency, old_total: r.old_total, new_total: r.new_total, delta: r.delta, fee, notes: r.warnings.length ? ['Some prices must be confirmed by the supplier.'] : [] };

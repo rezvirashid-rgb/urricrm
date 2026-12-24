@@ -92,3 +92,4 @@ input.amt{width:120px!important;text-align:right}.vpick .list{max-height:210px;o
 .tabs.sub{border:0;gap:6px;margin-top:-6px}.tabs.sub button{border:1px solid var(--line2);border-radius:99px;min-height:34px;padding:4px 13px}.tabs.sub button[aria-selected=true]{background:var(--tint);border-color:var(--brand)}
 .ready{list-style:none;margin:0;padding:0;display:grid;gap:7px}.ready li{display:flex;gap:9px;align-items:flex-start}.ready svg{flex:none;margin-top:3px}.ready .ok svg{color:var(--good)}.ready .todo svg{color:var(--warn)}.ready .stop svg{color:var(--bad)}.ready small{display:block;color:var(--ink3)}.ready .stop small{color:var(--bad)}.ready b{font-weight:500}
 .payers{display:grid;gap:10px}.payer{display:grid;grid-template-columns:1.4fr 1fr 1fr 1.3fr auto;gap:10px;align-items:end}@media(max-width:760px){.payer{grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:10px;padding:10px}}
+.acts+h3{margin-top:18px}

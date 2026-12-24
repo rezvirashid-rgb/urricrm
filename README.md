@@ -81,6 +81,9 @@ Your data stays. To load the newest demo data instead, run `npm run reset` befor
 - **Passports we hold** (Visa and insurance): where each passport is, with receipts.
 - **Drivers and guides** (Transport): **Job page** gives each one a private link. **Send job** on a booking sends it by WhatsApp.
 - **Company customers** (the customer page): set the credit limit and days to pay, use **Bill to a company** on a booking, and take one payment for many.
+- **Vendor accounts** (Finance): what you owe by currency, many bills in one payment run, credits due back, and statement checks. **Ask vendors** gets prices from several vendors at once.
+- **Before the trip** (each booking): split the payment, use a payment plan, check slips, see what is missing before travel, and answer change requests. **Finance > Payment slips** and **Operations > Ready to travel** show all of them.
+- **Features** (Settings): switch off what you do not use.
 - **Website visa pages**: switch on **Show on the website** for each visa rule you have checked.
 
 ## Selling it to other agencies

@@ -50,6 +50,8 @@ Runs on `/console`. Needs `npm run saas`.
 - Send each driver and guide their job, and see them accept, set off, pick up and finish.
 - Get trip problems at once, from staff or straight from the driver.
 - Print the day sheet.
+- **Ready to travel** lists every trip leaving soon with what is still missing.
+- **Change requests** holds what customers and agents asked for, with the price they saw.
 
 ## Finance
 
@@ -65,6 +67,8 @@ Runs on `/console`. Needs `npm run saas`.
 - Follow money a vendor owes back: received, taken off another bill, or written off.
 - Upload a vendor's statement and see every line that differs.
 - Get a warning when a sent quotation loses profit because a rate moved.
+- **Payment slips**: check a slip against the bank, then accept or refuse it. The same slip sent twice is pointed out.
+- Payment plans, own dates and amounts, and a late fee that is suggested, never added alone.
 
 ## Marketing
 
@@ -84,6 +88,8 @@ Signs in at `/agent`.
 - Buy packages and single services at agent prices, under their own name and colours.
 - Pay from a wallet or on credit, and download statements and invoices.
 - Add their own sub-agents.
+- Send a bank slip for a booking or a wallet deposit, and see when it is recorded.
+- See what is still missing before travel, and ask for a change with the price shown first.
 
 ## Supplier or vendor
 
@@ -92,7 +98,8 @@ Signs in at `/supplier`.
 - Confirm or refuse booking requests, and upload vouchers.
 - Keep hotel room availability up to date.
 - Send their prices, which are used once the agency approves them.
-- See their bills and what they have been paid.
+- See their account: bills, payments and credits in their own currency. Send a bill.
+- Answer price requests, here or from a private link.
 
 ## Customer and traveller
 
@@ -103,6 +110,11 @@ Uses the website, and signs in at `/portal`.
 - See bookings, pay, download invoices and vouchers, and upload documents.
 - Open the travel kit with flights, driver and emergency numbers.
 - Send a request, leave feedback, and see where their passport is.
+- See what is ready and what is missing: names, passport, visa, tickets, insurance, payment and terms.
+- Split the price between people. Each one pays their own part from a private link.
+- Send a bank or bKash slip after paying outside the website.
+- Ask for a new date, more or fewer people, or to cancel, and see the price first. Nothing changes until staff confirm.
+- Read and sign the booking terms online.
 
 ## Company that sends staff to travel
 
@@ -127,5 +139,4 @@ Opens a private link on the phone. No password, no app.
 - No link to accounting software. Data leaves as CSV or PDF.
 - No payroll.
 - Screens are mainly in English. Other languages cover menus and common buttons.
-- Customers cannot change dates or cancel a booking by themselves. They send a request.
 - Vendors add prices one at a time in the portal. A whole price list is imported by staff.
