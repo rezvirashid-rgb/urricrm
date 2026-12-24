@@ -1,5 +1,7 @@
 // Everything that happens on its own: timers, reminders, expiries, campaigns, digests, backups.
 import { watchAccounts } from './money.js';
+import { watchVendors, watchQuotes } from './vendorfinance.js';
+import { watchRfqs } from './rfq.js';
 import { watchPassports } from './passports.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +13,7 @@ import { SAAS } from './config.js';
 import { outside } from './net.js';
 import { P, listAgencies, inAgency } from './platform/index.js';
 import { daily, checkOpen } from './platform/billing.js';
-import { activity, notify, managersOf, usersWithRole, audit } from './core.js';
+import { activity, notify, managersOf, usersWithRole, audit, featureOn } from './core.js';
 import { emit, runTrigger, runWorkflow } from './events.js';
 import { autoAssign } from './sales.js';
 import { dispatch, sendMessage, receiveMessage } from './comms.js';
@@ -73,6 +75,8 @@ export const steps = {
     }
   },
   accounts() { watchAccounts(hour()); },
+  rfqs() { if (featureOn('rfq') && hour() >= 8) watchRfqs(); },
+  vendors() { if (featureOn('vendor_finance') && hour() >= 8) { watchVendors(); watchQuotes(); } },
   passports() { watchPassports(onceOnly); },
   seatHolds() { for (const s of rows('departure_seats', "WHERE status='hold' AND hold_until<=?", now())) { update('departure_seats', s.id, { status: 'released' }); audit(null, 'release', 'departures', s.departure_id, `Seat hold expired: ${s.name || ''} (${s.seats})`); promoteWaitlist(s.departure_id); } },
   payments() {

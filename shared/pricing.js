@@ -32,10 +32,12 @@ export function priceOption(option, trip, rates = {}, taxRules = []) {
   const cur = trip.currency;
   const services = optionServices(option).map(s => {
     const cost = r2(convertWith(rates, s.cost, s.currency || cur, cur));
+    // Costs in another currency are marked up a little more, so a moving rate does not eat the profit.
+    const from = rates._risk && s.currency && s.currency !== cur ? cost * (1 + num(rates._risk) / 100) : cost;
     let sell;
     if (s.sell_fixed !== undefined && s.sell_fixed !== null && s.sell_fixed !== '') sell = num(s.sell_fixed);
-    else if (s.markup_value !== undefined && s.markup_value !== null && s.markup_value !== '') sell = applyMarkup(cost, s.markup_type || 'percent', s.markup_value);
-    else sell = isFlat(trip.markup_type) ? cost : applyMarkup(cost, 'percent', trip.markup_value);
+    else if (s.markup_value !== undefined && s.markup_value !== null && s.markup_value !== '') sell = applyMarkup(from, s.markup_type || 'percent', s.markup_value);
+    else sell = isFlat(trip.markup_type) ? from : applyMarkup(from, 'percent', trip.markup_value);
     sell = r2(sell);
     return { id: s.id, type: s.type, title: s.title, day: s.day, cost, sell, margin: r2(sell - cost) };
   });
@@ -117,9 +119,9 @@ export function spread(amount, weights) {
 export const mergeTaxes = list => { const m = new Map(); for (const t of list) { const k = `${t.name}|${t.rate}`, x = m.get(k); if (x) x.amount = r2(x.amount + t.amount); else m.set(k, { ...t }); } return [...m.values()].filter(t => t.amount); };
 
 // The price a rule gives. Fees passed on at cost carry no percentage mark-up.
-export function rulePrice({ cost, pass = 0, qty = 1 }, rule) {
+export function rulePrice({ cost, pass = 0, qty = 1 }, rule, cushion = 0) {
   const add = !rule ? 0 : isFlat(rule.markup_type) ? num(rule.markup_value) * qty : (cost - pass) * num(rule.markup_value) / 100;
-  return r2(cost + Math.max(add, num(rule?.min_profit)));
+  return r2(cost + num(cushion) + Math.max(add, num(rule?.min_profit)));
 }
 
 // Prices the lines of a sale. Each line keeps its own discount share, tax and total, so one line can change without the others.

@@ -9,11 +9,11 @@ import { gate, onDecision } from './approvals.js';
 import { emit } from './events.js';
 import { advanceStage, rescore } from './sales.js';
 import { quoteService } from './inventory.js';
-import { createBooking } from './bookings.js';
+import { createBooking, netOf } from './bookings.js';
 import { sendMessage, mergeContext } from './comms.js';
 
 export const uid = () => crypto.randomBytes(6).toString('hex');
-export const ratesMap = () => Object.fromEntries([...rows('currencies').map(c => [c.code, c.rate || 1]), [setting('company').base_currency, 1]]);
+export const ratesMap = () => Object.fromEntries([...rows('currencies').map(c => [c.code, c.rate || 1]), [setting('company').base_currency, 1], ['_risk', Number(setting('sales').rate_margin_pct) || 0]]);
 
 // Domestic or international decides which tax rules apply.
 // The country whose taxes apply: the branch that sells the trip, or the company's own.
@@ -250,7 +250,7 @@ function convertQuote(id, user) {
   let cust = q.customer_id;
   if (!cust) throw bad('Link this quotation to a customer first');
   const price = new Map(s.price.services.map(x => [x.id, x]));
-  const services = optionServices(s.option).map(x => { const date = addDays(start, x.day - 1); return { day: x.day, type: x.type, title: x.title, details: x.details, city: x.city, date, end_date: x.type === 'hotel' ? addDays(date, Number(x.params?.nights) || 1) : date, supplier_id: x.supplier_id, ref_id: x.ref_id, params: x.params || {}, cost: price.get(x.id)?.cost || 0, sell: price.get(x.id)?.sell || 0, notes_customer: x.notes_customer, notes_internal: x.notes_internal }; });
+  const services = optionServices(s.option).map(x => { const date = addDays(start, x.day - 1); return { day: x.day, type: x.type, title: x.title, details: x.details, city: x.city, date, end_date: x.type === 'hotel' ? addDays(date, Number(x.params?.nights) || 1) : date, supplier_id: x.supplier_id, ref_id: x.ref_id, params: x.params || {}, cost: price.get(x.id)?.cost || 0, ...netOf(x, q.currency), sell: price.get(x.id)?.sell || 0, notes_customer: x.notes_customer, notes_internal: x.notes_internal }; });
   return createBooking({ query_id: q.query_id, quote_id: q.id, itinerary_id: q.itinerary_id, customer_id: cust, agent_id: q.agent_id, owner_id: q.owner_id, branch_id: q.branch_id, title: q.title, destinations: s.destinations, source: 'quote', start_date: start, end_date: addDays(start, Math.max(0, s.option.days.length - 1)), adults: s.adults, children: s.children, infants: s.infants, currency: q.currency, sell_total: q.sell_total, discount: q.discount, taxes: q.taxes, tax_total: q.tax_total, grand_total: q.grand_total, services, snapshot: { option: s.option, inclusions: s.inclusions, exclusions: s.exclusions, terms: q.terms, cover_image: s.cover_image, language: s.language } }, user);
 }
 export function compareQuotes(ids) {

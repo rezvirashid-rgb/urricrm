@@ -28,6 +28,6 @@ r.post('/money/accounts/:id/close', ...add, (req, res) => res.status(201).json(c
 r.post('/money/accounts/:id/reopen', ...edit, need('finance', 'delete'), (req, res) => { reopen(acc(req), req.user); res.json({ ok: true }); });
 r.delete('/money/moves/:id', ...edit, (req, res) => { const m = must(get('money_moves', req.params.id), 'Entry'); acc(req, m.account_id); undo(m, req.user); res.json({ ok: true }); });
 r.post('/money/assign', ...edit, (req, res) => {
-  const { source_type: t, source_id, account_id } = req.body; if (!['payments', 'supplier_payments', 'expenses', 'commissions', 'wallet_tx'].includes(t)) throw bad('Choose the payment'); const a = acc(req, account_id);
+  const { source_type: t, source_id, account_id } = req.body; if (!['payments', 'supplier_payments', 'vendor_credit_uses', 'expenses', 'commissions', 'wallet_tx'].includes(t)) throw bad('Choose the payment'); const a = acc(req, account_id);
   const rec = must(get(t, source_id), 'Payment'); place(t, rec, { account_id: a.id, user: req.user }); audit(req, 'assign', 'money_accounts', a.id, `Put a payment on ${a.name}`); res.json({ ok: true });
 });

@@ -12,7 +12,7 @@ const LOCKED = {
   queries: ['ref', 'merged_into', 'duplicate_of', 'stage_since', 'first_response_at', 'sla_due_at', 'escalation_level', 'closed_at', 'score', 'temperature'],
   customers: ['ref', 'loyalty_points', 'referral_code', 'anonymised'], agents: ['ref', 'wallet_balance', 'status'], leaves: ['status', 'approver_id'],
   itineraries: ['ref', 'share_token', 'share_password', 'shared_at', 'accepted_option', 'version', 'status', 'reminder_sent'], packages: ['version', 'views', 'code'],
-  supplier_bills: ['paid', 'status'], air_blocks: ['sold'], allotments: ['used'], promo_codes: ['used'], visa_applications: [], complaints: ['ref', 'escalated', 'closed_at'], campaigns: ['status', 'sent', 'total', 'sent_at'],
+  supplier_bills: ['paid', 'status', 'claimed', 'claimed_at', 'fx_rate'], air_blocks: ['sold'], allotments: ['used'], promo_codes: ['used'], visa_applications: [], complaints: ['ref', 'escalated', 'closed_at'], campaigns: ['status', 'sent', 'total', 'sent_at'],
   users: ['twofa_enabled', 'must_change_password', 'last_seen_at'], landing_pages: ['views', 'submissions'], roles: ['system'], tasks: ['reminded', 'overdue_alerted'], bank_transactions: ['matched_type', 'matched_id', 'status'], workflows: ['runs', 'last_run_at']
 };
 // For these, only the listed columns can be edited through the generic endpoint.

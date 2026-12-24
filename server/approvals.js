@@ -37,7 +37,7 @@ export function decide(id, user, approve, note) {
   if (a.requested_by && a.requested_by !== user.id) notify(a.requested_by, 'approval', `${approve ? 'Approved' : 'Rejected'}: ${a.title}`, note || `By ${user.name}`, linkFor(a));
   return get('approvals', id);
 }
-export const linkFor = a => ({ itineraries: `/itineraries/${a.entity_id}`, quotes: `/quotes/${a.entity_id}`, bookings: `/bookings/${a.entity_id}`, refunds: a.booking_id ? `/bookings/${a.booking_id}` : '/finance', leaves: '/tracking?tab=leaves', sales: `/sale?id=${a.entity_id}`, booking_services: `/bookings/${a.booking_id}?tab=services` }[a.entity] || '/approvals');
+export const linkFor = a => ({ itineraries: `/itineraries/${a.entity_id}`, quotes: `/quotes/${a.entity_id}`, bookings: `/bookings/${a.entity_id}`, refunds: a.booking_id ? `/bookings/${a.booking_id}` : '/finance', leaves: '/tracking?tab=leaves', sales: `/sale?id=${a.entity_id}`, pay_runs: `/finance/runs/${a.entity_id}`, booking_services: `/bookings/${a.booking_id}?tab=services` }[a.entity] || '/approvals');
 
 // Lets an action through once, or asks for approval and stops it.
 // `key` describes what was approved, so changing the figures asks again.

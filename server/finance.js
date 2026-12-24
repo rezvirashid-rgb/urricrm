@@ -1,5 +1,5 @@
 // Payments, refunds, payables, commissions, incentives, ageing, reconciliation and accounting exports.
-import { get, insert, update, row, rows, val, all, run, now, tx, setting, nextNumber, addDays, daysBetween, localDate, round2, rateOf, convert, clock, ymd } from './db.js';
+import { get, insert, update, row, rows, val, all, run, now, tx, setting, nextNumber, addDays, daysBetween, localDate, round2, rateOf, rateOn, convert, clock, ymd } from './db.js';
 import { activity, audit, notify, usersWithRole, bad, must } from './core.js';
 import { hook } from './crud.js';
 import { emit } from './events.js';
@@ -7,8 +7,20 @@ import { refreshBooking, ensurePaymentLink, bookingProfit, sendSupplierRequests,
 import { requestApproval, onDecision } from './approvals.js';
 import { checkoutPaid } from './integrations.js';
 import { esc } from './html.js';
-import { placeNew, place, unplace, ensureAccounts, accountFor } from './money.js';
+import { placeNew, place, unplace, ensureAccounts, accountFor, NO_CASH } from './money.js';
 import { onTotal } from '../shared/pricing.js';
+
+// What a payment was really worth on the day, against the rate the booking or bill was made at. In your own currency.
+// `diff` is what more came in, or what more went out. An amount taken from or added to the account is exact, so it wins over any rate.
+export function realRate({ amount, currency, booked, paid, rate, date, mode, account_id, account_amount, branch_id }) {
+  const acc = account_id ? must(get('money_accounts', account_id), 'Account') : accountFor(mode, branch_id, paid?.currency || currency), exact = Number(account_amount);
+  if (account_amount && !(exact > 0)) throw bad('Check the amount on the account');
+  let local = paid && paid.currency !== currency ? { amount: round2(paid.amount), currency: paid.currency } : null, r = null;
+  if (exact > 0 && acc && acc.currency !== currency) local = { amount: round2(exact), currency: acc.currency }; else if (Number(rate) > 0 && currency !== setting('company').base_currency) r = Number(rate);
+  if (NO_CASH[1] === mode) return { rate: booked, diff: 0, local: null };
+  const worth = local && !r ? local.amount * rateOn(local.currency, date) : amount * (r || rateOn(currency, date));
+  return { rate: amount ? worth / amount : booked, diff: round2(worth - amount * booked), local };
+}
 
 // ── Money in ────────────────────────────────────────────────────
 export function recordPayment(d, user) {
@@ -18,12 +30,13 @@ export function recordPayment(d, user) {
   const b = d.booking_id && must(get('bookings', d.booking_id), 'Booking');
   if (b?.status === 'cancelled') throw bad('This booking is cancelled');
   const currency = b?.currency || d.currency || setting('company').base_currency;
-  const given = d.currency && b && d.currency !== b.currency ? convert(amount, d.currency, b.currency) : amount;
+  const foreign = d.currency && b && d.currency !== b.currency, given = !foreign ? amount : Number(d.credited) > 0 ? round2(d.credited) : round2(amount * rateOn(d.currency, d.date) / rateOn(b.currency, d.date));
+  const fx = realRate({ amount: given, currency, booked: b?.fx_rate || rateOf(currency), paid: { amount, currency: d.currency || currency }, date: d.date, mode: d.mode, account_id: d.account_id, account_amount: d.account_amount, branch_id: b?.branch_id || user?.branch_id });
   if (b && given > round2(b.grand_total - (b.paid_total || 0)) + 1) throw bad(`Only ${round2(b.grand_total - (b.paid_total || 0))} ${b.currency} is outstanding on this booking`);
   if (d.date && d.date > localDate()) throw bad('The payment date cannot be in the future');
   const p = tx(() => {
     if (d.gateway_id) { const same = row('payments', 'WHERE gateway_id=?', d.gateway_id); if (same) return { ...same, __dup: true }; }
-    const pay = insert('payments', { ref: nextNumber('receipt'), direction: 'in', booking_id: b?.id, customer_id: b?.customer_id || d.customer_id, agent_id: b?.agent_id || d.agent_id, amount: given, currency, fx_rate: b?.fx_rate || rateOf(currency), mode: d.mode, reference: d.reference, gateway: d.gateway, gateway_id: d.gateway_id, status: 'success', date: d.date || localDate(), notes: [d.notes, given !== amount ? `Received ${amount} ${d.currency}` : ''].filter(Boolean).join('. '), reconciled: false, owner_id: b?.owner_id || user?.id, branch_id: b?.branch_id || user?.branch_id, recorded_by: user?.id, payer_name: d.payer_name });
+    const pay = insert('payments', { ref: nextNumber('receipt'), direction: 'in', booking_id: b?.id, customer_id: b?.customer_id || d.customer_id, agent_id: b?.agent_id || d.agent_id, amount: given, currency, fx_rate: b?.fx_rate || rateOf(currency), paid_rate: fx.rate, fx_diff: fx.diff, local_amount: fx.local?.amount, local_currency: fx.local?.currency, mode: d.mode, reference: d.reference, gateway: d.gateway, gateway_id: d.gateway_id, status: 'success', date: d.date || localDate(), notes: [d.notes, given !== amount ? `Received ${amount} ${d.currency}` : ''].filter(Boolean).join('. '), reconciled: false, owner_id: b?.owner_id || user?.id, branch_id: b?.branch_id || user?.branch_id, recorded_by: user?.id, payer_name: d.payer_name });
     placeNew('payments', pay, { account_id: d.account_id, user });
     if (b) {
       let left = given;
@@ -93,13 +106,14 @@ export function requestRefund({ booking_id, amount, reason, keep_price }, user) 
   return get('refunds', r.id);
 }
 onDecision.refund = (a, ok, user) => { update('refunds', a.entity_id, { status: ok ? 'approved' : 'rejected' }); if (ok) notify(usersWithRole('Finance'), 'payment', a.title, 'Approved, ready to pay', `/bookings/${a.booking_id}`); activity('payment', `${a.title}: ${ok ? 'approved' : 'rejected'}`, { booking_id: a.booking_id }, { user_id: user.id }); };
-export function processRefund(id, { mode, reference, account_id }, user) {
+export function processRefund(id, { mode, reference, account_id, account_amount, rate }, user) {
   const r = must(get('refunds', id), 'Refund');
   if (r.status !== 'approved') throw bad(`This refund is ${r.status}`);
   if (!mode) throw bad('Choose how the refund was paid');
   const b = get('bookings', r.booking_id);
   tx(() => {
-    const p = insert('payments', { ref: nextNumber('refund'), direction: 'out', booking_id: r.booking_id, customer_id: r.customer_id, amount: r.amount, currency: r.currency, fx_rate: b.fx_rate, mode, reference, status: 'success', date: localDate(), notes: r.reason, reconciled: false, owner_id: b.owner_id, branch_id: b.branch_id, recorded_by: user.id });
+    const fx = realRate({ amount: r.amount, currency: r.currency, booked: b.fx_rate, rate, mode, account_id, account_amount, branch_id: b.branch_id });
+    const p = insert('payments', { ref: nextNumber('refund'), direction: 'out', booking_id: r.booking_id, customer_id: r.customer_id, amount: r.amount, currency: r.currency, fx_rate: b.fx_rate, paid_rate: fx.rate, fx_diff: round2(-fx.diff), local_amount: fx.local?.amount, local_currency: fx.local?.currency, mode, reference, status: 'success', date: localDate(), notes: r.reason, reconciled: false, owner_id: b.owner_id, branch_id: b.branch_id, recorded_by: user.id });
     placeNew('payments', p, { account_id, user });
     update('refunds', id, { status: 'processed', payment_id: p.id, processed_at: now() });
     update('bookings', b.id, { refunded_total: round2((b.refunded_total || 0) + r.amount), paid_total: round2((b.paid_total || 0) - r.amount) });
@@ -116,13 +130,15 @@ export function processRefund(id, { mode, reference, account_id }, user) {
 }
 
 // ── Payables ────────────────────────────────────────────────────
-export function paySupplier(billId, { amount, mode, reference, date, account_id }, user) {
+export function paySupplier(billId, { amount, mode, reference, date, account_id, account_amount, rate, run_id, credit_id }, user) {
   const b = must(get('supplier_bills', billId), 'Supplier bill'), due = round2(b.amount + (b.tax || 0) - (b.paid || 0)), amt = round2(amount ?? due);
   if (!(amt > 0) || amt > due + 0.01) throw bad(`Only ${due} ${b.currency} is due on this bill`);
   if (!mode) throw bad('Choose how the payment was made');
-  const paid = round2((b.paid || 0) + amt);
+  if (date && date > localDate()) throw bad('The payment date cannot be in the future');
+  if (mode === 'Vendor credit' && !credit_id) throw bad('Use the credit itself, under Vendor credits');
+  const paid = round2((b.paid || 0) + amt), booked = b.fx_rate || rateOf(b.currency), fx = realRate({ amount: amt, currency: b.currency, booked, rate, date, mode, account_id, account_amount, branch_id: get('bookings', b.booking_id)?.branch_id || user.branch_id });
   return tx(() => {
-  const p = insert('supplier_payments', { bill_id: b.id, supplier_id: b.supplier_id, amount: amt, currency: b.currency, fx_rate: b.fx_rate, date: date || localDate(), mode, reference, recorded_by: user.id, reconciled: false });
+  const p = insert('supplier_payments', { bill_id: b.id, supplier_id: b.supplier_id, amount: amt, currency: b.currency, fx_rate: fx.rate, booked_rate: booked, fx_diff: round2(-fx.diff), local_amount: fx.local?.amount, local_currency: fx.local?.currency, date: date || localDate(), mode, reference, run_id, credit_id, recorded_by: user.id, reconciled: false });
   placeNew('supplier_payments', p, { account_id, user });
   audit({ user }, 'payment', 'supplier_bills', b.id, `Paid supplier ${get('suppliers', b.supplier_id)?.name}: ${amt} ${b.currency}`);
   return update('supplier_bills', b.id, { paid, status: paid + 0.01 >= b.amount + (b.tax || 0) ? 'paid' : 'partial' });
@@ -208,8 +224,8 @@ export function profitRows({ from, to, by = 'booking' }, where = '1=1', params =
   for (const b of rows('bookings', `WHERE date(created_at)>=? AND date(created_at)<=? AND ${where} ORDER BY id DESC`, from, to, ...params)) {
     const p = bookingProfit(b), fx = b.fx_rate || 1;
     const k = by === 'booking' ? b.ref : by === 'package' ? get('packages', b.package_id)?.name || 'Custom trips' : by === 'staff' ? get('users', b.owner_id)?.name || 'Online' : by === 'branch' ? get('branches', b.branch_id)?.name || 'None' : b.created_at.slice(0, 7);
-    const r = map.get(k) || { name: k, id: by === 'booking' ? b.id : undefined, bookings: 0, revenue: 0, cost: 0, expenses_total: 0, commission: 0, profit: 0 };
-    r.bookings++; for (const f of ['revenue', 'cost', 'expenses_total', 'commission', 'profit']) r[f] = round2(r[f] + p[f] * fx);
+    const r = map.get(k) || { name: k, id: by === 'booking' ? b.id : undefined, bookings: 0, revenue: 0, cost: 0, expenses_total: 0, commission: 0, exchange: 0, profit: 0 };
+    r.bookings++; for (const f of ['revenue', 'cost', 'expenses_total', 'commission', 'exchange', 'profit']) r[f] = round2(r[f] + p[f] * fx);
     map.set(k, r);
   }
   return [...map.values()].map(r => ({ ...r, margin_pct: r.revenue ? round2(r.profit / r.revenue * 100) : 0 }));
@@ -237,7 +253,7 @@ export function autoMatch() {
 export function matchCandidates(t) {
   const text = `${t.reference || ''} ${t.description || ''}`.toLowerCase(), amt = Math.abs(t.amount), out = [];
   const add = (type, r, label) => {
-    let s = 0;
+    let s = 0; if (r.local_amount && r.local_currency === t.currency) r = { ...r, amount: r.local_amount };
     if (Math.abs(r.amount - amt) < 0.01) s += 2; else return;
     if (r.reference && r.reference.length > 3 && text.includes(r.reference.toLowerCase())) s += 3; else if (r.ref && text.includes(r.ref.toLowerCase())) s += 3;
     const d = Math.abs(daysBetween(r.date, t.date)); if (d <= 3) s += 1; else if (d > 15) return;

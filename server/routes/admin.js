@@ -1,5 +1,6 @@
 // Dashboard, search, staff, tracking, approvals, documents, reports, settings, privacy.
 import express from 'express';
+import { FEATURES } from '../../shared/plans.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { get, insert, update, row, rows, val, run, all, now, setting, setSetting, withLabels, localDate, addDays, meta, tx, decodeRow, round2, minutesFromNow } from '../db.js';
@@ -141,12 +142,13 @@ r.post('/photos', upload.single('files'), (req, res) => {
 });
 
 // ── Settings ────────────────────────────────────────────────────
-const SECTIONS = ['company', 'numbering', 'leads', 'sales', 'payment', 'cancellation_policy', 'terms', 'approvals', 'dropdowns', 'loyalty', 'security', 'chatbot', 'ivr', 'automation', 'website'];
+const SECTIONS = ['company', 'numbering', 'leads', 'sales', 'payment', 'cancellation_policy', 'terms', 'approvals', 'dropdowns', 'loyalty', 'security', 'chatbot', 'ivr', 'automation', 'website', 'features_off'];
 r.get('/settings', need('settings'), (req, res) => res.json({ ...Object.fromEntries(SECTIONS.map(k => [k, k === 'leads' && !can(req.user, 'settings', 'edit') ? { ...setting(k), api_key: '' } : setting(k)])), integrations: describeIntegrations(), base_url: baseUrl(), backups: isAdmin(req.user) ? backups() : [] }));
 r.put('/settings/:key', need('settings', 'edit'), (req, res) => {
   const k = req.params.key, v = req.body.value, old = setting(k); if (!SECTIONS.includes(k)) throw bad('Unknown setting'); if (v === null || typeof v !== typeof old || Array.isArray(v) !== Array.isArray(old)) throw bad('Check the values');
   if (k === 'security') { if (!isAdmin(req.user)) throw forbidden('Only a Super Admin can change security settings'); if ((v.session_timeout_minutes ?? 60) < 5) throw bad('Use a timeout of at least 5 minutes'); if ((v.max_failed_logins ?? 5) < 3) throw bad('Allow at least 3 attempts'); v.ip_allowlist = (v.ip_allowlist || []).map(x => String(x).trim()).filter(Boolean); const wrong = v.ip_allowlist.find(x => !ipRuleOk(x)); if (wrong) throw bad(`"${wrong}" is not a network address`); if (!ipAllowed(clientIp(req), v.ip_allowlist)) throw bad(`Your own address ${clientIp(req)} is not in the list, so you would be locked out. Add it first.`); }
   if (k === 'company') { if (!String(v.name || '').trim()) throw bad('Enter the company name'); if (v.base_currency !== old.base_currency && val('SELECT COUNT(*) FROM payments')) throw bad('The base currency cannot change once payments exist'); if (v.color && !/^#[0-9a-f]{6}$/i.test(v.color)) throw bad('Use a colour such as #4902bc'); }
+  if (k === 'features_off' && (!isAdmin(req.user) || v.some(x => !FEATURES.some(f => f[0] === x)))) throw forbidden('Only a Super Admin can switch features off');
   if (k === 'numbering' && Object.values(v).some(p => !/\{SEQ:\d\}/.test(p))) throw bad('Each number format needs {SEQ:4}');
   const nv = Array.isArray(v) ? v : { ...old, ...v }; setSetting(k, nv); audit(req, 'settings', 'settings', null, `Changed ${k.replace(/_/g, ' ')} settings`, k === 'leads' ? undefined : diff(Array.isArray(old) ? { value: old } : old, Array.isArray(nv) ? { value: nv } : nv)); res.json(nv);
 });
@@ -170,7 +172,7 @@ r.post('/integrations/:name/test', need('settings', 'edit'), async (req, res) =>
 });
 r.post('/currencies/refresh', need('settings', 'edit'), async (req, res) => {
   const base = setting('company').base_currency; let table; try { table = await fetchRates(base); } catch (e) { throw bad(`Could not fetch rates: ${e.message}. You can type them in instead.`); }
-  let n = 0; for (const c of rows('currencies')) { const x = table[c.code]; if (!x || c.code === base) continue; update('currencies', c.id, { rate: Number((1 / x).toPrecision(8)) }); insert('exchange_rates', { code: c.code, rate: Number((1 / x).toPrecision(8)), source: 'open.er-api.com' }); n++; }
+  let n = 0; for (const c of rows('currencies')) { const x = table[c.code]; if (!x || c.code === base) continue; update('currencies', c.id, { rate: Number((1 / x).toPrecision(8)) }); insert('exchange_rates', { code: c.code, rate: Number((1 / x).toPrecision(8)), source: 'open.er-api.com', date: localDate() }); n++; }
   audit(req, 'update', 'currencies', null, `Exchange rates refreshed for ${n} currencies`); res.json({ updated: n });
 });
 const backups = () => fs.readdirSync(backupDir()).filter(f => f.endsWith('.zip') || f.endsWith('.db') || f.endsWith('.enc')).sort().reverse().map(f => ({ name: f, size: fs.statSync(path.join(backupDir(), f)).size, created_at: fs.statSync(path.join(backupDir(), f)).mtime.toISOString() }));

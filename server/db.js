@@ -188,4 +188,9 @@ export function rateOf(code) {
   if (!code || code === base) return 1;
   return val('SELECT rate FROM currencies WHERE code=?', code) || 1; // base units per 1 unit of currency
 }
+// The rate that applied on a day, from the history. Without one, the rate we use now.
+export function rateOn(code, date) {
+  const today = localDate(); if (!code || code === setting('company').base_currency || !date || date >= today) return rateOf(code);
+  return val('SELECT rate FROM exchange_rates WHERE code=? AND COALESCE(date, substr(created_at,1,10))<=? ORDER BY COALESCE(date, substr(created_at,1,10)) DESC, id DESC LIMIT 1', code, date) || rateOf(code);
+}
 export const convert = (amount, from, to) => (from === to || !from || !to ? round2(amount) : round2((Number(amount) || 0) * rateOf(from) / rateOf(to)));

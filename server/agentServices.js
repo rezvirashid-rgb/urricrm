@@ -3,7 +3,7 @@ import { get, row, rows, setting, addDays, daysBetween, localDate } from './db.j
 import { bad } from './core.js';
 import { quoteService, slotLeft } from './inventory.js';
 import { ratesMap, taxRules, taxScope, homeOf, uid } from './itineraries.js';
-import { createBooking } from './bookings.js';
+import { createBooking, netOf } from './bookings.js';
 import { priceOption } from '../shared/pricing.js';
 
 const isDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !Number.isNaN(Date.parse(d));
@@ -60,7 +60,7 @@ export function bookBasket(p, who) {
   const start = p.items[0].date, end = p.items.reduce((m, x) => (x.end_date > m ? x.end_date : m), start), n = daysBetween(start, end) + 1; if (n > 60) throw bad('Book services more than 60 days apart separately');
   const dayOf = x => daysBetween(start, x.date) + 1, main = p.items.find(x => x.type === 'hotel') || p.items[0], more = p.items.length - 1;
   const days = Array.from({ length: n }, (_, i) => { const l = p.items.filter(x => dayOf(x) === i + 1), stay = p.items.find(x => x.type === 'hotel' && x.date <= addDays(start, i) && x.end_date > addDays(start, i)); return { title: l[0]?.title || (stay ? `Stay in ${stay.city}` : 'Free day'), city: l[0]?.city || stay?.city, services: l.map(x => ({ id: x.id, type: x.type, title: x.title, details: x.details, city: x.city, params: x.params })) }; });
-  const services = p.items.map(x => ({ day: dayOf(x), type: x.type, title: x.title, details: x.details, city: x.city, date: x.date, end_date: x.end_date, supplier_id: x.supplier_id, ref_id: x.ref_id, params: x.params, cost: x.base_cost, sell: x.sell }));
+  const services = p.items.map(x => ({ day: dayOf(x), type: x.type, title: x.title, details: x.details, city: x.city, date: x.date, end_date: x.end_date, supplier_id: x.supplier_id, ref_id: x.ref_id, params: x.params, cost: x.base_cost, ...netOf(x, p.currency), sell: x.sell }));
   return createBooking({ ...who, title: more ? `${main.title} and ${more} more` : main.title, destinations: p.destinations, start_date: start, end_date: end, ...p.party, currency: p.currency, sell_total: p.net, discount: 0, taxes: p.taxes, tax_total: p.tax_total, grand_total: p.grand, services, snapshot: { option: { id: 'services', name: 'Services', days }, terms: setting('terms')?.booking, language: 'en' } });
 }
 

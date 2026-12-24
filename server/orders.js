@@ -13,6 +13,7 @@ import { SERVICE_TYPES } from '../shared/constants.js';
 import { airport } from '../shared/airports.js';
 import * as B from './bookings.js';
 import { hook } from './crud.js';
+import { vendorScore } from './reports.js';
 
 const NAME = Object.fromEntries(SERVICE_TYPES), isDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !Number.isNaN(Date.parse(d)), str = v => String(v ?? '').trim(), same = (a, b) => str(a).toLowerCase() === str(b).toLowerCase();
 const int = (v, lo, hi, or) => Math.min(hi, Math.max(lo, Number.isFinite(Number(v)) && str(v) !== '' ? Math.floor(Number(v)) : or));
@@ -92,7 +93,7 @@ export function optionsFor(l, currency) {
     if (!q.manual && q.cost > 0 && (!q.supplier_id || good(s))) out.push({ key: 'contract', source: 'contract', supplier_id: s?.id, vendor: s?.name || (l.type === 'hotel' ? 'Direct with the hotel' : 'Our own'), title: l.type === 'hotel' ? q.title : '', details: q.details, net_cost: q.cost, net_pass: 0, net_currency: q.currency, warnings: q.warnings || [], available: q.available, on_request: (q.warnings || []).some(w => /on request/.test(w)), params: q.params });
   }
   if (l.type === 'flight') for (const x of ctx().offers.values()) if (x.until > Date.now() && x.o.key === flightKey(l)) out.push(fromOffer(x.o, l));
-  for (const o of out) { const s = o.supplier_id && get('suppliers', o.supplier_id); o.preferred = !!s?.preferred; o.rating = s?.rating || undefined; o.cost = convert(o.net_cost, o.net_currency, currency); o.pass_through = convert(o.net_pass, o.net_currency, currency); if (o.processing_days && daysBetween(localDate(), l.date) < o.processing_days) o.warnings = [...o.warnings, `Needs about ${o.processing_days} days, and the travel date is sooner`]; }
+  for (const o of out) { const s = o.supplier_id && get('suppliers', o.supplier_id); o.preferred = !!s?.preferred; o.rating = s?.rating || undefined; o.score = s ? vendorScore(s) ?? undefined : undefined; o.cost = convert(o.net_cost, o.net_currency, currency); o.pass_through = convert(o.net_pass, o.net_currency, currency); if (o.processing_days && daysBetween(localDate(), l.date) < o.processing_days) o.warnings = [...o.warnings, `Needs about ${o.processing_days} days, and the travel date is sooner`]; }
   return out.sort((a, b) => b.available - a.available || a.cost - b.cost || b.preferred - a.preferred);
 }
 const flightKey = l => [l.params.from, l.params.to, l.date, l.params.return_date || '', l.params.cabin, l.party.adults, l.party.children, l.party.infants].join('|');
@@ -109,6 +110,8 @@ export function ruleFor({ type, channel, price_list, date }) {
   const score = r => (r.type ? 8 : 0) + (r.price_list ? 4 : 0) + (r.channel ? 2 : 0) + (r.date_from || r.date_to ? 1 : 0);
   return fits.sort((a, b) => (b.priority || 0) - (a.priority || 0) || score(b) - score(a) || b.id - a.id)[0];
 }
+// The safety margin for a vendor that charges in another currency than the one we sell in.
+const cushion = (o, currency) => (o.net_currency && o.net_currency !== currency ? round2(o.cost * (Number(setting('sales').rate_margin_pct) || 0) / 100) : 0);
 function chargeRule(l, who, currency) {
   const s = setting('sales'), base = setting('company').base_currency, r = ruleFor({ type: l.type, channel: who.channel, price_list: who.price_list, date: l.date }), heads = headsOf(l.party);
   if (r) return { name: r.name, markup_type: r.markup_type, markup_value: isFlat(r.markup_type) ? convert(r.markup_value, r.currency || base, currency) : r.markup_value, min_profit: convert(r.min_profit || 0, r.currency || base, currency), qty: r.per === 'person' ? heads : r.per === 'night' ? Math.max(1, daysBetween(l.date, l.end_date)) * (l.params.rooms || 1) : 1 };
@@ -135,7 +138,7 @@ function priced(d, l, who, currency, user) {
   if (!o) throw bad(l.pick?.startsWith('live:') ? `${l.title}: this fare has run out. Search again.` : `${l.title || NAME[l.type]}: ${options[0]?.warnings[0] || 'no vendor price yet. Enter the cost yourself or add a vendor rate.'}`, { code: 'no_price' });
   if (!o.available) throw bad(`${l.title || NAME[l.type]}: ${o.warnings[0] || 'not available'}`);
   const rule = chargeRule(l, who, currency), place = placeOf(l, who.branch_id), title = o.title || l.title || (l.type === 'visa' ? `${l.rec?.country} visa` : l.rec?.name) || NAME[l.type];
-  return { ...l, title: l.type === 'visa' && l.rec ? `${l.rec.country} visa` : title, option: o, rule, place, cost: o.cost, pass: o.pass_through, rule_sell: rulePrice({ cost: o.cost, pass: o.pass_through, qty: rule.qty }, rule), min_profit: rule.min_profit, taxes: serviceTaxes(l.type, place.scope, homeOf(who.branch_id)), options };
+  return { ...l, title: l.type === 'visa' && l.rec ? `${l.rec.country} visa` : title, option: o, rule, place, cost: o.cost, pass: o.pass_through, rule_sell: rulePrice({ cost: o.cost, pass: o.pass_through, qty: rule.qty }, rule, cushion(o, currency)), min_profit: rule.min_profit, taxes: serviceTaxes(l.type, place.scope, homeOf(who.branch_id)), options };
 }
 
 // Prices a whole sale. The answer is what gets saved: nothing the browser worked out is used.
@@ -163,7 +166,7 @@ export const showPrice = p => ({ currency: p.currency, lines: p.lines.map(showLi
 export function lineOptions(d, user) {
   const l = readLine(d.line || {}, partyOf(d)), who = buyer(d, user?.branch_id), currency = d.currency || setting('company').base_currency; checkLine(l);
   const rule = chargeRule(l, who, currency);
-  return { currency, rule: rule.name, options: optionsFor(l, currency).map(o => { const sell = rulePrice({ cost: o.cost, pass: o.pass_through, qty: rule.qty }, rule); return { ...o, offer: undefined, sell, profit: round2(sell - o.cost) }; }) };
+  return { currency, rule: rule.name, options: optionsFor(l, currency).map(o => { const sell = rulePrice({ cost: o.cost, pass: o.pass_through, qty: rule.qty }, rule, cushion(o, currency)); return { ...o, offer: undefined, sell, profit: round2(sell - o.cost) }; }) };
 }
 
 // ── Making the sale ─────────────────────────────────────────────
@@ -297,7 +300,7 @@ export function changeLine(serviceId, d, user, preview) {
     if (material) {
       releaseInventory(s); const moved = n.supplier_id !== (s.supplier_id ?? undefined), bill = row('supplier_bills', 'WHERE service_id=? AND COALESCE(paid,0)>0 ORDER BY id DESC', s.id);
       if (moved) { B.closeBill(s, Number(d.vendor_charge) || 0); if (['requested', 'confirmed'].includes(s.status)) B.tellCancelled(s); }
-      else { run('DELETE FROM supplier_bills WHERE service_id=? AND COALESCE(paid,0)=0', s.id); if (bill && bill.currency === n.net_currency) update('supplier_bills', bill.id, { amount: n.net_cost, status: bill.paid + 0.01 >= n.net_cost ? 'paid' : 'partial' }); }
+      else { run('DELETE FROM supplier_bills WHERE service_id=? AND COALESCE(paid,0)=0', s.id); if (bill && bill.currency === n.net_currency) update('supplier_bills', bill.id, { amount: n.net_cost, status: bill.paid + 0.01 >= n.net_cost ? 'paid' : 'partial' }); if (bill && bill.currency === n.net_currency) { if (bill.paid > n.net_cost + 0.01) update('supplier_bills', bill.id, { amount: bill.paid }); B.vendorOwes(get('supplier_bills', bill.id), n.net_cost, `Lower price: ${n.title}`, { s, b }); } }
       update('booking_services', s.id, { ...n, day: s.day, status: 'pending', inventory_held: false, reminded: false });
       run('UPDATE booking_services SET supplier_id=?, voucher_no=NULL, voucher_issued_at=NULL, confirmation_no=NULL, requested_at=NULL, responded_at=NULL, reject_reason=NULL WHERE id=?', n.supplier_id ?? null, s.id);
       run("UPDATE checklist_items SET done=0, done_at=NULL, done_by=NULL WHERE booking_id=? AND category IN ('suppliers','vouchers')", b.id); if (n.supplier_id && !row('checklist_items', "WHERE booking_id=? AND category='suppliers'", b.id)) insert('checklist_items', { booking_id: b.id, label: 'All supplier confirmations received', category: 'suppliers', done: false, due_date: localDate() });

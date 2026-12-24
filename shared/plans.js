@@ -8,6 +8,8 @@ export const FEATURES = [
   ['marketing', 'Marketing', 'Campaigns, customer groups and follow-up sequences', ['marketing']],
   ['automation', 'Automation', 'Your own if-this-then-that rules', ['workflows']],
   ['tracking', 'Staff tracking', 'Attendance, leave and field check-ins', ['tracking']],
+  ['vendor_finance', 'Vendor accounts', 'What you owe by currency, payment runs, vendor credits and statement checks', []],
+  ['rfq', 'Vendor price requests', 'Ask several vendors for a price and compare the answers', []],
   ['api', 'Lead API', 'Send leads from your own website or tools', []],
   ['custom_domain', 'Your own web address', 'Use crm.youragency.com', []],
   ['white_label', 'No product name', 'Customers see only your brand', []]

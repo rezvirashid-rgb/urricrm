@@ -87,10 +87,12 @@ export function requireStaff(req, res, next) {
 // ── Permissions ─────────────────────────────────────────────────
 export const isAdmin = u => u?.role?.permissions === '*';
 // What the agency's plan includes. An agency on its own computer has everything.
-export const featureOn = key => { const f = hasAgency() && ctx().plan?.features; return !f || f.includes(key); };
+export const featureOn = key => { const f = hasAgency() && ctx().plan?.features; return (!f || f.includes(key)) && !switchedOff().includes(key); };
+// An agency can hide a feature its plan includes. The data stays, and comes back with the feature.
+const switchedOff = () => (hasAgency() && !ctx().platform && setting('features_off')) || [];
 const inPlan = module => { const k = featureOf(module); return !k || featureOn(k); };
 const notInPlan = key => new HttpError(403, `Your plan does not include ${FEATURES.find(f => f[0] === key)[1]}. An administrator can change the plan under Plan and billing.`, { code: 'plan' });
-export const needFeature = key => (_req, _res, next) => { if (!featureOn(key)) throw notInPlan(key); next(); };
+export const needFeature = key => (_req, _res, next) => { if (!featureOn(key)) throw switchedOff().includes(key) ? new HttpError(403, `${FEATURES.find(f => f[0] === key)[1]} is switched off under Settings, Features`) : notInPlan(key); next(); };
 export function withinLimit(key, used, what) { const max = Number(ctx().plan?.limits?.[key]) || 0; if (max && used >= max) throw new HttpError(403, `Your plan includes ${max} ${what}. An administrator can change the plan under Plan and billing.`, { code: 'plan' }); }
 export const can = (u, module, action = 'view') => inPlan(module) && (isAdmin(u) || !!u?.role?.permissions?.[module]?.includes(action));
 export const need = (module, action = 'view') => (req, res, next) => { if (!inPlan(module)) throw notInPlan(featureOf(module)); if (!can(req.user, module, action)) throw forbidden(); next(); };
@@ -135,7 +137,7 @@ export function fetchVisible(u, table, id, what) {
 
 // ── Field-level control ─────────────────────────────────────────
 const GROUPS = {
-  cost: ['cost', 'cost_total', 'supplier_cost', 'expenses_total', 'net_cost', 'net_pass', 'pass_through', 'child_cost', 'infant_cost', 'cancel_cost', 'vendor_charge'],
+  cost: ['cost', 'cost_total', 'supplier_cost', 'expenses_total', 'net_cost', 'net_pass', 'pass_through', 'child_cost', 'infant_cost', 'cancel_cost', 'vendor_charge', 'fx_diff', 'exchange', 'paid_rate'],
   margin: ['margin', 'margin_pct', 'profit', 'markup_type', 'markup_value', 'markup', 'sell_fixed', 'min_profit'],
   bank: ['bank_details'], identity: ['passport_no', 'id_no']
 };
