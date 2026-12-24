@@ -1,6 +1,10 @@
 // A small working agency to explore. All people, bookings, rates and the ".example" companies are made up; the phone numbers cannot exist.
 // The real hotels, operators and airlines come from starter.js and are never used in these sample bookings.
+import fs from 'node:fs';
 import { fromPrice } from '../../shared/pricing.js';
+import { checks, closeAccount } from '../tripclose.js';
+import { startClaim, addPaper, moveClaim, claimPaid } from '../claims.js';
+import { makeOffer, openAlbum, addPhotos } from '../after.js';
 import { listReviews, decideReview, saveCart, watchCarts, saveSignup, sellGift, giftPaid, goodwill, agentLink } from '../growth.js';
 import { published } from '../routes/public.js';
 import { insert, update, get, rows, row, val, run, tx, rateOf, localDate, addDays, setting, setSetting, minutesFromNow, now, round2 } from '../db.js';
@@ -266,6 +270,16 @@ export async function seedDemo() {
     if (p3) { cart(p1, 'Tasnim Akter', 'tasnim', 95); cart(p2, 'Imran Kabir', 'imran', 20); watchCarts(); cart(p3, 'Sabina Yasmin', 'sabina', 10); insert('price_alerts', { package_id: p1.id, name: 'Nadia Rahman', email: 'nadia@visitor.example', price: fromPrice(p1), currency: p1.currency, token: token(16), status: 'on', told: 0 }); }
     const gp = rows('packages', "WHERE status='active' AND currency='BDT' AND publish_web=1").find(p => !row('departures', 'WHERE package_id=?', p.id)); if (gp) saveSignup({ package_id: gp.id, date: D(75), title: 'Sample Alumni reunion trip', organiser: 'Rafi Hossain', organiser_mobile: mob(), min_people: 10, max_people: 24, closes_on: D(50), note: 'Classmates and families are welcome. Please join before the list closes.' }, usr('sales'));
     const cs = rows('customers', "WHERE type='individual' ORDER BY id LIMIT 6"), g = sellGift({ amount: 10000, currency: 'BDT', customer_id: cs[1].id, to_name: 'Mehnaz', to_email: 'mehnaz@visitor.example', message: 'Happy birthday. See you at the beach!' }, fin); giftPaid(g.id, { mode: 'bKash', reference: 'SAMPLE-GIFT1' }, fin); sellGift({ amount: 5000, currency: 'BDT', customer_id: cs[2].id, to_name: 'Arman' }, fin); goodwill({ customer_id: cs[0].id, amount: 1500, currency: 'BDT', reason: 'The airport pickup was late' }, fin); const a = row('agents', "WHERE status='approved' ORDER BY id"); if (a) agentLink(a); await flush(); }
+  // After the trip: closed accounts, claims, an offer to an unhappy guest and a photo album.
+  { const fin = usr('finance'), sup = usr('support'), old = rows('bookings', "WHERE status='completed' AND agent_id IS NULL ORDER BY end_date"), at = n => old[Math.min(n, old.length - 1)], paper = { originalname: 'sample.jpg', mimetype: 'image/jpeg', buffer: fs.readFileSync(new URL('../assets/img/dhaka.jpg', import.meta.url)) };
+    if (old.length > 5) {
+      for (const b of old.slice(1, 4)) if (!checks(b).some(x => x.must)) closeAccount(b.id, { note: 'Checked by Finance (sample)' }, fin);
+      const c1 = startClaim({ booking_id: at(0).id, kind: 'insurance', title: 'Clinic visit on day two', description: 'Stomach trouble after dinner. The clinic gave a bill and a prescription.', amount: 6500, currency: 'BDT', happened_on: D(-12) }, { user: sup }); addPaper(get('claims', c1.id), [paper], c1.papers[0].name, { user: sup });
+      const c2 = startClaim({ booking_id: at(5).id, kind: 'baggage', title: 'Suitcase arrived broken', amount: 90, currency: 'USD', happened_on: D(-6) }, { user: sup }); moveClaim(get('claims', c2.id), { status: 'sent', anyway: true, their_ref: 'SAMPLE-BG-204' }, sup);
+      const c3 = startClaim({ booking_id: at(4).id, kind: 'airline', title: 'Flight five hours late', amount: 12000, currency: 'BDT', happened_on: D(-20) }, { user: sup }); moveClaim(get('claims', c3.id), { status: 'sent', anyway: true }, sup); claimPaid(get('claims', c3.id), { amount: 12000, kept: 1000, mode: 'Bank Transfer', received_by: 'agency' }, fin);
+      insert('feedback', { booking_id: at(5).id, customer_id: at(5).customer_id, token: token(16), overall: 2, comment: 'The hotel had no hot water for two days.', submitted_at: now() }); makeOffer({ booking_id: at(0).id, kind: 'credit', amount: 2000, message: 'You told us that the boat left late. We are sorry and would like to make up for it.' }, sup);
+      for (const b of [at(0), at(5)]) { const al = openAlbum(b, sup), pics = ['coxs-bazar', 'coxs-bazar-sunset', 'dhaka-river', 'chattogram'].map(n => new URL(`../assets/img/${n}.jpg`, import.meta.url)).filter(u => fs.existsSync(u)).map(u => ({ mimetype: 'image/jpeg', buffer: fs.readFileSync(u) })); addPhotos(al, pics.slice(0, 2), { user: sup }); addPhotos(get('albums', al.id), pics.slice(2), { name: 'Farhan' }); }
+    } await flush(); }
   setSetting('demo', true);
   return { users: Object.keys(U).length, bookings: val('SELECT COUNT(*) FROM bookings'), queries: val('SELECT COUNT(*) FROM queries') };
 }

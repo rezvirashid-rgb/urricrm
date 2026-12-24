@@ -114,6 +114,8 @@ export function canOpen(u, d) {
   if (isAdmin(u) || d.uploaded_by === u.id) return true;
   if (d.restricted_roles?.length && !d.restricted_roles.includes(u.role_id)) return false;
   if (['queries', 'customers', 'bookings', 'itineraries', 'quotes', 'agents'].includes(d.entity_type)) return canSee(u, d.entity_type, d.entity_id);
+  if (d.entity_type === 'albums') { const a = get('albums', d.entity_id); return !!a && (a.departure_id ? can(u, 'departures') || can(u, 'bookings') : canSee(u, 'bookings', a.booking_id)); }
+  if (d.entity_type === 'claims') { const c = get('claims', d.entity_id); return !!c && can(u, 'feedback') && canSee(u, 'bookings', c.booking_id); }
   if (d.entity_type === 'travellers') { const t = get('travellers', d.entity_id); return !!t && canSee(u, 'customers', t.customer_id); }
   return true;
 }

@@ -106,9 +106,10 @@ export const rows = (table, tail = '', ...p) => all(`SELECT * FROM ${table} ${ta
 export const row = (table, tail = '', ...p) => decodeRow(table, one(`SELECT * FROM ${table} ${tail} LIMIT 1`, ...p));
 export const get = (table, id) => (id == null ? null : decodeRow(table, one(`SELECT * FROM ${table} WHERE id=?`, Number(id))));
 
+export const guard = {}; // guard.money(table, id, data, gone) may refuse a change, see tripclose.js
 export function insert(table, data) {
   const cols = meta[table].cols;
-  const d = { ...data };
+  const d = { ...data }; guard.money?.(table, null, d);
   delete d.id;
   d.created_at ||= now(); d.updated_at = d.created_at;
   const keys = Object.keys(d).filter(k => cols[k] && d[k] !== undefined);
@@ -116,12 +117,13 @@ export function insert(table, data) {
   return get(table, Number(r.lastInsertRowid));
 }
 export function update(table, id, data) {
+  guard.money?.(table, id, data);
   const cols = meta[table].cols;
   const keys = Object.keys(data).filter(k => cols[k] && k !== 'id' && k !== 'created_at' && k !== 'updated_at' && data[k] !== undefined);
   if (keys.length) run(`UPDATE ${table} SET ${keys.map(k => `"${k}"=?`).join(',')}, updated_at=? WHERE id=?`, ...keys.map(k => encode(cols[k], data[k])), now(), Number(id));
   return get(table, id);
 }
-export const remove = (table, id) => run(`DELETE FROM ${table} WHERE id=?`, Number(id));
+export const remove = (table, id) => { guard.money?.(table, id, null, true); return run(`DELETE FROM ${table} WHERE id=?`, Number(id)); };
 
 export function tx(fn) {
   const c = ctx(), sp = `sp${c.depth}`;

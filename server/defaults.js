@@ -5,11 +5,12 @@ export const DEFAULT_SETTINGS = {
   },
   numbering: {
     query: 'UTQ-{YY}{MM}-{SEQ:4}', customer: 'UTC-{SEQ:5}', itinerary: 'UTI-{YY}{MM}-{SEQ:4}', quote: 'UTQT-{YY}{MM}-{SEQ:4}', booking: 'UTB-{YY}{MM}-{SEQ:4}',
-    proforma: 'PI/{FY}/{SEQ:4}', invoice: 'INV/{FY}/{SEQ:4}', credit_note: 'CN/{FY}/{SEQ:4}', receipt: 'RCT/{FY}/{SEQ:4}', refund: 'RFD/{FY}/{SEQ:4}', voucher: 'V-{YY}{MM}-{SEQ:4}', complaint: 'TKT-{SEQ:5}', agent: 'AG-{SEQ:4}', package: 'PKG-{SEQ:4}', sale: 'UTS-{YY}{MM}-{SEQ:4}', pay_run: 'PAY-{YY}{MM}-{SEQ:4}', vendor_credit: 'VC-{SEQ:5}', rfq: 'ASK-{YY}{MM}-{SEQ:4}', payment_proof: 'SLIP-{SEQ:5}', change: 'CHG-{SEQ:5}'
+    proforma: 'PI/{FY}/{SEQ:4}', invoice: 'INV/{FY}/{SEQ:4}', credit_note: 'CN/{FY}/{SEQ:4}', receipt: 'RCT/{FY}/{SEQ:4}', refund: 'RFD/{FY}/{SEQ:4}', voucher: 'V-{YY}{MM}-{SEQ:4}', complaint: 'TKT-{SEQ:5}', agent: 'AG-{SEQ:4}', package: 'PKG-{SEQ:4}', sale: 'UTS-{YY}{MM}-{SEQ:4}', pay_run: 'PAY-{YY}{MM}-{SEQ:4}', vendor_credit: 'VC-{SEQ:5}', rfq: 'ASK-{YY}{MM}-{SEQ:4}', payment_proof: 'SLIP-{SEQ:5}', change: 'CHG-{SEQ:5}', claim: 'CLM-{SEQ:5}'
   },
   leads: { sla_minutes: 15, auto_reassign: true, max_reassign: 3, duplicate_days: 90, spam_words: ['viagra', 'casino', 'crypto investment', 'seo services', 'backlinks', 'loan offer'], default_team_id: null, api_key: '',
     source_scores: { Referral: 20, 'Repeat Customer': 20, 'Walk-in': 18, Phone: 16, Website: 14, WhatsApp: 14, 'Google Ads': 12, 'Facebook Ads': 9, 'Instagram Ads': 9, Email: 11, 'B2B Agent': 15, Marketplace: 7, 'Landing Page': 12, 'Bulk Upload': 5 } },
   sales: { min_margin_pct: 10, max_discount_pct: 5, quote_validity_days: 7, default_markup_type: 'percent', default_markup_value: 15, agent_markup_value: 10, low_margin_approval: true, rate_margin_pct: 0, rate_alert_pct: 2, weekend_nights: [4, 5] },
+  claims: { close_after_days: 7, remind_days: 7, claim_days: { insurance: 30, airline: 30, baggage: 7, visa: 30 }, claim_papers: {}, low_score: 2, offer_limit: 5000, offer_days: 30, album_days: 60, again_months: 11, passport_months: 8 },
   growth: { cart_minutes: 60, sequence_id: null, gift_on: true, gift_min: 1000, gift_max: 200000, gift_months: 12, credit_months: 12 },
   livetrip: { recheck_on: true, recheck_days: 3, sos_repeat: 3, sos_mobiles: [], packing: ['Passport and copies', 'Tickets and vouchers', 'Phone charger and plug adapter', 'Medicines and prescriptions', 'Some cash in the local currency', 'Comfortable shoes', 'Light jacket', 'Sun cream and hat'] },
   selfservice: { change_fee_pct: 5, min_days: 7, sign_terms: false, passport_months: 6 },
@@ -28,6 +29,7 @@ export const DEFAULT_SETTINGS = {
     cancellation: [{ role: 'Branch Manager' }],
     leave: [{ role: 'manager' }],
     vendor_payment: [{ role: 'Branch Manager' }],
+    offer: [{ role: 'Branch Manager' }],
     escalate_after_hours: 24
   },
   dropdowns: {

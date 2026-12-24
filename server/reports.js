@@ -1,4 +1,5 @@
 // Standard reports, the custom report builder and dashboard figures.
+import { closeReport } from './tripclose.js';
 import { cashFlow } from './money.js';
 import { all, one, val, rows, get, row, meta, withLabels, localDate, addDays, daysBetween, round2, setting, decodeRow, now } from './db.js';
 import { scopeSql, can, canField, presenceOf, must, forbidden, bad, redact, hiddenKeys } from './core.js';
@@ -42,6 +43,7 @@ export const REPORTS = {
   cancellations: R('Bookings', 'Cancellation analysis', 'bookings', (f, u) => { const [w, p] = W('bookings', f, u, { extra: "status='cancelled'", date: 'cancelled_at' }); return { columns: [c('ref', 'Booking'), c('title', 'Trip'), c('cancelled', 'Cancelled', 'date'), c('reason', 'Reason'), c('value', 'Booking value', 'money'), c('charge', 'Charge kept', 'money'), c('refunded', 'Refunded', 'money')], link: '/bookings/', rows: rows('bookings', `WHERE ${w} ORDER BY cancelled_at DESC`, ...p).map(b => ({ id: b.id, ref: b.ref, title: b.title, cancelled: b.cancelled_at?.slice(0, 10), reason: b.cancel_reason, value: round2(b.grand_total * b.fx_rate), charge: round2((b.cancellation_charge || 0) * b.fx_rate), refunded: round2((b.refunded_total || 0) * b.fx_rate) })) }; }),
 
   profit_loss: R('Finance', 'Profit & loss', 'finance', (f, u) => { const by = f.by || 'month', w = bookingFilter(f, u); const r = profitRows({ from: f.from || '2000-01-01', to: f.to || '2999-12-31', by }, w.sql, w.params); if (by === 'month') r.sort((a, b) => (a.name < b.name ? -1 : 1)); return { options: { by: ['month', 'booking', 'package', 'staff', 'branch'] }, columns: [c('name', { month: 'Month', booking: 'Booking', package: 'Package', staff: 'Staff', branch: 'Branch' }[by]), c('bookings', 'Bookings', 'int'), c('revenue', 'Revenue', 'money'), c('cost', 'Supplier cost', 'money'), c('expenses_total', 'Expenses', 'money'), c('commission', 'Commission', 'money'), c('exchange', 'Exchange gain or loss', 'money'), c('profit', 'Profit', 'money'), c('margin_pct', 'Margin', 'pct')], chart: { kind: by === 'month' ? 'line' : 'bar', x: 'name', y: 'profit' }, link: by === 'booking' ? '/bookings/' : null, rows: r, needs: ['cost', 'margin'] }; }),
+  trip_results: R('Finance', 'Closed trips: planned and actual profit', 'finance', (f, u) => ({ note: 'By closing date, in your base currency', columns: [c('ref', 'Booking'), c('title', 'Trip'), c('closed', 'Closed', 'date'), c('planned', 'Planned profit', 'money'), c('actual', 'Actual profit', 'money'), c('difference', 'Difference', 'money'), c('exchange', 'Exchange gain or loss', 'money')], link: '/bookings/', rows: closeReport(f, u) }), { needs: ['cost', 'margin'] }),
   exchange: R('Finance', 'Exchange gain and loss', 'finance', f => exchangeReport(f), { needs: ['cost'] }),
   collections: R('Finance', 'Collections', 'finance', (f, u) => { const [w, p] = W('payments', f, u, { date: 'date', extra: "direction='in' AND status='success'" }); return { columns: [c('name', 'Payment mode'), c('payments', 'Payments', 'int'), c('amount', 'Collected', 'money')], chart: { kind: 'bar', x: 'name', y: 'amount' }, rows: all(`SELECT mode name, COUNT(*) payments, SUM(amount*fx_rate) amount FROM payments WHERE ${w} GROUP BY mode ORDER BY amount DESC`, ...p).map(r => ({ ...r, amount: round2(r.amount) })) }; }),
   receivables: R('Finance', 'Receivables', 'finance', (f, u) => { const w = bookingFilter(f, u), r = receivables(w.sql, w.params); return { note: 'Everything outstanding today. The date range does not apply.', ageing: ageing(r), columns: [c('ref', 'Booking'), c('customer', 'Customer'), c('label', 'Payment'), c('due_date', 'Due', 'date'), c('days', 'Days overdue', 'int'), c('bucket', 'Ageing'), c('base', 'Amount', 'money')], rows: r.map(x => ({ ...x, id: x.booking_id })), link: '/bookings/' }; }),
@@ -124,7 +126,7 @@ export function runReport(key, filters, user) {
   const r = must(REPORTS[key], 'Report');
   if (!can(user, 'reports') || !can(user, r.module)) throw forbidden();
   const out = r.run(filters || {}, user);
-  if ((out.needs || []).some(g => !canField(user, g))) throw forbidden('This report shows cost or margin figures that your role cannot see');
+  if ([...(r.needs || []), ...(out.needs || [])].some(g => !canField(user, g))) throw forbidden('This report shows cost or margin figures that your role cannot see');
   const hide = hiddenKeys(user);
   return { key, title: r.title, group: r.group, note: r.note, ...out, needs: undefined, columns: out.columns.filter(x => !hide.has(x.key)) };
 }

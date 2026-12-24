@@ -1,6 +1,9 @@
 // Everything that happens on its own: timers, reminders, expiries, campaigns, digests, backups.
 import { watchSos, watchAgain } from './livetrip.js';
 import { watchCarts, watchPrices, watchCredits } from './growth.js';
+import { watchClosing } from './tripclose.js';
+import { watchClaims } from './claims.js';
+import { watchComeback } from './after.js';
 import { watchAccounts } from './money.js';
 import { watchVendors, watchQuotes } from './vendorfinance.js';
 import { watchRfqs } from './rfq.js';
@@ -86,6 +89,7 @@ export const steps = {
   carts() { if (featureOn('growth') && featureOn('website') && hour() >= 9 && hour() < 21) watchCarts(); },
   prices() { if (featureOn('growth') && hour() >= 10 && onceOnly(`alerts:${localDate()}`)) watchPrices(); },
   credits() { if (featureOn('growth') && hour() >= 9 && onceOnly(`credits:${localDate()}`)) watchCredits(); },
+  afterTrip() { if (featureOn('claims') && hour() >= 9 && onceOnly(`after:${localDate()}`)) { watchClosing(); watchClaims(); watchComeback(); } },
   sos() { if (featureOn('traveller_app')) watchSos(); },
   recheck() { if (featureOn('trip_desk') && hour() >= 9 && hour() < 20) watchAgain(); },
   passports() { watchPassports(onceOnly); },

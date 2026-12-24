@@ -13,6 +13,7 @@ const first = SAAS ? await startPlatform() : null;
 const app = createApp(), { TLS_CERT, TLS_KEY } = process.env;
 const server = TLS_CERT && TLS_KEY ? https.createServer({ cert: fs.readFileSync(TLS_CERT), key: fs.readFileSync(TLS_KEY) }, app) : http.createServer(app);
 server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. Close the other program or set PORT in .env.` : e.message); process.exit(1); });
+server.keepAliveTimeout = 75_000; // longer than the 60 seconds most hosting proxies keep an idle connection, so none is closed under a request
 server.listen(PORT, HOST, () => {
   startScheduler();
   if (SAAS) return console.log(`\n  Platform ready    ${BASE_URL}\n  Owner's console   ${BASE_URL}/console\n  New agencies      ${BASE_URL}/signup${first ? `\n\n  Sign in to the console as   ${first.email}\n  Password                    ${first.password}\n  Write this down: it is shown only once.` : ''}\n\n  Press Ctrl+C to stop.\n`);

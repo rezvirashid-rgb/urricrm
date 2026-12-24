@@ -38,6 +38,7 @@ export function createBooking(d, user) {
     insert('booking_changes', { booking_id: bk.id, type: 'created', summary: `Booking created${d.source ? ` from ${d.source}` : ''}`, delta: bk.grand_total, user_id: user?.id });
     if (bk.query_id) { const won = stageOfType('won'); if (won) changeStage(bk.query_id, won.id, { user }); update('queries', bk.query_id, { value: round2(bk.grand_total * bk.fx_rate) }); }
     activity('booking', `Booking ${bk.ref} created`, { booking_id: bk.id, query_id: bk.query_id, customer_id: bk.customer_id }, { user_id: user?.id });
+    const commission = round2(val('SELECT COALESCE(SUM(amount),0) FROM commissions WHERE booking_id=?', bk.id)), revenue = round2((bk.sell_total || 0) - (bk.discount || 0)), cost = round2(bk.cost_total); update('bookings', bk.id, { plan: { revenue, cost, commission, profit: round2(revenue - cost - commission) } }); // what we expected on the day of the sale
     return refreshBooking(bk.id);
   });
   audit({ user }, 'create', 'bookings', b.id, `Booking ${b.ref} created`);
@@ -439,6 +440,7 @@ function lowerSale(b, amount, reason, user) {
 }
 
 export function bookingProfit(b) {
+  if (b.account_closed_at) { const x = row('trip_accounts', "WHERE booking_id=? AND status='closed' ORDER BY id DESC", b.id); if (x) return x.actual; } // closed: the figures no longer move
   const revenue = round2((b.status === 'cancelled' ? b.cancellation_charge || 0 : (b.sell_total || 0) - (b.discount || 0)));
   const lost = round2(val('SELECT COALESCE(SUM(lost*fx_rate),0) FROM vendor_credits WHERE booking_id=?', b.id) / (b.fx_rate || 1)); // money a vendor never gave back
   const cost = lost + (b.status === 'cancelled' ? (b.kind === 'services' ? sum(rows('booking_services', 'WHERE booking_id=?', b.id), 'cancel_cost') : round2((val('SELECT COALESCE(SUM(paid*COALESCE(fx_rate,1)),0) FROM supplier_bills WHERE booking_id=?', b.id) - val('SELECT COALESCE(SUM(amount*fx_rate),0) FROM vendor_credits WHERE booking_id=? AND bill_id IS NOT NULL', b.id)) / (b.fx_rate || 1))) : b.cost_total || 0);
@@ -446,7 +448,8 @@ export function bookingProfit(b) {
   const commission = round2(val("SELECT COALESCE(SUM(amount),0) FROM commissions WHERE booking_id=? AND status<>'cancelled'", b.id));
   // What changing rates earned or lost between the sale and the day the money really moved.
   const exchange = round2((val("SELECT COALESCE(SUM(fx_diff),0) FROM payments WHERE booking_id=? AND status='success'", b.id) + val('SELECT COALESCE(SUM(fx_diff),0) FROM supplier_payments WHERE bill_id IN (SELECT id FROM supplier_bills WHERE booking_id=?)', b.id) + val('SELECT COALESCE(SUM(fx_diff),0) FROM vendor_credit_uses WHERE booking_id=?', b.id)) / (b.fx_rate || 1));
-  const profit = round2(revenue - cost - expenses - commission + exchange);
-  return { revenue, cost, expenses_total: expenses, commission, exchange, profit, margin_pct: revenue ? round2(profit / revenue * 100) : 0 };
+  const claims = round2(val('SELECT COALESCE(SUM(kept*fx_rate),0) FROM claims WHERE booking_id=?', b.id) / (b.fx_rate || 1)); // paid to us by an insurer or airline, or our fee
+  const profit = round2(revenue - cost - expenses - commission + exchange + claims);
+  return { revenue, cost, expenses_total: expenses, commission, exchange, claims, profit, margin_pct: revenue ? round2(profit / revenue * 100) : 0 };
 }
 hook('checklist_items', { beforeUpdate(d, old, req) { if (d.done && !old.done) { d.done_by = req.user.id; d.done_at = now(); } return d; } });

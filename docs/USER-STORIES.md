@@ -75,6 +75,8 @@ Runs on `/console`. Needs `npm run saas`.
 - Payment plans, own dates and amounts, and a late fee that is suggested, never added alone.
 - Check the expenses a group leader entered with a receipt. An accepted one is shared over the bookings by seats.
 - Sell gift vouchers, turn a refund into travel credit, and see what is still owed on them. A present from the agency counts as a cost of the trip.
+- Close a trip account when every bill, refund and claim is settled. The profit is then fixed, and planned and real figures stand side by side.
+- Open a closed account again with a reason. Both versions stay in the history.
 
 ## Marketing
 
@@ -89,6 +91,8 @@ Runs on `/console`. Needs `npm run saas`.
 
 - Complaints and requests with owners, due times and escalation.
 - Feedback after every trip, and ratings for suppliers.
+- Run a claim with an insurer, airline or embassy: papers, last day to send, answers and money. The customer is told at each step.
+- Answer a poor rating with travel credit or money back. Amounts above the limit wait for approval.
 
 ## B2B agent and sub-agent
 
@@ -133,6 +137,9 @@ Uses the website, and signs in at `/portal`.
 - Get one or two reminders about an unfinished booking, only if they ask for it.
 - Join a private group from one link, and pay only their own part.
 - Buy a gift voucher, and use a voucher or travel credit on the payment page or in the portal.
+- Start a claim in the portal, upload papers and follow it.
+- Accept or decline an offer after a complaint.
+- Share photos in a private album and see ideas for the next trip.
 
 ## Company that sends staff to travel
 
