@@ -10,6 +10,7 @@
 
   $$('form[data-post]').forEach(f => f.addEventListener('submit', async e => {
     e.preventDefault(); const b = $('button', f), n = $('[role=status]', f); b.disabled = true; say(n, '');
+    if (f.dataset.geo && f.elements.where?.checked && navigator.geolocation) await new Promise(done => navigator.geolocation.getCurrentPosition(p => { f.elements.lat.value = p.coords.latitude; f.elements.lng.value = p.coords.longitude; done(); }, done, { timeout: 8000, enableHighAccuracy: true }));
     try { const r = await post(f.dataset.post, $('input[type=file]', f) ? new FormData(f) : values(f)); if (r.message) { say(n, r.message, 'good'); f.reset(); b.hidden = true; } act(r); } catch (x) { say(n, x.message, 'bad'); }
     b.disabled = false;
   }));
@@ -56,5 +57,13 @@
     dlg?.addEventListener('submit', async e => { e.preventDefault(); if (e.submitter?.value === 'cancel') return dlg.close(); const t = $('textarea', dlg); try { const r = await post(`${url}/${mode === 'chat' ? 'message' : 'changes'}`, { text: t.value }); t.value = ''; dlg.close(); say(note, r.message || 'Sent. Your consultant will reply soon.', 'good'); } catch (x) { say($('[role=status]', dlg) || note, x.message, 'bad'); } });
     if (it.dataset.view) setInterval(() => { if (!document.hidden) post(`${url}/ping`, { view: Number(it.dataset.view), seconds: 15 }).catch(() => {}); }, 15000);
     maps(); window.addEventListener('load', maps);
+  }
+
+  // The live trip page: kept on the phone for places without internet.
+  if ($('#live')) {
+    const off = $('.offline'), show = () => { if (off) off.hidden = navigator.onLine; }; window.addEventListener('online', () => location.reload()); window.addEventListener('offline', show); show();
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/kit/sw.js', { scope: '/kit/' }).then(() => navigator.serviceWorker.ready).then(() => { const pdf = $('a[href$="/pdf"]'), key = `kept:${location.pathname}:${new Date().toDateString()}`; if (navigator.onLine && !sessionStorage.getItem(key)) { sessionStorage.setItem(key, 1); fetch(location.href); if (pdf) fetch(pdf.href); } }).catch(() => {});
+    const pack = $('[data-pack]'); if (pack) { const k = `pack:${pack.dataset.pack}`; let have = []; try { have = JSON.parse(localStorage.getItem(k)) || []; } catch { /* first visit */ } $$('input', pack).forEach(x => { x.checked = have.includes(x.value); x.addEventListener('change', () => localStorage.setItem(k, JSON.stringify($$('input:checked', pack).map(y => y.value)))); }); }
+    const chat = $('.chat'); if (chat) chat.scrollTop = chat.scrollHeight;
   }
 })();

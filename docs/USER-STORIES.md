@@ -52,6 +52,10 @@ Runs on `/console`. Needs `npm run saas`.
 - Print the day sheet.
 - **Ready to travel** lists every trip leaving soon with what is still missing.
 - **Change requests** holds what customers and agents asked for, with the price they saw.
+- **Live trips** in red, amber and green with the reason, and SOS alerts on top that repeat until somebody takes them.
+- **Flight change**: type the new time once. Every trip on that flight is found, pickups move, and customers, drivers and vendors are told.
+- Vendors are asked shortly before arrival if everything is ready. No answer or a problem comes back as an alert.
+- **Another vendor** replaces one in a single step, with what the old one keeps counted in the profit.
 
 ## Finance
 
@@ -69,6 +73,7 @@ Runs on `/console`. Needs `npm run saas`.
 - Get a warning when a sent quotation loses profit because a rate moved.
 - **Payment slips**: check a slip against the bank, then accept or refuse it. The same slip sent twice is pointed out.
 - Payment plans, own dates and amounts, and a late fee that is suggested, never added alone.
+- Check the expenses a group leader entered with a receipt. An accepted one is shared over the bookings by seats.
 
 ## Marketing
 
@@ -100,6 +105,7 @@ Signs in at `/supplier`.
 - Send their prices, which are used once the agency approves them.
 - See their account: bills, payments and credits in their own currency. Send a bill.
 - Answer price requests, here or from a private link.
+- Say with one tap that everything is ready for the guests, or report a problem.
 
 ## Customer and traveller
 
@@ -115,6 +121,9 @@ Uses the website, and signs in at `/portal`.
 - Send a bank or bKash slip after paying outside the website.
 - Ask for a new date, more or fewer people, or to cancel, and see the price first. Nothing changes until staff confirm.
 - Read and sign the booking terms online.
+- See today and tomorrow, the driver, maps and vouchers on one page that also opens without internet.
+- Write to the office, ask for help or send an SOS, with the location only if the traveller agrees.
+- Keep a packing list and note who paid for what.
 
 ## Company that sends staff to travel
 
@@ -130,6 +139,12 @@ Opens a private link on the phone. No password, no app.
 - See today's and coming jobs with pickup time, place, map and guest.
 - Accept or refuse, then say when on the way, picked up and finished.
 - Report a problem to the office.
+
+## Group leader
+
+- A private page with no login: roll call that names who is missing, rooms and phone numbers.
+- Post a notice that the whole group sees on their trip page and on WhatsApp.
+- Enter expenses with a photo of the receipt, and report incidents to the office.
 
 ## Not built yet
 

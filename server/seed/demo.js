@@ -22,6 +22,8 @@ import { requestApproval } from '../approvals.js';
 import { fmtDate } from '../html.js';
 import { splitBooking, submitProof } from '../payers.js';
 import { requestChange, askToSign, sign } from '../selfservice.js';
+import { raiseSos, takeSos, closeSos, changeFlight, askAgain } from '../livetrip.js';
+import { setLeader, postNotice } from '../leader.js';
 
 export const DEMO_PASSWORD = 'Travel2026demo';
 const T0 = localDate(), D = n => addDays(T0, n), at = (n, h = 10, m = 0) => { const d = new Date(`${D(n)}T00:00:00`); d.setHours(h, m); return d.toISOString(); };
@@ -248,6 +250,13 @@ export async function seedDemo() {
     const agent = row('agents', "WHERE status='approved' ORDER BY id"); if (agent) submitProof({ agent, source: 'agent' }, { amount: 50000, mode: 'Bank Transfer', reference: 'SAMPLE-DEP-88', date: D(-1) }, slip(['SAMPLE SLIP', 'Bank deposit', '50,000 BDT', 'Reference SAMPLE-DEP-88']));
     const far = next.filter(b => !b.departure_id && b.start_date > D(20)); if (far[0]) requestChange(far[0], { kind: 'date', start_date: addDays(far[0].start_date, 7), note: 'My leave moved by one week.' }, { name: who(far[0]).name }); if (far[1]) requestChange(far[1], { kind: 'other', note: 'Can we have a quiet room on a high floor?' }, { name: who(far[1]).name });
     if (next[0]) { askToSign(next[0], ops); sign(row('signatures', 'WHERE booking_id=?', next[0].id), { name: who(next[0]).name, agree: true }, 'link'); } if (next[1]) askToSign(next[1], ops); await flush(); }
+  // During the trip: a leader page, a chat, shared costs, a finished SOS, a flight change and a vendor who still has to answer.
+  { const ops = usr('operations'), b = get('bookings', live1.id), c = get('customers', b.customer_id);
+    await receiveMessage({ channel: 'whatsapp', from: c.mobile, name: c.name, body: '[From the trip page] Where do we meet the driver tomorrow?' }); insert('shared_costs', { booking_id: b.id, who: c.name, what: 'Seafood dinner', amount: 3200, currency: 'BDT' }); insert('shared_costs', { booking_id: b.id, who: 'Farhan', what: 'Beach chairs', amount: 600, currency: 'BDT' });
+    const a = raiseSos(b, { kind: 'help', name: c.name, mobile: c.mobile, message: 'We left a bag in the car.' }); takeSos(a.id, ops); closeSos(a.id, 'The driver brought the bag to the hotel.', ops);
+    const sv = row('booking_services', "WHERE supplier_id=? AND status='confirmed' AND date BETWEEN ? AND ? ORDER BY date", S.shagor, D(0), D(3)) || row('booking_services', "WHERE supplier_id IS NOT NULL AND status='confirmed' AND date BETWEEN ? AND ? ORDER BY date", D(0), D(3)); if (sv) askAgain(sv, ops);
+    const tk = row('tickets', "WHERE kind='flight' AND booking_id IS NOT NULL AND departs_at>? AND COALESCE(status,'')<>'cancelled' ORDER BY departs_at", `${D(3)}T00:00:00.000Z`); if (tk) changeFlight(tk.id, { departs_at: new Date(Date.parse(tk.departs_at) + 108e5).toISOString(), reason: 'New schedule from the airline (sample)' }, ops);
+    const dep = row('departures', "WHERE status='open' AND EXISTS (SELECT 1 FROM departure_seats x WHERE x.departure_id=departures.id AND x.status='booked') ORDER BY start_date"); if (dep) { const g = get('guides', gd[0]); setLeader(dep.id, { name: g.name, mobile: g.mobile }, ops); postNotice(get('departures', dep.id), 'Please bring a light jacket. Evenings on the boat are cool.', g.name); insert('leader_expenses', { departure_id: dep.id, description: 'Deposit for the group lunch', category: 'Meals', amount: 4500, currency: 'BDT', date: D(0), status: 'waiting', by: g.name }); } await flush(); }
   setSetting('demo', true);
   return { users: Object.keys(U).length, bookings: val('SELECT COUNT(*) FROM bookings'), queries: val('SELECT COUNT(*) FROM queries') };
 }

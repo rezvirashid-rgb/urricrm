@@ -1,4 +1,5 @@
 // Everything that happens on its own: timers, reminders, expiries, campaigns, digests, backups.
+import { watchSos, watchAgain } from './livetrip.js';
 import { watchAccounts } from './money.js';
 import { watchVendors, watchQuotes } from './vendorfinance.js';
 import { watchRfqs } from './rfq.js';
@@ -81,6 +82,8 @@ export const steps = {
   rfqs() { if (featureOn('rfq') && hour() >= 8) watchRfqs(); },
   vendors() { if (featureOn('vendor_finance') && hour() >= 8) { watchVendors(); watchQuotes(); } },
   journey() { if (featureOn('traveller_app') && hour() >= 9) { watchPayers(); watchSelfService(); watchReady(); } },
+  sos() { if (featureOn('traveller_app')) watchSos(); },
+  recheck() { if (featureOn('trip_desk') && hour() >= 9 && hour() < 20) watchAgain(); },
   passports() { watchPassports(onceOnly); },
   seatHolds() { for (const s of rows('departure_seats', "WHERE status='hold' AND hold_until<=?", now())) { update('departure_seats', s.id, { status: 'released' }); audit(null, 'release', 'departures', s.departure_id, `Seat hold expired: ${s.name || ''} (${s.seats})`); promoteWaitlist(s.departure_id); } },
   payments() {

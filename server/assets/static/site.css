@@ -50,3 +50,10 @@ dialog{border:0;border-radius:14px;padding:24px;width:min(480px,92vw)}dialog::ba
 .detail.visa{padding-top:34px}
 
 .terms{border:1px solid #e3e0ee;border-radius:12px;padding:18px;max-height:46vh;overflow:auto;background:#fff;margin:16px 0}.slip{margin-top:20px}.slip .form{margin-top:12px}.facts{margin:0 0 18px}.facts th{font-weight:500;width:45%}.narrow{max-width:640px;padding-top:32px;padding-bottom:48px}.btn.ghost{margin-top:10px}
+
+.offline{background:#fff4dc;border-radius:10px;padding:12px 16px}.alarm{border:2px solid #b3261e;border-radius:12px;padding:16px;margin:0 0 18px;background:#fff5f4}.news{border-left:4px solid var(--brand);background:#f6f3fc;border-radius:0 10px 10px 0;padding:12px 16px;margin:0 0 14px}.news p{margin:4px 0}.news small{display:block;color:#6b6183}.today{border:2px solid var(--brand);border-radius:14px;padding:4px 20px 14px;margin:0 0 16px}.pick{background:#f6f3fc;border-radius:10px;padding:10px 14px}
+.chat{max-height:320px;overflow:auto;display:grid;gap:8px;margin-bottom:12px}.chat p{margin:0;padding:9px 13px;border-radius:12px;background:#f1edf9;max-width:82%;justify-self:start}.chat .mine{background:var(--brand);color:#fff;justify-self:end}.chat small{display:block;opacity:.75;font-size:.78rem}
+.btn.danger{background:#b3261e;border-color:#b3261e;color:#fff}.sos{border:1px solid #f0c9c6;border-radius:14px;padding:4px 20px 18px;margin:24px 0}.check{display:flex;gap:10px;align-items:flex-start}.check input{width:18px;height:18px;flex:none;margin:3px 0 0}.pack{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}.roll{display:grid;gap:12px}.roll small,.facts small{display:block;color:#6b6183;font-weight:400}.jump a{display:inline-block;background:#ffffff26;color:inherit;border:1px solid #ffffff80;border-radius:8px;padding:8px 14px;margin:10px 8px 0 0;text-decoration:none;font-weight:600}.inline{display:inline}.aslink{background:none;border:0;padding:0 0 0 8px;color:var(--brand);text-decoration:underline;font:inherit;font-size:.85rem;cursor:pointer}
+@media(max-width:860px){.live aside{order:0}}
+.form+h2,.form+h3{margin-top:28px}
+.chat .mine small{color:#fff;opacity:.9}

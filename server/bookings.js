@@ -85,7 +85,7 @@ export function refreshBooking(id) {
   const going = payment_status !== 'pending' || !!b.company_id;
   if (going && today > b.end_date) status = 'completed';
   else if (going && today >= b.start_date && isTrip(b)) status = 'travelling';
-  const r = update('bookings', id, { paid_total: paid, payment_status, supplier_status, status, cost_total: round2(sum(s, 'cost') + (b.kind === 'services' ? sum(rows('booking_services', "WHERE booking_id=? AND status='cancelled'", id), 'cancel_cost') : 0)) });
+  const r = update('bookings', id, { paid_total: paid, payment_status, supplier_status, status, cost_total: round2(sum(s, 'cost') + sum(s, 'lost_cost') + (b.kind === 'services' ? sum(rows('booking_services', "WHERE booking_id=? AND status='cancelled'", id), 'cancel_cost') : 0)) });
   syncPayers(id);
   const ctx = { booking_id: id, query_id: b.query_id, customer_id: b.customer_id };
   if (status !== b.status && b.status !== 'created') activity('status', `Booking status: ${label(b.status)} → ${label(status)}`, ctx);
