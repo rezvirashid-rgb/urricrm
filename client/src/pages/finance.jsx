@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Plus, Upload, Download } from 'lucide-react';
 import { useApi, useMe, post, run, t, money, exact, num, date, dateTime, human, localDate, baseCurrency } from '../lib.jsx';
 import { Btn, Badge, Page, Card, Load, Tabs, useTab, Table, Menu, ask, open, Modal, KV, Kpi, FileBtn, Pick, f } from '../ui.jsx';
@@ -10,14 +10,16 @@ import { newPayment, compose } from './quick.jsx';
 import { payBill, payRefund } from './bookings.jsx';
 import { Contact } from './sales.jsx';
 import { Accounts, accountField } from './money.jsx';
+import { Owed, Runs, Credits, Statements, Rates } from './vendors.jsx';
 import { showLogin } from './inventory.jsx';
 
 const B = n => money(n, baseCurrency(), 0), late = r => (r.days > 0 ? <span className="bad">{r.days} {t('days late')}</span> : date(r.due_date));
 export function Finance() {
-  const me = useMe(), cost = me.sees('cost'), T = [['overview', 'Overview'], cost && ['accounts', 'Cash and bank'], ['receivables', 'To collect'], ['payments', 'Payments in and out'], ['invoices', 'Invoices'], cost && ['payables', 'Supplier bills'], ['refunds', 'Refunds'], ['expenses', 'Expenses'], ['commissions', 'Commissions and incentives'], ['bank', 'Bank matching'], me.can('finance', 'export') && ['export', 'Accounting export']], tab = useTab(T), s = useApi('/finance/summary', { on: 'payment' });
+  const me = useMe(), cost = me.sees('cost'), vend = cost && me.has('vendor_finance'), VT = [['payables', 'Supplier bills'], ['owed', 'Owed by currency'], ['runs', 'Payment runs'], ['credits', 'Due from vendors'], ['statements', 'Vendor statements']], T = [['overview', 'Overview'], cost && ['accounts', 'Cash and bank'], ['receivables', 'To collect'], ['payments', 'Payments in and out'], ['invoices', 'Invoices'], cost && ['payables', 'Vendors'], ...(vend ? VT.slice(1) : []), ['rates', 'Exchange rates'], ['refunds', 'Refunds'], ['expenses', 'Expenses'], ['commissions', 'Commissions and incentives'], ['bank', 'Bank matching'], me.can('finance', 'export') && ['export', 'Accounting export']], tab = useTab(T), [sp] = useSearchParams(), s = useApi('/finance/summary', { on: 'payment' });
   const pay = r => newPayment(r ? { booking_id: r.booking_id, amount: r.amount, currency: r.currency } : {}).then(x => x && s.reload());
-  return <Page title="Finance" actions={me.can('finance', 'create') && <><Btn onClick={() => editRecord('expenses', null, { value: {} }).then(r => r && s.reload())}>Add expense</Btn><Btn kind="primary" icon={Plus} onClick={() => { pay(); }}>Record payment</Btn></>}><Tabs items={T} />
+  return <Page title="Finance" actions={me.can('finance', 'create') && <><Btn onClick={() => editRecord('expenses', null, { value: {} }).then(r => r && s.reload())}>Add expense</Btn><Btn kind="primary" icon={Plus} onClick={() => { pay(); }}>Record payment</Btn></>}><Tabs items={T.filter(x => !x || !VT.slice(1).some(v => v[0] === x[0]))} value={VT.some(v => v[0] === tab) ? 'payables' : tab} />{vend && VT.some(v => v[0] === tab) && <Tabs items={VT} value={tab} sub />}
     {['overview', 'receivables', 'payables', 'refunds'].includes(tab) && <Load s={s}>{d => (tab === 'overview' ? <Overview d={d} cost={cost} /> : tab === 'receivables' ? <Receivables d={d} me={me} pay={pay} /> : tab === 'payables' ? <Payables d={d} me={me} reload={s.reload} /> : <Card flush><Table rows={d.refunds_open} empty="No refunds waiting" link={r => `/bookings/${r.booking_id}?tab=payments`} cols={[['_booking_id', 'Booking'], ['_customer_id', 'Customer'], ['reason', 'Reason'], ['status', 'Status', r => <Badge v={r.status} />], ['amount', 'Amount', r => exact(r.amount, r.currency), { num: 1 }]]} action={r => me.can('finance', 'edit') && r.status === 'approved' && <Btn sm kind="primary" onClick={() => payRefund(r, me).then(x => x && s.reload())}>Pay out</Btn>} /></Card>)}</Load>}
+    {tab === 'owed' && <Owed me={me} />}{tab === 'runs' && <Load s={s}>{d => <Runs me={me} bills={d.payables} start={!!sp.get('new')} />}</Load>}{tab === 'credits' && <Credits me={me} onChange={s.reload} />}{tab === 'statements' && <Statements me={me} />}{tab === 'rates' && <Rates me={me} />}
     {tab === 'accounts' && <Accounts />}{tab === 'payments' && <Records e="payments" live="payment" action={r => r.direction === 'in' && <Btn sm onClick={() => { compose({ links: { booking_id: r.booking_id, customer_id: r.customer_id }, body: 'Hi {{first_name}}, thank you. Your receipt is attached.\n{{company}}', attach: [{ kind: 'receipt', id: r.id, name: `${r.ref}.pdf` }] }); }}>Send</Btn>} />}{tab === 'invoices' && <Records e="invoices" action={(r, ch) => <InvoiceMenu r={r} me={me} ch={ch} />} />}{tab === 'expenses' && <Records e="expenses" tools={ch => <Btn sm icon={Upload} onClick={() => importFile('expenses').then(r => r && ch())}>Import</Btn>} />}
     {tab === 'commissions' && <Commissions me={me} />}{tab === 'bank' && <Bank me={me} />}{tab === 'export' && <ExportBox />}</Page>;
 }

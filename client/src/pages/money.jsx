@@ -16,10 +16,13 @@ const other = (a, kinds) => ask({ title: `${t('Other money')}: ${a.name}`, yes: 
 const count = a => ask({ title: `${t('Count')} ${a.name}`, yes: 'Close the day', intro: `${t('There should be')} ${exact(a.balance, a.currency)}. ${t('After closing, this day cannot be changed.')}`, fields: [f('date', 'Day', 'date', { req: 1 }), f('counted', 'Counted', 'number', { req: 1, hint: a.currency }), f('notes', 'If it differs, why?', 'area')], value: { date: localDate() }, submit: v => post(`/money/accounts/${a.id}/close`, v) });
 
 // The account field for payment dialogs. Empty for people who may not see the accounts.
-export async function accountField(me, { supplier_id, vendors } = {}) {
+export async function accountField(me, { supplier_id, vendors, currency, back } = {}) {
   if (!me.can('finance', 'create') || !me.sees('cost')) return { fields: [], value: {} };
   const { accounts } = await get('/money/accounts'), l = accounts.filter(a => a.active && (a.kind !== 'vendor' || (vendors && a.supplier_id === supplier_id))), own = l.find(a => a.kind === 'vendor');
-  return { fields: [f('account_id', 'Account', 'select', { o: names(l), none: 'Chosen by the method' })], value: own ? { account_id: own.id, mode: 'Vendor deposit' } : {}, own };
+  // A payment in another currency than the account: what the bank really took or gave decides the rate.
+  const at = v => l.find(a => `${a.id}` === `${v.account_id}`), other = v => !!currency && !!at(v) && at(v).currency !== currency;
+  const fx = currency ? [f('account_amount', back ? 'Amount that reached the account' : 'Amount that left the account', 'number', { min: 0.01, hint: 'In the currency of the account. Empty uses your exchange rate', show: other }), currency !== baseCurrency() && f('rate', 'Exchange rate you got', 'number', { min: 0, hint: `1 ${currency} = … ${baseCurrency()}. ${t('Empty uses the rate of the date')}`, show: v => !other(v) })].filter(Boolean) : [];
+  return { fields: [f('account_id', 'Account', 'select', { o: names(l), none: 'Chosen by the method' }), ...fx], value: own ? { account_id: own.id, mode: 'Vendor deposit' } : {}, own };
 }
 
 export function Accounts() {

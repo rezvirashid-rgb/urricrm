@@ -32,10 +32,10 @@ export const Kpi = ({ label, value, sub, to, tone }) => { const b = <><span clas
 export const Stars = ({ n }) => (n ? <span className="stars" aria-label={`${n} / 5`}>{'★'.repeat(Math.round(n))}<i>{'★'.repeat(5 - Math.round(n))}</i></span> : null);
 export const Bar = ({ v, max = 100, tone }) => <span className="meter" role="img" aria-label={`${Math.round((v / max) * 100)}%`}><i className={tone || ''} style={{ width: `${Math.min(100, (v / max) * 100 || 0)}%` }} /></span>;
 
-export function Tabs({ items, param = 'tab', value, onChange }) {
+export function Tabs({ items, param = 'tab', value, onChange, sub }) {
   const [sp, setSp] = useSearchParams(), list = items.filter(Boolean), cur = value ?? (list.some(i => i[0] === sp.get(param)) ? sp.get(param) : list[0]?.[0]);
   const go = k => (onChange ? onChange(k) : setSp(p => { const n = new URLSearchParams(p); n.set(param, k); return n; }, { replace: true }));
-  return <div className="tabs" role="tablist">{list.map(([k, l, n]) => <button key={k} role="tab" type="button" aria-selected={k === cur} onClick={() => go(k)}>{t(l)}{n ? <em>{n}</em> : null}</button>)}</div>;
+  return <div className={`tabs ${sub ? 'sub' : ''}`} role="tablist">{list.map(([k, l, n]) => <button key={k} role="tab" type="button" aria-selected={k === cur} onClick={() => go(k)}>{t(l)}{n ? <em>{n}</em> : null}</button>)}</div>;
 }
 export const useTab = (items, param = 'tab') => { const [sp] = useSearchParams(), l = items.filter(Boolean); return l.some(i => i[0] === sp.get(param)) ? sp.get(param) : l[0]?.[0]; };
 

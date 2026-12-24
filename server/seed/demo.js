@@ -1,12 +1,14 @@
 // A small working agency to explore. All people, bookings, rates and the ".example" companies are made up; the phone numbers cannot exist.
 // The real hotels, operators and airlines come from starter.js and are never used in these sample bookings.
-import { insert, update, get, rows, row, val, run, tx, localDate, addDays, setting, setSetting, minutesFromNow, now, round2 } from '../db.js';
+import { insert, update, get, rows, row, val, run, tx, rateOf, localDate, addDays, setting, setSetting, minutesFromNow, now, round2 } from '../db.js';
 import { hashPassword, token } from '../crypto.js';
 import { createRecord, updateRecord } from '../crud.js';
 import { meta } from '../db.js';
 import { createQuery, changeStage, markContacted } from '../sales.js';
 import { createItinerary, autoCost, createQuote, shareItinerary, sendQuote } from '../itineraries.js';
 import { bookPackage, respondService, issueVouchers, sendSupplierRequests, allocate, holdSeats, issueInvoice, refreshBooking } from '../bookings.js';
+import { createRun, addCredit } from '../vendorfinance.js';
+import { askVendors, answer } from '../rfq.js';
 import { recordPayment, paySupplier, walletMove, currentPeriod, payFromWallet } from '../finance.js';
 import { movePassports } from '../passports.js';
 import { billTo } from '../companies.js';
@@ -226,6 +228,15 @@ export async function seedDemo() {
   update('money_accounts', acc('Cash').id, { name: 'Cash, Dhaka', opening: 150000, keeper_id: U.finance, count_daily: true }); update('money_accounts', acc('Bank').id, { name: 'City branch account', opening: 1500000, low_at: 100000 });
   const kept = insert('money_accounts', { name: 'Winglane Ticketing deposit', kind: 'vendor', supplier_id: wing.id, currency: 'BDT', modes: [], opening: 60000, low_at: 100000, active: true }); rebuild();
   transfer(acc('City branch account'), kept, { amount: 200000, date: D(-6), reference: 'SAMPLE-TOPUP' }, usr('finance')); closeDay(acc('Cash, Dhaka'), { date: D(-1), counted: balance(acc('Cash, Dhaka'), D(-1)) - 200, notes: 'Small change short' }, usr('finance'));
+  // Vendor accounts: dated rates, bills in foreign money, a run waiting for approval, a credit and a price request with answers.
+  { const cur = c => row('currencies', 'WHERE code=?', c), sup = c => row('suppliers', "WHERE currency=? AND COALESCE(blacklisted,0)=0 ORDER BY id", c), fin = usr('finance');
+    for (const c of ['USD', 'THB', 'AED']) { const x = cur(c); if (!x) continue; for (const [d, m] of [[-75, .982], [-60, .988], [-45, .991], [-30, .994], [-12, .997], [-4, 1]]) { run('DELETE FROM exchange_rates WHERE code=? AND date=?', c, D(d)); insert('exchange_rates', { code: c, rate: Number((x.rate * m).toFixed(4)), source: 'manual', date: D(d) }); } }
+    const bill = (c, amount, due, no) => { const v = sup(c); return v && insert('supplier_bills', { supplier_id: v.id, bill_no: no, amount, tax: 0, paid: 0, currency: c, fx_rate: Number((rateOf(c) * .988).toFixed(4)), due_date: D(due), status: 'unpaid', notes: 'Sample' }); };
+    const usd = [bill('USD', 640, -3, 'SAMPLE-U1'), bill('USD', 385, 5, 'SAMPLE-U2')].filter(Boolean), aed = bill('AED', 2150, 6, 'SAMPLE-A1'); bill('THB', 18400, 18, 'SAMPLE-T1');
+    if (aed) paySupplier(aed.id, { amount: 900, mode: 'Bank Transfer', reference: 'SAMPLE-FX', date: D(0) }, fin); if (usd.length > 1) createRun({ lines: usd.map(b => ({ bill_id: b.id })), notes: 'Weekly transfer (sample)' }, fin);
+    const v = sup('AED') || sup('USD'); addCredit({ supplier_id: v.id, amount: 320, currency: v.currency, reason: 'Unused airport transfer (sample)', due_date: D(-2) }, fin);
+    const four = [S.shagor, ...rows('suppliers', "WHERE id<>? AND COALESCE(blacklisted,0)=0 AND type LIKE '%DMC%' ORDER BY id LIMIT 3", S.shagor).map(x => x.id)], q = askVendors({ type: 'activity', title: 'Private boat day for 12 people', details: 'Lunch and life jackets included', city: "Cox's Bazar", date: D(40), adults: 12, currency: 'BDT', deadline: D(2), supplier_ids: four }, usr('consultant'));
+    q.replies.slice().sort((a, b) => a.id - b.id).slice(1, 3).forEach((a, i) => answer(get('rfq_replies', a.id), { amount: [38000, 3400][i], currency: 'BDT', per: ['total', 'person'][i], details: ['Wooden boat, lunch box', 'Speed boat, hot lunch'][i], valid_until: D(20) })); }
   setSetting('demo', true);
   return { users: Object.keys(U).length, bookings: val('SELECT COUNT(*) FROM bookings'), queries: val('SELECT COUNT(*) FROM queries') };
 }

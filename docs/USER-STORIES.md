@@ -41,6 +41,7 @@ Runs on `/console`. Needs `npm run saas`.
 - Track visa applications, documents and appointments.
 - Record every passport received and handed on, print a receipt, and see which must be returned before travel.
 - Keep vendor prices, and approve the prices vendors send.
+- Ask several vendors for a price at once, compare the answers in one currency, and put the chosen one in a sale or itinerary.
 
 ## Operations
 
@@ -58,6 +59,12 @@ Runs on `/console`. Needs `npm run saas`.
 - Deposits with airlines and other vendors, with a warning when low.
 - Company customers on credit: limit, days to pay, monthly statement and one receipt over several bookings.
 - Who owes what, what we owe, profit by booking, and cash flow.
+- Pay a vendor in any currency from any account. The real rate is kept, and the exchange gain or loss shows on the bill, the booking and a report.
+- See what is owed in each currency, and how much foreign money to buy.
+- Pay many bills with one transfer, after a second person approves. Print the advice, export a file for the bank, and tell the vendors.
+- Follow money a vendor owes back: received, taken off another bill, or written off.
+- Upload a vendor's statement and see every line that differs.
+- Get a warning when a sent quotation loses profit because a rate moved.
 
 ## Marketing
 

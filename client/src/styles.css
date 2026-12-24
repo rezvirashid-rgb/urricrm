@@ -87,3 +87,6 @@ dialog.modal{border:0;border-radius:12px;padding:0;width:min(600px,96vw);max-hei
 @media(max-width:860px){.planbar{padding:8px 14px}}
 .powered{text-align:center;color:var(--ink3);font-size:12.5px;padding:6px 16px 22px}
 .starts{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:2px 26px}.starts li{display:flex;gap:11px;align-items:flex-start;padding:9px 0}.starts svg{flex:none;margin-top:2px;color:var(--ink3)}.starts .ok svg{color:var(--good)}.starts .ok a{color:var(--ink2)}.starts small{display:block;color:var(--ink2)}
+
+input.amt{width:120px!important;text-align:right}.vpick .list{max-height:210px;overflow:auto;border:1px solid var(--line2);border-radius:9px;padding:10px;margin-top:7px}.vpick p{margin:6px 0 0;font-weight:500}.rate svg{vertical-align:-1px}
+.tabs.sub{border:0;gap:6px;margin-top:-6px}.tabs.sub button{border:1px solid var(--line2);border-radius:99px;min-height:34px;padding:4px 13px}.tabs.sub button[aria-selected=true]{background:var(--tint);border-color:var(--brand)}
