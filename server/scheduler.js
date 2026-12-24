@@ -2,6 +2,9 @@
 import { watchAccounts } from './money.js';
 import { watchVendors, watchQuotes } from './vendorfinance.js';
 import { watchRfqs } from './rfq.js';
+import { watchPayers } from './payers.js';
+import { watchSelfService } from './selfservice.js';
+import { watchReady } from './readiness.js';
 import { watchPassports } from './passports.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -77,6 +80,7 @@ export const steps = {
   accounts() { watchAccounts(hour()); },
   rfqs() { if (featureOn('rfq') && hour() >= 8) watchRfqs(); },
   vendors() { if (featureOn('vendor_finance') && hour() >= 8) { watchVendors(); watchQuotes(); } },
+  journey() { if (featureOn('traveller_app') && hour() >= 9) { watchPayers(); watchSelfService(); watchReady(); } },
   passports() { watchPassports(onceOnly); },
   seatHolds() { for (const s of rows('departure_seats', "WHERE status='hold' AND hold_until<=?", now())) { update('departure_seats', s.id, { status: 'released' }); audit(null, 'release', 'departures', s.departure_id, `Seat hold expired: ${s.name || ''} (${s.seats})`); promoteWaitlist(s.departure_id); } },
   payments() {
@@ -86,7 +90,7 @@ export const steps = {
       if (!b || ['cancelled', 'completed'].includes(b.status)) continue;
       const slot = days.includes(left) ? `d${left}` : left === 0 ? 'd0' : left < 0 && left % 7 === 0 ? `late${left}` : null;
       if (!slot || s.created_at.slice(0, 10) === t || !onceOnly(`pay:${s.id}:${slot}`)) continue;
-      emit('payment.due', { booking_id: b.id, query_id: b.query_id, customer_id: b.company_id || b.customer_id });
+      if (!row('payers', 'WHERE booking_id=?', b.id)) emit('payment.due', { booking_id: b.id, query_id: b.query_id, customer_id: b.company_id || b.customer_id });
       if (left <= 0) notify([b.owner_id, ...usersWithRole('Finance')], 'payment', `Payment ${left < 0 ? 'overdue' : 'due today'}: ${b.ref}`, `${s.label}: ${money(s.amount - (s.paid || 0), b.currency)}`, `/bookings/${b.id}`);
     }
   },

@@ -43,7 +43,7 @@ export function mergeContext({ query_id, booking_id, customer_id, quote_id, itin
   const owner = get('users', b?.owner_id || qr?.assigned_to || q?.owner_id || it?.owner_id);
   const name = sup?.name || cust?.name || qr?.name || 'Traveller';
   const due = b && row('payment_schedules', "WHERE booking_id=? AND status<>'paid' ORDER BY due_date", b.id);
-  const link = b && row('payment_links', "WHERE booking_id=? AND status='active' ORDER BY id DESC", b.id);
+  const link = b && row('payment_links', "WHERE booking_id=? AND payer_id IS NULL AND status='active' ORDER BY id DESC", b.id);
   const fb = b && row('feedback', 'WHERE booking_id=?', b.id);
   const inv = b && row('invoices', "WHERE booking_id=? AND type<>'credit_note' ORDER BY id DESC", b.id);
   return {

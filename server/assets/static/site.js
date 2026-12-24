@@ -1,7 +1,7 @@
 (() => {
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const post = async (url, data) => {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: JSON.stringify(data || {}) });
+    const file = data instanceof FormData, r = await fetch(url, { method: 'POST', headers: { ...(file ? {} : { 'Content-Type': 'application/json' }), 'X-Requested-With': 'fetch' }, body: file ? data : JSON.stringify(data || {}) });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.'); return j;
   };
   const say = (el, text, kind) => { if (el) { el.textContent = text; el.className = `note full ${kind || ''}`; } };
@@ -10,7 +10,7 @@
 
   $$('form[data-post]').forEach(f => f.addEventListener('submit', async e => {
     e.preventDefault(); const b = $('button', f), n = $('[role=status]', f); b.disabled = true; say(n, '');
-    try { const r = await post(f.dataset.post, values(f)); if (r.message) { say(n, r.message, 'good'); f.reset(); b.hidden = true; } act(r); } catch (x) { say(n, x.message, 'bad'); }
+    try { const r = await post(f.dataset.post, $('input[type=file]', f) ? new FormData(f) : values(f)); if (r.message) { say(n, r.message, 'good'); f.reset(); b.hidden = true; } act(r); } catch (x) { say(n, x.message, 'bad'); }
     b.disabled = false;
   }));
 

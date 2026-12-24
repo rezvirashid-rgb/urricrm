@@ -1,4 +1,5 @@
 // Booking lifecycle: creation, payments status, supplier handling, vouchers, amendments, cancellation.
+import { syncPayers, planLines } from './shares.js';
 import { get, insert, update, row, rows, val, run, now, tx, setting, nextNumber, addDays, daysBetween, localDate, round2, rateOf, convert, minutesFromNow } from './db.js';
 import { activity, audit, notify, usersWithRole, bad, must, broadcast } from './core.js';
 import { hook } from './crud.js';
@@ -85,6 +86,7 @@ export function refreshBooking(id) {
   if (going && today > b.end_date) status = 'completed';
   else if (going && today >= b.start_date && isTrip(b)) status = 'travelling';
   const r = update('bookings', id, { paid_total: paid, payment_status, supplier_status, status, cost_total: round2(sum(s, 'cost') + (b.kind === 'services' ? sum(rows('booking_services', "WHERE booking_id=? AND status='cancelled'", id), 'cancel_cost') : 0)) });
+  syncPayers(id);
   const ctx = { booking_id: id, query_id: b.query_id, customer_id: b.customer_id };
   if (status !== b.status && b.status !== 'created') activity('status', `Booking status: ${label(b.status)} → ${label(status)}`, ctx);
   if (payment_status === 'paid' && b.payment_status !== 'paid') { emit('booking.fully_paid', ctx); if (!row('invoices', "WHERE booking_id=? AND type='tax' AND status<>'cancelled'", id)) issueInvoice(id, 'tax'); else settleInvoices(id, null, `Addition to ${b.ref}`, true); }
@@ -181,7 +183,7 @@ export function ensurePaymentLink(bookingId, { amount, description } = {}) {
   const b = get('bookings', bookingId);
   const due = row('payment_schedules', "WHERE booking_id=? AND status<>'paid' ORDER BY due_date", bookingId);
   const amt = round2(amount || (due ? due.amount - (due.paid || 0) : b.grand_total - (b.paid_total || 0)));
-  run("UPDATE payment_links SET status='replaced' WHERE booking_id=? AND status='active'", bookingId);
+  run("UPDATE payment_links SET status='replaced' WHERE booking_id=? AND payer_id IS NULL AND status='active'", bookingId);
   if (amt <= 0) return null;
   return insert('payment_links', { token: token(16), booking_id: b.id, customer_id: b.customer_id, agent_id: b.agent_id, purpose: 'booking', amount: amt, currency: b.currency, description: description || `${b.ref}: ${due?.label || 'Payment'}`, status: 'active', expires_at: addDays(localDate(), 60) });
 }
@@ -261,13 +263,15 @@ export function amendBooking(id, ch, user, preview) {
 export function termsOf(b, total) {
   const c = b.company_id && get('customers', b.company_id), amount = total ?? b.grand_total;
   if (c?.credit_days > 0) return [{ label: 'On account', due_date: addDays((b.created_at || now()).slice(0, 10), c.credit_days), amount }];
+  if (b.payment_plan?.steps && total === undefined) return planLines(b.payment_plan, amount, b);
   return b.kind === 'services' ? saleSchedule({ ...b, grand_total: amount }) : scheduleFor(amount, b.start_date);
 }
 export function respreadSchedule(id) {
   const b = get('bookings', id), paid = val("SELECT COALESCE(SUM(amount),0) FROM payments WHERE booking_id=? AND direction='in' AND status='success'", id) - (b.refunded_total || 0);
   run('DELETE FROM payment_schedules WHERE booking_id=?', id);
   let left = paid;
-  if (paid > 0) { insert('payment_schedules', { booking_id: id, label: 'Paid so far', due_date: localDate(), amount: Math.min(paid, b.grand_total), paid: Math.min(paid, b.grand_total), status: 'paid' }); left = 0; const rest = round2(b.grand_total - paid); if (rest > 0.5) { const due = b.company_id && get('customers', b.company_id)?.credit_days ? termsOf(b, rest)[0].due_date : addDays(b.start_date, -setting('payment').balance_days_before); insert('payment_schedules', { booking_id: id, label: 'Balance', due_date: due < localDate() ? localDate() : due, amount: rest, paid: 0, status: 'pending' }); } }
+  if (paid > 0 && b.payment_plan?.steps) for (const s of planLines(b.payment_plan, b.grand_total, b)) { const x = Math.min(left, s.amount); left = round2(left - x); insert('payment_schedules', { ...s, booking_id: id, paid: x, status: x + 0.5 >= s.amount ? 'paid' : x > 0 ? 'partial' : 'pending' }); }
+  else if (paid > 0) { insert('payment_schedules', { booking_id: id, label: 'Paid so far', due_date: localDate(), amount: Math.min(paid, b.grand_total), paid: Math.min(paid, b.grand_total), status: 'paid' }); left = 0; const rest = round2(b.grand_total - paid); if (rest > 0.5) { const due = b.company_id && get('customers', b.company_id)?.credit_days ? termsOf(b, rest)[0].due_date : addDays(b.start_date, -setting('payment').balance_days_before); insert('payment_schedules', { booking_id: id, label: 'Balance', due_date: due < localDate() ? localDate() : due, amount: rest, paid: 0, status: 'pending' }); } }
   else for (const s of termsOf(b)) insert('payment_schedules', { ...s, booking_id: id, paid: left, status: 'pending' });
 }
 export function cancelService(s, keeps = 0) {

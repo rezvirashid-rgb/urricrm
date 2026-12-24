@@ -33,10 +33,11 @@ export function recordPayment(d, user) {
   const foreign = d.currency && b && d.currency !== b.currency, given = !foreign ? amount : Number(d.credited) > 0 ? round2(d.credited) : round2(amount * rateOn(d.currency, d.date) / rateOn(b.currency, d.date));
   const fx = realRate({ amount: given, currency, booked: b?.fx_rate || rateOf(currency), paid: { amount, currency: d.currency || currency }, date: d.date, mode: d.mode, account_id: d.account_id, account_amount: d.account_amount, branch_id: b?.branch_id || user?.branch_id });
   if (b && given > round2(b.grand_total - (b.paid_total || 0)) + 1) throw bad(`Only ${round2(b.grand_total - (b.paid_total || 0))} ${b.currency} is outstanding on this booking`);
+  const payer = d.payer_id && b && get('payers', d.payer_id); if (d.payer_id && payer?.booking_id !== b?.id) throw bad('This payer is not on the booking'); if (payer && !d.gateway && given > round2(payer.share - (payer.paid || 0)) + 1) throw bad(`${payer.name} still has to pay only ${round2(payer.share - (payer.paid || 0))} ${b.currency}`);
   if (d.date && d.date > localDate()) throw bad('The payment date cannot be in the future');
   const p = tx(() => {
     if (d.gateway_id) { const same = row('payments', 'WHERE gateway_id=?', d.gateway_id); if (same) return { ...same, __dup: true }; }
-    const pay = insert('payments', { ref: nextNumber('receipt'), direction: 'in', booking_id: b?.id, customer_id: b?.customer_id || d.customer_id, agent_id: b?.agent_id || d.agent_id, amount: given, currency, fx_rate: b?.fx_rate || rateOf(currency), paid_rate: fx.rate, fx_diff: fx.diff, local_amount: fx.local?.amount, local_currency: fx.local?.currency, mode: d.mode, reference: d.reference, gateway: d.gateway, gateway_id: d.gateway_id, status: 'success', date: d.date || localDate(), notes: [d.notes, given !== amount ? `Received ${amount} ${d.currency}` : ''].filter(Boolean).join('. '), reconciled: false, owner_id: b?.owner_id || user?.id, branch_id: b?.branch_id || user?.branch_id, recorded_by: user?.id, payer_name: d.payer_name });
+    const pay = insert('payments', { ref: nextNumber('receipt'), direction: 'in', booking_id: b?.id, customer_id: b?.customer_id || d.customer_id, agent_id: b?.agent_id || d.agent_id, amount: given, currency, fx_rate: b?.fx_rate || rateOf(currency), paid_rate: fx.rate, fx_diff: fx.diff, local_amount: fx.local?.amount, local_currency: fx.local?.currency, mode: d.mode, reference: d.reference, gateway: d.gateway, gateway_id: d.gateway_id, status: 'success', date: d.date || localDate(), notes: [d.notes, given !== amount ? `Received ${amount} ${d.currency}` : ''].filter(Boolean).join('. '), reconciled: false, owner_id: b?.owner_id || user?.id, branch_id: b?.branch_id || user?.branch_id, recorded_by: user?.id, payer_name: d.payer_name || payer?.name, payer_id: payer?.id });
     placeNew('payments', pay, { account_id: d.account_id, user });
     if (b) {
       let left = given;
@@ -86,7 +87,7 @@ export function linkPaid(link, { gateway, gateway_id, mode = 'Online Link' }) {
     update('payment_links', link.id, { status: 'paid', paid_at: now(), gateway, gateway_id });
     return w;
   }
-  const p = recordPayment({ booking_id: link.booking_id, customer_id: link.customer_id, amount: link.amount, currency: link.currency, mode, reference: gateway_id, gateway, gateway_id });
+  const p = recordPayment({ booking_id: link.booking_id, payer_id: link.payer_id, customer_id: link.customer_id, amount: link.amount, currency: link.currency, mode, reference: gateway_id, gateway, gateway_id });
   update('payment_links', link.id, { status: 'paid', paid_at: now(), payment_id: p.id });
   return p;
 }

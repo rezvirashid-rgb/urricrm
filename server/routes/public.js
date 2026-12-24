@@ -1,4 +1,5 @@
 // Pages anyone can open: website, itinerary links, payments, travel kits, feedback, landing pages, tracking.
+import { slipForm, submitProof } from '../payers.js';
 import express from 'express';
 import { get, insert, update, row, rows, val, run, now, setting, localDate, addDays, minutesFromNow } from '../db.js';
 import { bad, must, forbidden, limit, clientIp, cookies, HttpError, activity, notify, managersOf, featureOn } from '../core.js';
@@ -13,7 +14,7 @@ import { createQuery } from '../sales.js';
 import { signUrl, normPhone, normEmail, findCustomer, receiveMessage } from '../comms.js';
 import { gateway, createCheckout } from '../integrations.js';
 import { renderPdf } from '../pdf.js';
-import { sendFile, sendBuffer } from '../files.js';
+import { sendFile, sendBuffer, upload } from '../files.js';
 import { seatCounts } from '../inventory.js';
 import { startSession } from '../core.js';
 import { token, sha256, verifyPassword, safeEqual, digits } from '../crypto.js';
@@ -182,7 +183,7 @@ pub.get('/i/:token', wrap((req, res) => {
   const it = sharedItinerary(req.params.token), l = it.language || 'en', brand = agentBrand(it.agent_id);
   if (it.share_password && cookies(req)[`urri_i${it.id}`] !== unlockKey(it)) return res.send(page(it.title, `<section class="wrap narrow msg"><h1>${esc(it.title)}</h1><p>This itinerary is protected. Enter the password you were given.</p><form class="form" data-post="/i/${esc(it.share_token)}/unlock"><label class="full">Password<input name="password" type="password" required></label><button class="btn">Open</button><p class="note" role="status"></p></form></section>`, { brand }));
   let visitor = cookies(req).urri_v; if (!/^[\w-]{10,40}$/.test(visitor || '')) { visitor = token(12); res.cookie('urri_v', visitor, { maxAge: 365 * 864e5, httpOnly: true, sameSite: 'lax', secure: SECURE }); }
-  const staff = !!cookies(req).urri_sid, v = staff ? null : viewLink(it, visitor, req), prices = priceItinerary(it), owner = get('users', it.owner_id), cust = it.customer_id && get('customers', it.customer_id), bk = row('bookings', "WHERE itinerary_id=? AND status<>'cancelled'", it.id), link = bk && row('payment_links', "WHERE booking_id=? AND status='active' ORDER BY id DESC", bk.id);
+  const staff = !!cookies(req).urri_sid, v = staff ? null : viewLink(it, visitor, req), prices = priceItinerary(it), owner = get('users', it.owner_id), cust = it.customer_id && get('customers', it.customer_id), bk = row('bookings', "WHERE itinerary_id=? AND status<>'cancelled'", it.id), link = bk && row('payment_links', "WHERE booking_id=? AND payer_id IS NULL AND status='active' ORDER BY id DESC", bk.id);
   const places = o => { const seen = []; for (const d of o.days || []) if (d.city && seen.at(-1)?.city !== d.city) { const x = row('destinations', 'WHERE lower(name)=lower(?)', d.city) || (hot => hot && { lat: hot.lat, lng: hot.lng })(row('hotels', 'WHERE lower(city)=lower(?) AND lat IS NOT NULL', d.city)); seen.push({ city: d.city, lat: x?.lat, lng: x?.lng }); } return seen; };
   res.send(page(it.title, `<section class="hero small">${pic(it.cover_image, it.title, 'hero-img')}<div class="wrap"><p class="where">${esc((it.destinations || []).join(', '))}</p><h1>${esc(it.title)}</h1><p>${cust && !it.agent_id ? `${tr(l, 'prepared_for')} ${esc(cust.name)}. ` : ''}${it.nights} ${tr(l, 'nights')}${it.start_date ? `, ${esc(fmtDate(it.start_date, l))}` : ''}. ${count(l, it.adults || 0, 'adults')}${it.children ? `, ${count(l, it.children, 'children')}` : ''}</p></div></section>
 <div class="wrap detail" id="itin" data-token="${esc(it.share_token)}" data-view="${v?.id || ''}"><div>
@@ -208,7 +209,7 @@ pub.post('/i/:token/accept', own, (req, res) => {
     if (!q || q.option_name !== p.name || Math.abs(q.grand_total - p.grand) > 0.5 || (q.valid_until && q.valid_until < localDate())) { if (q?.valid_until && q.valid_until < localDate()) throw bad('This quotation has expired. Ask your consultant for an updated price.'); q = createQuote(it.id, { option_id: p.id }); run("UPDATE quotes SET status='sent', sent_at=? WHERE id=?", now(), q.id); }
     b = acceptQuote(q.id, { by: 'customer' });
   }
-  const link = row('payment_links', "WHERE booking_id=? AND status='active' ORDER BY id DESC", b.id) || ensurePaymentLink(b.id); res.json({ message: `Thank you. Your booking reference is ${b.ref}.`, url: link ? `/pay/${link.token}` : undefined });
+  const link = row('payment_links', "WHERE booking_id=? AND payer_id IS NULL AND status='active' ORDER BY id DESC", b.id) || ensurePaymentLink(b.id); res.json({ message: `Thank you. Your booking reference is ${b.ref}.`, url: link ? `/pay/${link.token}` : undefined });
 });
 pub.get('/i/:token/pdf', wrap(async (req, res) => { const it = shared(req); limit(`pdf:${clientIp(req)}`, 20, 300); sendBuffer(res, await renderPdf('itinerary', it.id), `${String(it.title).replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'itinerary'}.pdf`, 'application/pdf', true); }));
 
@@ -216,17 +217,21 @@ pub.get('/i/:token/pdf', wrap(async (req, res) => { const it = shared(req); limi
 const payLink = req => { const l = row('payment_links', 'WHERE token=?', req.params.token); if (!l) throw new HttpError(404, 'This payment link does not exist'); return l; };
 pub.get('/pay/:token', wrap(async (req, res) => {
   const l = payLink(req), c = co(); if (req.query.return && l.status === 'active' && l.gateway_id) await confirmFromGateway(l).catch(() => {});
-  const x = payLink(req), b = x.booking_id && get('bookings', x.booking_id), next = b && x.status !== 'active' && row('payment_links', "WHERE booking_id=? AND status='active' ORDER BY id DESC", b.id), brand = undefined;
+  const x = payLink(req), b = x.booking_id && get('bookings', x.booking_id), next = b && x.status !== 'active' && row('payment_links', "WHERE booking_id=? AND payer_id IS NULL AND status='active' ORDER BY id DESC", b.id), brand = undefined;
   const top = `<h1>${esc(money(x.amount, x.currency))}</h1><p>${esc(x.description || '')}</p>${b ? `<p>${esc(b.title)}<br>${esc(fmtDate(b.start_date))} to ${esc(fmtDate(b.end_date))}</p>` : ''}`;
   if (x.status === 'paid') return res.send(page('Payment received', `<section class="wrap narrow msg"><p class="ok">Payment received</p>${top}<p>We have sent you a receipt.</p><a class="btn" href="${x.purpose === 'wallet' ? '/agent' : '/portal'}">${x.purpose === 'wallet' ? 'Back to the agent portal' : 'See my booking'}</a></section>`, { brand }));
   if (x.status !== 'active' || (x.expires_at && x.expires_at < localDate())) return res.send(message('This payment link is no longer active', next ? 'There is a newer link for this booking.' : 'Please ask us for a new one.', next ? `<a class="btn" href="/pay/${esc(next.token)}">Open the new link</a>` : ''));
   if (b?.status === 'cancelled') return res.send(message('This booking is cancelled', 'No payment is needed.'));
   const g = gateway(x.currency), sandbox = g === 'sandbox', byHand = c.bank_details || c.mobile_wallets;
-  res.send(page(`Pay ${c.name}`, `<section class="wrap narrow msg">${top}${sandbox ? '<div class="sandbox"><b>Test payment</b><p>No payment provider is connected, so no money moves. Pressing Pay records a test payment in the CRM.</p></div>' : ''}${req.query.return ? '<p class="note">We are waiting for the bank to confirm. Refresh this page in a minute if you have already paid.</p>' : ''}${req.query.failed || req.query.cancelled ? `<p class="note bad">${req.query.failed ? 'The payment did not go through. No money was taken by us. You can try again.' : 'You stopped the payment. You can try again.'}</p>` : ''}${g === 'none' ? `<p>${byHand ? 'Please pay with the details below.' : 'Please contact us to pay.'}</p>` : `<form data-post="/pay/${esc(x.token)}/start"><button class="btn">Pay ${esc(money(x.amount, x.currency))}</button>${PAY_BY[g] ? `<p class="note">${PAY_BY[g]}</p>` : ''}<p class="note" role="status"></p></form>`}${byHand ? `<details${g === 'none' ? ' open' : ''}><summary>Pay by bank transfer or mobile wallet</summary>${c.mobile_wallets ? `<p>${nl2br(c.mobile_wallets)}</p>` : ''}${c.bank_details ? `<p>${nl2br(c.bank_details)}</p>` : ''}<p>Write ${esc(b?.ref || x.token.slice(0, 8))} as the reference. We confirm it once the money arrives.</p></details>` : ''}</section>`));
+  res.send(page(`Pay ${c.name}`, `<section class="wrap narrow msg">${top}${sandbox ? '<div class="sandbox"><b>Test payment</b><p>No payment provider is connected, so no money moves. Pressing Pay records a test payment in the CRM.</p></div>' : ''}${req.query.return ? '<p class="note">We are waiting for the bank to confirm. Refresh this page in a minute if you have already paid.</p>' : ''}${req.query.failed || req.query.cancelled ? `<p class="note bad">${req.query.failed ? 'The payment did not go through. No money was taken by us. You can try again.' : 'You stopped the payment. You can try again.'}</p>` : ''}${g === 'none' ? `<p>${byHand ? 'Please pay with the details below.' : 'Please contact us to pay.'}</p>` : `<form data-post="/pay/${esc(x.token)}/start"><button class="btn">Pay ${esc(money(x.amount, x.currency))}</button>${PAY_BY[g] ? `<p class="note">${PAY_BY[g]}</p>` : ''}<p class="note" role="status"></p></form>`}${byHand ? `<details${g === 'none' ? ' open' : ''}><summary>Pay by bank transfer or mobile wallet</summary>${c.mobile_wallets ? `<p>${nl2br(c.mobile_wallets)}</p>` : ''}${c.bank_details ? `<p>${nl2br(c.bank_details)}</p>` : ''}<p>Write ${esc(b?.ref || x.token.slice(0, 8))} as the reference. We confirm it once the money arrives.</p></details>` : ''}${featureOn('traveller_app') ? slipForm(`/pay/${x.token}/slip`, x) : ''}</section>`));
 }));
 const PAY_BY = { sslcommerz: 'bKash, Nagad, Rocket, card or net banking', khalti: 'Khalti, card or bank', stripe: 'Card' };
 // SSLCommerz sends the customer back with a form post. Turn it into a normal page visit, which checks the payment.
 pub.all('/pay/:token/return', (req, res) => { const why = ['failed', 'cancelled'].find(k => req.query[k]) || 'return'; res.redirect(303, `/pay/${encodeURIComponent(req.params.token)}?${why}=1`); });
+pub.post('/pay/:token/slip', own, upload.single('file'), (req, res) => {
+  if (!featureOn('traveller_app')) throw new HttpError(404, 'Not found'); const l = payLink(req); limit(`slip:${clientIp(req)}`, 20, 3600); if (l.status !== 'active') throw bad('This payment link is no longer active');
+  res.json(submitProof({ booking: l.booking_id && get('bookings', l.booking_id), payer: l.payer_id && get('payers', l.payer_id), agent: !l.booking_id && l.agent_id && get('agents', l.agent_id), customer_id: l.customer_id, source: 'Payment page' }, req.body, req.file));
+});
 pub.post('/pay/:token/start', own, async (req, res) => {
   const l = payLink(req); limit(`pay:${l.id}`, 15, 600); if (l.status === 'paid') return res.json({ reload: true }); if (l.status !== 'active' || (l.expires_at && l.expires_at < localDate())) throw bad('This payment link is no longer active');
   const b = l.booking_id && get('bookings', l.booking_id); if (b?.status === 'cancelled') throw bad('This booking is cancelled');

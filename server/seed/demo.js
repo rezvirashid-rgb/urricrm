@@ -20,6 +20,8 @@ import { submitFeedback } from '../routes/public.js';
 import { createComplaint } from '../hooks.js';
 import { requestApproval } from '../approvals.js';
 import { fmtDate } from '../html.js';
+import { splitBooking, submitProof } from '../payers.js';
+import { requestChange, askToSign, sign } from '../selfservice.js';
 
 export const DEMO_PASSWORD = 'Travel2026demo';
 const T0 = localDate(), D = n => addDays(T0, n), at = (n, h = 10, m = 0) => { const d = new Date(`${D(n)}T00:00:00`); d.setHours(h, m); return d.toISOString(); };
@@ -237,6 +239,15 @@ export async function seedDemo() {
     const v = sup('AED') || sup('USD'); addCredit({ supplier_id: v.id, amount: 320, currency: v.currency, reason: 'Unused airport transfer (sample)', due_date: D(-2) }, fin);
     const four = [S.shagor, ...rows('suppliers', "WHERE id<>? AND COALESCE(blacklisted,0)=0 AND type LIKE '%DMC%' ORDER BY id LIMIT 3", S.shagor).map(x => x.id)], q = askVendors({ type: 'activity', title: 'Private boat day for 12 people', details: 'Lunch and life jackets included', city: "Cox's Bazar", date: D(40), adults: 12, currency: 'BDT', deadline: D(2), supplier_ids: four }, usr('consultant'));
     q.replies.slice().sort((a, b) => a.id - b.id).slice(1, 3).forEach((a, i) => answer(get('rfq_replies', a.id), { amount: [38000, 3400][i], currency: 'BDT', per: ['total', 'person'][i], details: ['Wooden boat, lunch box', 'Speed boat, hot lunch'][i], valid_until: D(20) })); }
+  // Before the trip: a split payment, slips to check, change requests and signed terms.
+  { const slip = text => { const s = `BT /F1 15 Tf 40 250 Td 22 TL (${text.join(") Tj T* (")}) Tj ET`, p = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 420 300]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>', `<</Length ${s.length}>>\nstream\n${s}\nendstream`, '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>']; let out = '%PDF-1.4\n'; const at0 = p.map((x, i) => { const o = out.length; out += `${i + 1} 0 obj\n${x}\nendobj\n`; return o; }), x = out.length; out += `xref\n0 6\n0000000000 65535 f \n${at0.map(o => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`; return { buffer: Buffer.from(out), originalname: 'slip.pdf', mimetype: 'application/pdf' }; };
+    const next = rows('bookings', "WHERE status NOT IN ('cancelled','completed') AND kind<>'services' AND agent_id IS NULL AND company_id IS NULL AND start_date>? ORDER BY start_date", D(12)), owing = next.filter(b => b.grand_total - (b.paid_total || 0) > 20000), ops = usr('operations');
+    const who = b => get('customers', b.customer_id);
+    if (owing[0]) { const b = owing[0], half = Math.round(b.grand_total * .6); splitBooking(b, [{ name: who(b).name, mobile: who(b).mobile, email: who(b).email, share: half }, { name: 'Sumaiya Karim', mobile: mob(), email: 'sumaiya.karim@customer.example', share: round2(b.grand_total - half) }], ops); }
+    if (owing[1]) { const b = owing[1]; submitProof({ booking: b, source: 'customer' }, { amount: 15000, mode: 'bKash', reference: 'SAMPLE-7KQ2', date: D(-1) }, slip(['SAMPLE SLIP', 'bKash send money', '15,000 BDT', 'Reference SAMPLE-7KQ2'])); }
+    const agent = row('agents', "WHERE status='active' ORDER BY id"); if (agent) submitProof({ agent, source: 'agent' }, { amount: 50000, mode: 'Bank Transfer', reference: 'SAMPLE-DEP-88', date: D(-1) }, slip(['SAMPLE SLIP', 'Bank deposit', '50,000 BDT', 'Reference SAMPLE-DEP-88']));
+    const far = next.filter(b => !b.departure_id && b.start_date > D(20)); if (far[0]) requestChange(far[0], { kind: 'date', start_date: addDays(far[0].start_date, 7), note: 'My leave moved by one week.' }, { name: who(far[0]).name }); if (far[1]) requestChange(far[1], { kind: 'other', note: 'Can we have a quiet room on a high floor?' }, { name: who(far[1]).name });
+    if (next[0]) { askToSign(next[0], ops); sign(row('signatures', 'WHERE booking_id=?', next[0].id), { name: who(next[0]).name, agree: true }, 'link'); } if (next[1]) askToSign(next[1], ops); await flush(); }
   setSetting('demo', true);
   return { users: Object.keys(U).length, bookings: val('SELECT COUNT(*) FROM bookings'), queries: val('SELECT COUNT(*) FROM queries') };
 }

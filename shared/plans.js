@@ -10,6 +10,7 @@ export const FEATURES = [
   ['tracking', 'Staff tracking', 'Attendance, leave and field check-ins', ['tracking']],
   ['vendor_finance', 'Vendor accounts', 'What you owe by currency, payment runs, vendor credits and statement checks', []],
   ['rfq', 'Vendor price requests', 'Ask several vendors for a price and compare the answers', []],
+  ['traveller_app', 'Traveller self-service', 'Split payments, payment slips, change requests, signed terms and the live trip page', []],
   ['api', 'Lead API', 'Send leads from your own website or tools', []],
   ['custom_domain', 'Your own web address', 'Use crm.youragency.com', []],
   ['white_label', 'No product name', 'Customers see only your brand', []]
