@@ -192,7 +192,7 @@ export function dashboard(f, u) {
   out.targets = targetRows().filter(x => (x.scope === 'user' ? x.user_id === u.id || (can(u, 'staff') && !F.user_id) : can(u, 'staff'))).filter(x => [currentPeriod('monthly'), currentPeriod('quarterly')].includes(x.period)).slice(0, 8);
   if (can(u, 'finance')) {
     const w = bookingFilter(F, u), r = receivables(w.sql, w.params), pay = payables();
-    out.finance = { receivables: round2(r.reduce((a, x) => a + x.base, 0)), overdue: round2(r.filter(x => x.days > 0).reduce((a, x) => a + x.base, 0)), payables: round2(pay.reduce((a, x) => a + x.base, 0)), today: round2(val("SELECT COALESCE(SUM(amount*fx_rate),0) FROM payments WHERE direction='in' AND status='success' AND date=?", t)), ageing: ageing(r) };
+    out.finance = { receivables: round2(r.reduce((a, x) => a + x.base, 0)), overdue: round2(r.filter(x => x.days > 0).reduce((a, x) => a + x.base, 0)), payables: round2(pay.reduce((a, x) => a + x.base, 0)), today: round2(val("SELECT COALESCE(SUM(amount*fx_rate),0) FROM payments WHERE direction='in' AND status='success' AND COALESCE(mode,'') NOT IN ('Gift voucher','Travel credit') AND date=?", t)), ageing: ageing(r) };
     out.overdue_payments = r.filter(x => x.days > 0).slice(0, 8);
     if (!canField(u, 'cost')) delete out.finance.payables;
   }

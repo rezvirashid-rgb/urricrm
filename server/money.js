@@ -5,7 +5,7 @@ import { get, insert, update, row, rows, val, run, all, tx, setting, setSetting,
 import { bad, must, audit, notify, usersWithRole } from './core.js';
 import { hook } from './crud.js';
 
-export const NO_CASH = ['Agent wallet', 'Loyalty points'];
+export const CREDIT_MODES = ['Gift voucher', 'Travel credit'], NO_CASH = ['Agent wallet', 'Loyalty points', ...CREDIT_MODES];
 const MOBILE = ['bKash', 'Nagad', 'Rocket', 'eSewa', 'Khalti', 'IME Pay'];
 const who = (t, id) => (id ? get(t, id)?.name || get(t, id)?.company : '');
 const bookingRef = id => (id ? get('bookings', id)?.ref : '');
@@ -16,7 +16,7 @@ const SOURCES = {
   payments: p => (p.status !== 'success' || NO_CASH.includes(p.mode) ? null : { date: p.date, amount: p.direction === 'out' ? -p.amount : p.amount, currency: p.currency, fx_rate: p.paid_rate || p.fx_rate, local: { amount: p.local_amount, currency: p.local_currency }, mode: p.mode, branch_id: p.branch_id, kind: p.direction === 'out' ? 'refund' : 'receipt', text: line(p.ref, p.payer_name || who('customers', p.customer_id) || who('agents', p.agent_id), bookingRef(p.booking_id)), reference: p.reference, booking_id: p.booking_id }),
   supplier_payments: p => (p.mode === 'Vendor credit' ? null : { date: p.date, amount: -p.amount, currency: p.currency, fx_rate: p.fx_rate, local: { amount: p.local_amount, currency: p.local_currency }, mode: p.mode, branch_id: get('bookings', get('supplier_bills', p.bill_id)?.booking_id)?.branch_id || get('users', p.recorded_by)?.branch_id, kind: 'vendor', text: line(who('suppliers', p.supplier_id), bookingRef(get('supplier_bills', p.bill_id)?.booking_id)), reference: p.reference, booking_id: get('supplier_bills', p.bill_id)?.booking_id }),
   vendor_credit_uses: u => (u.kind !== 'received' ? null : { date: u.date, amount: u.amount, currency: u.currency, fx_rate: u.fx_rate, local: { amount: u.local_amount, currency: u.local_currency }, mode: u.mode, branch_id: get('bookings', u.booking_id)?.branch_id || get('users', u.recorded_by)?.branch_id, kind: 'vendor', text: line(who('suppliers', u.supplier_id), 'money back', bookingRef(u.booking_id)), reference: u.reference, booking_id: u.booking_id }),
-  expenses: e => ({ date: e.date, amount: -e.amount, currency: e.currency, fx_rate: e.fx_rate, mode: e.mode || 'Cash', branch_id: e.branch_id || get('users', e.recorded_by)?.branch_id, kind: 'expense', text: line(e.category, e.description), booking_id: e.booking_id }),
+  expenses: e => (NO_CASH.includes(e.mode) ? null : { date: e.date, amount: -e.amount, currency: e.currency, fx_rate: e.fx_rate, mode: e.mode || 'Cash', branch_id: e.branch_id || get('users', e.recorded_by)?.branch_id, kind: 'expense', text: line(e.category, e.description), booking_id: e.booking_id }),
   commissions: c => (c.status !== 'paid' || c.to_wallet ? null : { date: c.paid_on, amount: -c.amount, currency: c.currency, fx_rate: rateOf(c.currency), mode: c.mode || 'Bank Transfer', branch_id: get('bookings', c.booking_id)?.branch_id, kind: 'commission', text: line(who('agents', c.agent_id) || who('users', c.user_id), bookingRef(c.booking_id)), reference: c.reference, booking_id: c.booking_id }),
   wallet_tx: w => (w.type !== 'deposit' ? null : { date: localDate(w.created_at), amount: w.amount, currency: get('agents', w.agent_id)?.currency, fx_rate: rateOf(get('agents', w.agent_id)?.currency), mode: w.mode || 'Bank Transfer', branch_id: get('agents', w.agent_id)?.branch_id, kind: 'deposit', text: line(who('agents', w.agent_id), 'agent deposit'), reference: w.reference })
 };

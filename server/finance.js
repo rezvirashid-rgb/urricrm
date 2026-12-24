@@ -8,6 +8,7 @@ import { requestApproval, onDecision } from './approvals.js';
 import { checkoutPaid } from './integrations.js';
 import { esc } from './html.js';
 import { placeNew, place, unplace, ensureAccounts, accountFor, NO_CASH } from './money.js';
+export const onLinkPaid = {}; // purpose of a payment link: what happens once it is paid
 import { onTotal } from '../shared/pricing.js';
 
 // What a payment was really worth on the day, against the rate the booking or bill was made at. In your own currency.
@@ -17,7 +18,7 @@ export function realRate({ amount, currency, booked, paid, rate, date, mode, acc
   if (account_amount && !(exact > 0)) throw bad('Check the amount on the account');
   let local = paid && paid.currency !== currency ? { amount: round2(paid.amount), currency: paid.currency } : null, r = null;
   if (exact > 0 && acc && acc.currency !== currency) local = { amount: round2(exact), currency: acc.currency }; else if (Number(rate) > 0 && currency !== setting('company').base_currency) r = Number(rate);
-  if (NO_CASH[1] === mode) return { rate: booked, diff: 0, local: null };
+  if (NO_CASH.slice(1).includes(mode)) return { rate: booked, diff: 0, local: null };
   const worth = local && !r ? local.amount * rateOn(local.currency, date) : amount * (r || rateOn(currency, date));
   return { rate: amount ? worth / amount : booked, diff: round2(worth - amount * booked), local };
 }
@@ -88,7 +89,7 @@ export function linkPaid(link, { gateway, gateway_id, mode = 'Online Link' }) {
     return w;
   }
   const p = recordPayment({ booking_id: link.booking_id, payer_id: link.payer_id, customer_id: link.customer_id, amount: link.amount, currency: link.currency, mode, reference: gateway_id, gateway, gateway_id });
-  update('payment_links', link.id, { status: 'paid', paid_at: now(), payment_id: p.id });
+  update('payment_links', link.id, { status: 'paid', paid_at: now(), payment_id: p.id }); onLinkPaid[link.purpose]?.(link, p);
   return p;
 }
 export async function confirmFromGateway(link) {

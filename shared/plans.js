@@ -13,6 +13,7 @@ export const FEATURES = [
   ['traveller_app', 'Traveller self-service', 'Split payments, payment slips, change requests, signed terms and the live trip page', []],
   ['trip_desk', 'Live trip desk', 'Red, amber and green for each trip, flight changes, vendor re-checks and quick vendor replacement', []],
   ['group_tools', 'Group leader page', 'Roll call, rooms, notices, expenses and incidents from the leader’s phone', []],
+  ['growth', 'Winning customers', 'Unfinished bookings, price alerts, group sign-up pages, gift vouchers, travel credit, reviews and agent pages', []],
   ['api', 'Lead API', 'Send leads from your own website or tools', []],
   ['custom_domain', 'Your own web address', 'Use crm.youragency.com', []],
   ['white_label', 'No product name', 'Customers see only your brand', []]

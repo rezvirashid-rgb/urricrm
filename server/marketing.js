@@ -40,12 +40,12 @@ export function runCampaign(id) {
 }
 
 // Sequences: timed messages to open queries that have not converted. They stop on a reply, a win or a loss.
-export function enrol(sequenceId, queryIds) {
+export function enrol(sequenceId, queryIds, { asked } = {}) {
   const s = must(get('sequences', sequenceId), 'Sequence'); let n = 0;
   for (const qid of queryIds) {
     const q = get('queries', qid);
     if (!q || q.closed_at || q.spam || val('SELECT id FROM enrolments WHERE sequence_id=? AND query_id=?', s.id, q.id)) continue;
-    insert('enrolments', { sequence_id: s.id, query_id: q.id, customer_id: q.customer_id, step: 0, status: 'active', next_at: minutesFromNow((Number(s.steps?.[0]?.after_days) || 0) * 1440) }); n++;
+    insert('enrolments', { sequence_id: s.id, query_id: q.id, customer_id: q.customer_id, step: 0, status: 'active', asked: !!asked, next_at: minutesFromNow((Number(s.steps?.[0]?.after_days) || 0) * 1440) }); n++;
   }
   return n;
 }
@@ -58,7 +58,7 @@ export function advanceSequences() {
     if (!s?.active) continue;
     if (!q || q.closed_at || !step) { update('enrolments', e.id, { status: step ? 'stopped' : 'finished' }); continue; }
     const t = step.template_id && get('templates', step.template_id);
-    sendMessage({ channel: step.channel, template: t, subject: step.subject, body: step.body, to: step.channel === 'email' ? q.email : q.mobile, links: { query_id: q.id, customer_id: q.customer_id }, marketing: true, quiet: true });
+    sendMessage({ channel: step.channel, template: t, subject: step.subject, body: step.body, to: step.channel === 'email' ? q.email : q.mobile, links: { query_id: q.id, customer_id: q.customer_id }, marketing: !e.asked, quiet: true });
     const next = s.steps[e.step + 1];
     update('enrolments', e.id, next ? { step: e.step + 1, next_at: minutesFromNow((Number(next.after_days) || 1) * 1440) } : { status: 'finished', step: e.step + 1 });
   }

@@ -24,7 +24,7 @@
     const price = async () => {
       const d = { ...values(book), slug: book.dataset.slug }; last = null; if (!d.date && !d.departure_id) return; const id = ++run;
       try {
-        const p = await post('/site/api/price', d); if (id !== run) return;
+        const p = await post(book.dataset.price || '/site/api/price', d); if (id !== run) return;
         if (!p.available) { box.textContent = p.reason || 'Not available on this date'; return; }
         const t = document.createElement('table'); (p.lines || []).forEach(l => t.append(line(`${l.label}${l.qty ? ` × ${l.qty}` : ''}`, fmt(l.amount, p.currency)))); if (p.discount) t.append(line('Discount', `-${fmt(p.discount, p.currency)}`)); (p.taxes || []).forEach(x => t.append(line(x.name, fmt(x.amount, p.currency)))); t.append(line('Total', fmt(p.grand, p.currency), true));
         box.replaceChildren(t, ...(p.notes || []).map(x => { const e = document.createElement('p'); e.className = 'note'; e.textContent = x; return e; })); last = p.grand;
@@ -33,11 +33,22 @@
     book.addEventListener('input', e => { if (contact.contains(e.target)) return; sync(); clearTimeout(timer); timer = setTimeout(price, 300); });
     book.addEventListener('submit', async e => {
       e.preventDefault(); say(note, ''); if (last == null) return say(note, 'Choose a date that is available first.', 'bad');
-      if (contact.hidden) { contact.hidden = false; $('input', contact).focus(); book.elements.go.textContent = 'Confirm booking'; return; }
-      const b = book.elements.go; b.disabled = true; try { act(await post('/site/api/book', { ...values(book), slug: book.dataset.slug, expected: last })); } catch (x) { say(note, x.message, 'bad'); price(); } b.disabled = false;
+      if (contact.hidden) { contact.hidden = false; $('input', contact).focus(); book.elements.go.textContent = book.dataset.send ? 'Join now' : 'Confirm booking'; return; }
+      const b = book.elements.go; b.disabled = true; try { act(await post(book.dataset.send || '/site/api/book', { ...values(book), slug: book.dataset.slug, expected: last })); } catch (x) { say(note, x.message, 'bad'); price(); } b.disabled = false;
     });
-    sync(); if (dep?.value) price();
+    // Choices kept from an earlier visit come back through the address.
+    const back = new URLSearchParams(location.search); for (const k of ['tier', 'departure_id', 'date', 'adults', 'children', 'infants']) if (back.get(k) && book.elements[k]) { const el = book.elements[k], old = el.value; el.value = back.get(k); if (el.tagName === 'SELECT' && el.selectedIndex < 0) el.value = old; }
+    let kept = ''; const keep = () => { const d = { ...values(book), slug: book.dataset.slug, expected: last }; if (!d.remind || !(d.mobile || d.email)) return; const s = JSON.stringify(d); if (s === kept) return; kept = s; post('/site/api/save', d).catch(() => {}); };
+    if (book.elements.remind) contact.addEventListener('change', keep);
+    sync(); if (dep?.value || book.elements.date?.value) price();
   }
+
+  // Saved trips stay on this device; the address of the page carries them only to show and compare them.
+  const mem = { get: () => { try { return JSON.parse(localStorage.getItem('trips')) || []; } catch { return []; } }, set: l => { try { localStorage.setItem('trips', JSON.stringify(l.slice(0, 12))); } catch { /* private window */ } } };
+  const nav = $('.top nav a[href="/site#trips"]'), savedLink = () => { let a = $('#savedlink'); const n = mem.get().length; if (!n) return a?.remove(); if (!a && nav) { a = document.createElement('a'); a.id = 'savedlink'; nav.after(a); } if (a) { a.href = `/site/saved?t=${encodeURIComponent(mem.get().join(','))}`; a.textContent = `Saved (${n})`; } };
+  $$('[data-save]').forEach(b => { const s = b.dataset.save, show = () => { const on = mem.get().includes(s); b.setAttribute('aria-pressed', on); b.textContent = on ? 'Saved. Remove' : 'Save this trip'; savedLink(); let a = $('#seesaved'); if (on && !a) { a = document.createElement('a'); a.id = 'seesaved'; a.className = 'btn ghost'; a.textContent = 'See and compare'; b.after(a); } if (a) { a.hidden = !on; a.href = `/site/saved?t=${encodeURIComponent(mem.get().join(','))}`; } }; b.addEventListener('click', () => { const l = mem.get(); mem.set(l.includes(s) ? l.filter(x => x !== s) : [s, ...l]); show(); }); show(); });
+  savedLink(); $('[data-forget]')?.addEventListener('click', () => { mem.set([]); location.href = '/site/saved'; });
+  $$('[data-print]').forEach(b => b.addEventListener('click', () => window.print()));
 
   const it = $('#itin');
   if (it) {

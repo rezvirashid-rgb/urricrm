@@ -74,12 +74,16 @@ Runs on `/console`. Needs `npm run saas`.
 - **Payment slips**: check a slip against the bank, then accept or refuse it. The same slip sent twice is pointed out.
 - Payment plans, own dates and amounts, and a late fee that is suggested, never added alone.
 - Check the expenses a group leader entered with a receipt. An accepted one is shared over the bookings by seats.
+- Sell gift vouchers, turn a refund into travel credit, and see what is still owed on them. A present from the agency counts as a cost of the trip.
 
 ## Marketing
 
 - Group customers, and send email, WhatsApp or SMS campaigns to those who agreed.
 - Landing pages and lead forms, with each enquiry linked to its source.
 - Loyalty points, referrals and promo codes.
+- **Online sales**: see who left a booking unfinished, who came back after a reminder, and who waits for a lower price.
+- **Group pages**: one link for a private group. Each person books and pays their own part, and the organiser sees who has joined.
+- **Website reviews**: show answers from real bookings, good and bad, with a reply. Hiding one needs a reason.
 
 ## Support
 
@@ -95,6 +99,7 @@ Signs in at `/agent`.
 - Add their own sub-agents.
 - Send a bank slip for a booking or a wallet deposit, and see when it is recorded.
 - See what is still missing before travel, and ask for a change with the price shown first.
+- Share their own trip page, print a price list, and print a flyer with a code to scan. Every request from it is credited to them.
 
 ## Supplier or vendor
 
@@ -124,6 +129,10 @@ Uses the website, and signs in at `/portal`.
 - See today and tomorrow, the driver, maps and vouchers on one page that also opens without internet.
 - Write to the office, ask for help or send an SOS, with the location only if the traveller agrees.
 - Keep a packing list and note who paid for what.
+- Save trips, compare up to three side by side, and hear when a price goes down.
+- Get one or two reminders about an unfinished booking, only if they ask for it.
+- Join a private group from one link, and pay only their own part.
+- Buy a gift voucher, and use a voucher or travel credit on the payment page or in the portal.
 
 ## Company that sends staff to travel
 

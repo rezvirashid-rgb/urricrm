@@ -143,13 +143,14 @@ r.post('/photos', upload.single('files'), (req, res) => {
 });
 
 // ── Settings ────────────────────────────────────────────────────
-const SECTIONS = ['company', 'numbering', 'leads', 'sales', 'payment', 'selfservice', 'livetrip', 'cancellation_policy', 'terms', 'approvals', 'dropdowns', 'loyalty', 'security', 'chatbot', 'ivr', 'automation', 'website', 'features_off'];
+const SECTIONS = ['company', 'numbering', 'leads', 'sales', 'payment', 'selfservice', 'livetrip', 'growth', 'cancellation_policy', 'terms', 'approvals', 'dropdowns', 'loyalty', 'security', 'chatbot', 'ivr', 'automation', 'website', 'features_off'];
 r.get('/settings', need('settings'), (req, res) => res.json({ ...Object.fromEntries(SECTIONS.map(k => [k, k === 'leads' && !can(req.user, 'settings', 'edit') ? { ...setting(k), api_key: '' } : setting(k)])), integrations: describeIntegrations(), base_url: baseUrl(), backups: isAdmin(req.user) ? backups() : [] }));
 r.put('/settings/:key', need('settings', 'edit'), (req, res) => {
   const k = req.params.key, v = req.body.value, old = setting(k); if (!SECTIONS.includes(k)) throw bad('Unknown setting'); if (v === null || typeof v !== typeof old || Array.isArray(v) !== Array.isArray(old)) throw bad('Check the values');
   if (k === 'security') { if (!isAdmin(req.user)) throw forbidden('Only a Super Admin can change security settings'); if ((v.session_timeout_minutes ?? 60) < 5) throw bad('Use a timeout of at least 5 minutes'); if ((v.max_failed_logins ?? 5) < 3) throw bad('Allow at least 3 attempts'); v.ip_allowlist = (v.ip_allowlist || []).map(x => String(x).trim()).filter(Boolean); const wrong = v.ip_allowlist.find(x => !ipRuleOk(x)); if (wrong) throw bad(`"${wrong}" is not a network address`); if (!ipAllowed(clientIp(req), v.ip_allowlist)) throw bad(`Your own address ${clientIp(req)} is not in the list, so you would be locked out. Add it first.`); }
   if (k === 'company') { if (!String(v.name || '').trim()) throw bad('Enter the company name'); if (v.base_currency !== old.base_currency && val('SELECT COUNT(*) FROM payments')) throw bad('The base currency cannot change once payments exist'); if (v.color && !/^#[0-9a-f]{6}$/i.test(v.color)) throw bad('Use a colour such as #4902bc'); }
   if (k === 'features_off' && (!isAdmin(req.user) || v.some(x => !FEATURES.some(f => f[0] === x)))) throw forbidden('Only a Super Admin can switch features off');
+  if (k === 'growth') { const n = (x, a, b, d) => Math.min(b, Math.max(a, Number(x) || d)); v.cart_minutes = n(v.cart_minutes, 15, 1440, 60); v.gift_months = n(v.gift_months, 1, 60, 12); v.credit_months = n(v.credit_months, 1, 60, 12); v.gift_min = n(v.gift_min, 1, 1e9, 1000); if (!(Number(v.gift_max) >= v.gift_min)) throw bad('The highest amount must be above the lowest'); }
   if (k === 'livetrip') { v.recheck_days = Math.min(14, Math.max(1, Number(v.recheck_days) || 3)); v.sos_repeat = Math.min(60, Math.max(1, Number(v.sos_repeat) || 3)); }
   if (k === 'payment' && v.plans) v.plans = v.plans.map(checkPlan);
   if (k === 'numbering' && Object.values(v).some(p => !/\{SEQ:\d\}/.test(p))) throw bad('Each number format needs {SEQ:4}');
@@ -192,13 +193,14 @@ r.post('/workflows/:id/test', need('workflows', 'edit'), (req, res) => { const w
 r.get('/privacy/:id/export', need('customers', 'export'), (req, res) => {
   const c = fetchVisible(req.user, 'customers', req.params.id, 'Customer'), by = t => rows(t, 'WHERE customer_id=?', c.id), pick = (l, ...k) => l.map(x => Object.fromEntries(k.map(y => [y, x[y]])));
   audit(req, 'export', 'customers', c.id, `Personal data exported for ${c.name}`); const { owner_id, branch_id, notes, ...me } = c; void [owner_id, branch_id, notes];
-  sendBuffer(res, Buffer.from(JSON.stringify({ exported_at: now(), customer: me, travellers: by('travellers'), queries: pick(by('queries'), 'ref', 'destinations', 'travel_date', 'created_at', 'special_requests'), bookings: pick(by('bookings'), 'ref', 'title', 'start_date', 'end_date', 'grand_total', 'currency', 'status'), payments: pick(by('payments'), 'ref', 'amount', 'currency', 'date', 'mode'), messages: pick(by('messages'), 'channel', 'direction', 'body', 'created_at'), feedback: pick(by('feedback'), 'overall', 'comment', 'submitted_at'), documents: pick(rows('documents', "WHERE entity_type='customers' AND entity_id=?", c.id), 'name', 'category', 'created_at') }, null, 2)), `personal-data-${c.ref || c.id}.json`, 'application/json');
+  sendBuffer(res, Buffer.from(JSON.stringify({ exported_at: now(), customer: me, travellers: by('travellers'), queries: pick(by('queries'), 'ref', 'destinations', 'travel_date', 'created_at', 'special_requests'), bookings: pick(by('bookings'), 'ref', 'title', 'start_date', 'end_date', 'grand_total', 'currency', 'status'), payments: pick(by('payments'), 'ref', 'amount', 'currency', 'date', 'mode'), messages: pick(by('messages'), 'channel', 'direction', 'body', 'created_at'), feedback: pick(by('feedback'), 'overall', 'comment', 'submitted_at'), credits: pick(by('credits'), 'kind', 'amount', 'left', 'currency', 'expires_on', 'to_name', 'message'), unfinished_bookings: pick(rows('carts', 'WHERE mobile=? OR email=?', c.mobile || '-', c.email || '-'), 'name', 'mobile', 'email', 'data', 'created_at'), price_alerts: pick(rows('price_alerts', 'WHERE mobile=? OR email=?', c.mobile || '-', c.email || '-'), 'name', 'mobile', 'email', 'price', 'created_at'), documents: pick(rows('documents', "WHERE entity_type='customers' AND entity_id=?", c.id), 'name', 'category', 'created_at') }, null, 2)), `personal-data-${c.ref || c.id}.json`, 'application/json');
 });
 r.post('/privacy/:id/anonymise', need('customers', 'delete'), (req, res) => {
   const c = fetchVisible(req.user, 'customers', req.params.id, 'Customer'); if (req.body.confirm !== c.name) throw bad('Type the customer name to confirm');
   if (row('bookings', "WHERE customer_id=? AND status NOT IN ('completed','cancelled')", c.id)) throw bad('This customer has a trip that is still open'); anonymise(c); audit(req, 'anonymise', 'customers', c.id, `Customer ${c.ref} anonymised on request`); res.json({ ok: true });
 });
 export function anonymise(c) {
+  const at = [c.mobile || '-', c.email || '-'];
   const name = `Removed customer ${c.id}`, blank = Object.fromEntries(['mobile', 'email', 'alt_mobile', 'address', 'city', 'state', 'dob', 'anniversary', 'tax_no', 'notes', 'preferences', 'billing_entities', 'custom', 'tags'].map(k => [k, null]));
   tx(() => {
     update('customers', c.id, { ...blank, name, opt_whatsapp: false, opt_sms: false, opt_email: false, anonymised: true });
@@ -206,7 +208,8 @@ export function anonymise(c) {
     run('DELETE FROM booking_travellers WHERE traveller_id IN (SELECT id FROM travellers WHERE customer_id=?)', c.id); run('DELETE FROM travellers WHERE customer_id=?', c.id);
     run('UPDATE queries SET name=?, mobile=NULL, email=NULL, special_requests=NULL, custom=NULL WHERE customer_id=?', name, c.id);
     run("UPDATE messages SET address='', name='', subject=NULL, body='(removed)', media=NULL WHERE customer_id=?", c.id); run("UPDATE conversations SET address='removed-'||id, name=?, last_message='' WHERE customer_id=?", name, c.id);
-    run("UPDATE calls SET number='', notes=NULL WHERE customer_id=?", c.id); run('UPDATE departure_seats SET name=?, mobile=NULL, rooming=NULL WHERE customer_id=?', name, c.id); run('UPDATE feedback SET comment=NULL WHERE customer_id=?', c.id);
+    run("UPDATE calls SET number='', notes=NULL WHERE customer_id=?", c.id); run('UPDATE departure_seats SET name=?, mobile=NULL, rooming=NULL WHERE customer_id=?', name, c.id); run("UPDATE feedback SET comment=NULL, public_name=NULL, review_status=CASE WHEN review_status='shown' THEN 'hidden' ELSE review_status END WHERE customer_id=?", c.id);
+    run('DELETE FROM carts WHERE mobile=? OR email=?', ...at); run('DELETE FROM price_alerts WHERE mobile=? OR email=?', ...at); run('UPDATE credits SET to_name=NULL, to_email=NULL, to_mobile=NULL, message=NULL WHERE customer_id=?', c.id);
     run("UPDATE activities SET body=NULL, title=CASE WHEN type IN ('message','call','note') THEN type ELSE title END WHERE customer_id=?", c.id); run('UPDATE payments SET payer_name=NULL WHERE customer_id=?', c.id);
   });
 }

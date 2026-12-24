@@ -57,3 +57,10 @@ dialog{border:0;border-radius:14px;padding:24px;width:min(480px,92vw)}dialog::ba
 @media(max-width:860px){.live aside{order:0}}
 .form+h2,.form+h3{margin-top:28px}
 .chat .mine small{color:#fff;opacity:.9}
+
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}.review{margin:0 0 14px;padding:14px 18px;border-radius:12px;background:#f6f3fc}.review p{margin:0 0 6px}.review b{color:#a86400}.review .off{color:#d8d1e6}.review .reply{margin:10px 0 0;padding-left:12px;border-left:3px solid var(--brand)}.review .reply b{color:inherit}
+.scroll{overflow-x:auto;margin-bottom:28px}.compare{min-width:560px}.compare td,.compare th{padding:10px 12px;text-align:left!important;white-space:normal!important}.compare ul{margin:0;padding-left:18px}.compare th[scope=row]{width:120px;font-weight:500;color:#5d5870}
+.voucher{border:2px dashed var(--brand);border-radius:16px;padding:26px;text-align:center;margin:0 0 22px;background:#fff}.voucher h1{margin:6px 0 12px}.voucher .code{font:700 1.4rem ui-monospace,monospace;letter-spacing:.08em}
+.pricelist th small,.pricelist td small{display:block;font-weight:400;color:#5d5870}.flyer{max-width:720px;margin:0 auto 40px;border:1px solid #e3e0ee;border-radius:14px;overflow:hidden;background:#fff}.flyer>img{width:100%;height:340px;object-fit:cover;display:block}.flyer .fb{padding:22px 26px}.flyer h1{margin:0 0 6px}.ff{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;border-top:1px solid #e3e0ee;padding-top:16px}.ff b{display:block;font-size:1.6rem;color:var(--brand)}.ff p{margin:6px 0 0}.ff img{flex:none}
+@media print{.noprint{display:none!important}.flyer{border:0;margin:0;max-width:none}.pricelist a{color:inherit;text-decoration:none}}
+.hero .wrap a{color:inherit}

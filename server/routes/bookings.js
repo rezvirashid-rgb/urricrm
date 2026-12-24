@@ -1,6 +1,8 @@
 // Bookings, group departures, finance, inventory calendars, flights and trip operations.
 import { health } from '../livetrip.js';
 import { featureOn } from '../core.js';
+import { refundToCredit } from '../growth.js';
+import { CREDIT_MODES } from '../money.js';
 import express from 'express';
 import { get, insert, update, row, rows, val, run, all, now, setting, withLabels, localDate, addDays, daysBetween, round2, tx, convert } from '../db.js';
 import { need, can, fetchVisible, scopeSql, bad, must, activity, audit, forbidden, canField, notify } from '../core.js';
@@ -66,7 +68,7 @@ r.post('/bookings/:id/invoice', need('finance', 'create'), (req, res) => { const
 r.post('/bookings/:id/remind-payment', need('bookings', 'edit'), (req, res) => { const b = bk(req); const m = sendMessage({ channel: req.body.channel || 'whatsapp', subject: `Payment reminder: ${b.ref}`, body: 'Hi {{first_name}}, a payment of {{amount}} for {{trip}} is due on {{due_date}}. Pay here: {{payment_link}}\n\n{{company}}', ctx: mergeContext({ booking_id: b.id }), links: { booking_id: b.id, customer_id: b.customer_id }, user: req.user }); res.json({ id: m.id }); });
 
 // ── Payments and finance ────────────────────────────────────────
-r.post('/payments', (req, res) => { const b = req.body.booking_id && fetchVisible(req.user, 'bookings', req.body.booking_id, 'Booking'); if (!can(req.user, 'finance', 'create')) throw forbidden('Only people with finance access can record payments'); if (!b) throw bad('Choose a booking'); const { gateway, gateway_id, ...d } = req.body; res.status(201).json(F.recordPayment(d, req.user)); });
+r.post('/payments', (req, res) => { const b = req.body.booking_id && fetchVisible(req.user, 'bookings', req.body.booking_id, 'Booking'); if (!can(req.user, 'finance', 'create')) throw forbidden('Only people with finance access can record payments'); if (!b) throw bad('Choose a booking'); if (CREDIT_MODES.includes(req.body.mode)) throw bad('Enter the code under Use a voucher or credit'); const { gateway, gateway_id, ...d } = req.body; res.status(201).json(F.recordPayment(d, req.user)); });
 r.post('/bookings/:id/redeem', need('finance', 'create'), (req, res) => res.json(F.redeemPoints(bk(req).id, req.body.points, req.user)));
 r.post('/bookings/:id/refund', need('bookings', 'edit'), (req, res) => { if (!req.body.reason) throw bad('Write a reason for the refund'); res.json(F.requestRefund({ booking_id: bk(req).id, amount: req.body.amount, reason: req.body.reason, keep_price: req.body.keep_price }, req.user)); });
 r.post('/invoices/:id/credit-note', need('finance', 'edit'), (req, res) => {
@@ -75,13 +77,13 @@ r.post('/invoices/:id/credit-note', need('finance', 'edit'), (req, res) => {
   const taxes = (i.taxes || []).map(x => ({ ...x, amount: round2(x.amount * amount / i.total) })), tax_total = round2(taxes.reduce((a, x) => a + x.amount, 0));
   res.status(201).json(B.issueInvoice(i.booking_id, 'credit_note', req.user, { related_id: i.id, items: [{ description: `${req.body.reason} (against ${i.ref})`, qty: 1, amount: round2(amount - tax_total) }], subtotal: round2(amount - tax_total), discount: 0, taxes, tax_total, total: amount }));
 });
-r.post('/refunds/:id/process', need('finance', 'edit'), (req, res) => res.json(F.processRefund(req.params.id, req.body, req.user)));
+r.post('/refunds/:id/process', need('finance', 'edit'), (req, res) => { const toCredit = req.body.mode === 'Travel credit'; if (toCredit && !featureOn('growth')) throw bad('Travel credit is not part of your plan'); if (req.body.mode === 'Gift voucher') throw bad('Choose Travel credit'); res.json(toCredit ? refundToCredit(req.params.id, req.user) : F.processRefund(req.params.id, req.body, req.user)); });
 r.post('/supplier-bills/:id/pay', need('finance', 'edit'), (req, res) => res.json(F.paySupplier(req.params.id, req.body, req.user)));
 r.post('/commissions/:id/pay', need('finance', 'edit'), (req, res) => res.json(F.payCommission(req.params.id, req.body, req.user)));
 r.post('/incentives/calculate', need('staff', 'edit'), (req, res) => { const { type = 'monthly', period = F.currentPeriod(req.body.type || 'monthly') } = req.body; if (!/^\d{4}-(\d{2}|Q[1-4])$/.test(period)) throw bad('Check the period'); res.json(F.calculateIncentives(type, period, req.user)); });
 r.get('/finance/summary', need('finance'), (req, res) => {
   const s = scopeSql(req.user, 'bookings'), rec = F.receivables(s.sql, s.params), pay = canField(req.user, 'cost') ? F.payables() : [], t = localDate(), m = t.slice(0, 8) + '01', ps = scopeSql(req.user, 'payments');
-  const sumP = (dir, from) => round2(val(`SELECT COALESCE(SUM(amount*fx_rate),0) FROM payments WHERE direction=? AND status='success' AND date>=? AND ${ps.sql}`, dir, from, ...ps.params));
+  const sumP = (dir, from) => round2(val(`SELECT COALESCE(SUM(amount*fx_rate),0) FROM payments WHERE direction=? AND status='success' AND COALESCE(mode,'') NOT IN ('Gift voucher','Travel credit') AND date>=? AND ${ps.sql}`, dir, from, ...ps.params));
   res.json({ receivables: rec, payables: pay, ageing_in: F.ageing(rec), ageing_out: F.ageing(pay), today: sumP('in', t), month: sumP('in', m), refunds: sumP('out', m), paid_out: canField(req.user, 'cost') ? round2(val('SELECT COALESCE(SUM(amount*fx_rate),0) FROM supplier_payments WHERE date>=? AND COALESCE(mode,\'\')<>\'Vendor credit\'', m)) : null, expenses: round2(val('SELECT COALESCE(SUM(amount*fx_rate),0) FROM expenses WHERE date>=?', m)), refunds_open: withLabels('refunds', rows('refunds', "WHERE status IN ('pending','approved') ORDER BY id DESC")), unmatched: val("SELECT COUNT(*) FROM bank_transactions WHERE status='unmatched'") });
 });
 r.post('/bank/import', need('finance', 'edit'), upload.single('file'), (req, res) => {

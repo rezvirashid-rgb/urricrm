@@ -13,3 +13,5 @@ export const PHOTO_CREDITS = JSON.parse(fs.readFileSync(new URL('./assets/img/cr
 const creditOf = Object.fromEntries(PHOTO_CREDITS.map(c => [c.file, c]));
 export const creditsIn = html => [...new Set([...String(html || '').matchAll(/\/img\/([\w-]+\.jpg)/g)].map(m => m[1]))].map(f => creditOf[f]).filter(Boolean);
 export const creditHtml = c => `<a href="${esc(c.source)}" rel="noopener">${esc(c.title)}</a> by ${esc(c.by)}, <a href="${esc(c.licence_url)}" rel="noopener license">${esc(c.licence)}</a>`;
+// Parts of the public pages that growth.js fills in. Empty when an agency does not have that feature.
+export const extra = {};
