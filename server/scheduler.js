@@ -3,6 +3,8 @@ import { watchSos, watchAgain } from './livetrip.js';
 import { watchCarts, watchPrices, watchCredits } from './growth.js';
 import { watchGroups } from './packs/group.js';
 import { watchTreks } from './packs/trek.js';
+import { watchTrips } from './packs/corporate.js';
+import { watchEvents } from './packs/events.js';
 import { watchClosing } from './tripclose.js';
 import { watchClaims } from './claims.js';
 import { watchComeback } from './after.js';
@@ -92,6 +94,7 @@ export const steps = {
   prices() { if (featureOn('growth') && hour() >= 10 && onceOnly(`alerts:${localDate()}`)) watchPrices(); },
   credits() { if (featureOn('growth') && hour() >= 9 && onceOnly(`credits:${localDate()}`)) watchCredits(); },
   groups() { if (featureOn('group_tools') && hour() >= 9) watchGroups(); },
+  corporate() { if (featureOn('corporate') && hour() >= 9 && onceOnly(`corporate:${localDate()}`)) { watchTrips(); watchEvents(); } },
   treks() { if (featureOn('trekking') && hour() >= 9 && onceOnly(`treks:${localDate()}`)) watchTreks(); },
   afterTrip() { if (featureOn('claims') && hour() >= 9 && onceOnly(`after:${localDate()}`)) { watchClosing(); watchClaims(); watchComeback(); } },
   sos() { if (featureOn('traveller_app')) watchSos(); },

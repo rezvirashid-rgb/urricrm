@@ -1,4 +1,5 @@
 // Booking lifecycle: creation, payments status, supplier handling, vouchers, amendments, cancellation.
+import { onBooking } from './packs/onbooking.js';
 import { syncPayers, planLines } from './shares.js';
 import { get, insert, update, row, rows, val, run, now, tx, setting, nextNumber, addDays, daysBetween, localDate, round2, rateOf, convert, minutesFromNow } from './db.js';
 import { activity, audit, notify, usersWithRole, bad, must, broadcast } from './core.js';
@@ -44,8 +45,9 @@ export function createBooking(d, user) {
   audit({ user }, 'create', 'bookings', b.id, `Booking ${b.ref} created`);
   notify([b.owner_id, ...usersWithRole('Operations')], 'booking', `New booking ${b.ref}`, b.title, `/bookings/${b.id}`);
   emit('booking.created', { booking_id: b.id, query_id: b.query_id, customer_id: b.customer_id });
+  for (const f of onBooking) f(get('bookings', b.id), user);
   if (setting('payment').supplier_request_on === 'booking') sendSupplierRequests(b.id, user);
-  return b;
+  return get('bookings', b.id);
 }
 
 // Builds a booking straight from a package (website, agent portal or staff).

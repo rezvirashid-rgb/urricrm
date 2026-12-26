@@ -12,6 +12,7 @@ import { quoteChange, requestChange, changesFor, replyChange, signatureOf } from
 import { forCustomer } from '../readiness.js';
 import { placesFor } from '../packs/group.js';
 import { formsFor } from '../packs/trek.js';
+import * as Corp from '../packs/corporate.js';
 import { accountTable } from './vendors.js';
 import { get, insert, update, row, rows, val, now, setting, withLabels, localDate, addDays, minutesFromNow, round2, run, nextNumber, rateOf, tx } from '../db.js';
 import { poweredBy } from '../platform/index.js';
@@ -69,6 +70,7 @@ const showBooking = b => { const { snapshot, cost_total, commission_total, fx_ra
 cust.get('/me', (req, res) => {
   const c = req.p, id = c.id;
   res.json({
+    travel_desk: c.type === 'corporate' && featureOn('corporate'),
     customer: { id, type: c.type, name: c.name, email: c.email, mobile: c.mobile, city: c.city, loyalty_points: c.loyalty_points || 0, referral_code: c.referral_code, opt_email: c.opt_email, opt_whatsapp: c.opt_whatsapp, opt_sms: c.opt_sms }, loyalty: setting('loyalty'), brand: brandOf(setting('company')),
     itineraries: rows('itineraries', 'WHERE customer_id=? AND share_enabled=1 AND share_token IS NOT NULL AND agent_id IS NULL ORDER BY id DESC', id).filter(i => !i.share_expires_at || i.share_expires_at >= localDate()).map(i => ({ id: i.id, title: i.title, destinations: i.destinations, nights: i.nights, start_date: i.start_date, status: i.status, cover_image: i.cover_image, url: `/i/${i.share_token}`, total: priceItinerary(i)[0]?.grand, currency: i.currency })),
     bookings: rows('bookings', 'WHERE customer_id=? AND agent_id IS NULL ORDER BY start_date DESC', id).map(b => ({ ...showBooking(b), cover_image: b.snapshot?.cover_image })), tickets: rows('complaints', 'WHERE customer_id=? ORDER BY id DESC', id).map(({ assigned_to, ...x }) => x)
@@ -103,6 +105,13 @@ cust.post('/claims', (req, res) => { cClaims(req); limit(`claim:${req.p.id}`, 10
 cust.post('/claims/:id/papers', upload.array('files', 5), (req, res) => { const c = cClaims(req); if (!c || c.customer_id !== req.p.id || c.audience !== 'customer') throw forbidden(); limit(`up:${req.p.id}`, 40, 3600); addPaper(c, req.files, req.body.paper, { by: req.p.name }); res.json(claimForCustomer(get('claims', c.id))); });
 cust.put('/consent', (req, res) => { const d = {}; for (const k of ['opt_email', 'opt_whatsapp', 'opt_sms']) if (k in req.body) d[k] = !!req.body[k]; update('customers', req.p.id, d); activity('note', 'Customer changed their marketing consent', { customer_id: req.p.id }); res.json({ ok: true }); });
 cust.get('/company', (req, res) => { if (req.p.type !== 'corporate') throw new HttpError(404, 'Not found'); res.json({ ...account(req.p.id), modes: (setting('payment').modes || []).filter(m => !['Wallet', 'Online Link', 'Loyalty points'].includes(m)) }); });
+// Requests, approval and spending, for the login of the company itself.
+const corpP = (req, _res, next) => { if (req.p.type !== 'corporate') throw new HttpError(404, 'Not found'); if (!featureOn('corporate')) throw new HttpError(403, 'This is not part of the plan'); next(); };
+const ownTrip = req => { const r = get('trip_requests', req.params.id); if (!r || r.company_id !== req.p.id) throw new HttpError(404, 'Request not found'); return r; };
+cust.get('/company/travel', corpP, (req, res) => { const x = Corp.travel(req.p.id); res.json({ ...x, spending: Corp.spending(req.p.id, String(req.query.year || '')) }); });
+cust.post('/company/trips', corpP, (req, res) => { limit(`trip:${req.p.id}`, 60, 3600); res.status(201).json(Corp.show(Corp.request(req.p.id, req.body, req.p.name))); });
+cust.post('/company/trips/:id/:answer', corpP, (req, res) => { if (!['yes', 'no'].includes(req.params.answer)) throw new HttpError(404, 'Not found'); res.json(Corp.show(Corp.settle(ownTrip(req), { yes: req.params.answer === 'yes', by: req.p.name, note: req.body.note }))); });
+cust.get('/company/spending.xlsx', corpP, (req, res) => { const f = Corp.spendFile(req.p.id, String(req.query.year || '')); sendBuffer(res, f.data, f.name); });
 cust.get('/company/statement.pdf', async (req, res) => { if (req.p.type !== 'corporate') throw new HttpError(404, 'Not found'); await sendStatement(res, req.p.id, req.query.month); });
 cust.get('/pdf/:kind/:id', async (req, res) => { const { kind, id } = req.params, T = { invoice: 'invoices', receipt: 'payments', voucher: 'booking_services' }[kind]; if (!T) throw bad('Unknown document'); const x = must(get(T, id), 'Document'), b = get('bookings', x.booking_id); const mine = b?.customer_id === req.p.id || (b?.company_id === req.p.id && kind !== 'voucher'); if (!mine || b.agent_id || (kind === 'voucher' && !x.voucher_issued_at)) throw new HttpError(404, 'Document not found'); sendBuffer(res, await renderPdf(kind, id), `${String(x.ref || x.voucher_no).replace(/\W+/g, '-')}.pdf`, 'application/pdf', true); });
 cust.get('/file/:id', (req, res) => { const d = must(get('documents', req.params.id), 'File'), b = d.entity_type === 'bookings' && get('bookings', d.entity_id); if (!b || b.customer_id !== req.p.id || !(d.shared_with_customer || !d.uploaded_by)) throw new HttpError(404, 'File not found'); sendFile(res, d, true); });

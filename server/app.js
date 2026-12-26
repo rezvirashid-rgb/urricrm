@@ -34,6 +34,8 @@ import { after } from './after.js';
 import { r as afterTrip } from './routes/after.js';
 import { r as packs } from './routes/packs.js';
 import { care } from './packs/trek.js';
+import { corp } from './packs/corporate.js';
+import { door } from './packs/events.js';
 import { r as desk } from './routes/desk.js';
 import { r as vendors } from './routes/vendors.js';
 import { portals } from './routes/portals.js';
@@ -67,7 +69,7 @@ export function createApp() {
   const st = (dir, age = '7d') => express.static(path.join(ROOT, dir), { maxAge: age, index: false });
   app.use('/img', st('server/assets/img')); app.use('/static', st('server/assets/static', 0));
   app.use('/vendor/leaflet', st('node_modules/leaflet/dist')); app.use('/vendor/poppins', st('node_modules/@fontsource/poppins/files')); app.use('/vendor/hind-siliguri', st('node_modules/@fontsource/hind-siliguri/files'));
-  app.use(crew); app.use(ask); app.use(share); app.use(signing); app.use(kit); app.use(lead); app.use(grow); app.use(after); app.use(care);
+  app.use(crew); app.use(ask); app.use(share); app.use(signing); app.use(kit); app.use(lead); app.use(grow); app.use(after); app.use(care); app.use(corp); app.use(door);
   app.use(pub);
 
   const dist = path.join(ROOT, 'dist');

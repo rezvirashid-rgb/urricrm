@@ -15,6 +15,7 @@ export const FEATURES = [
   ['group_tools', 'Group leader page', 'Roll call, rooms, notices, expenses and incidents from the leader’s phone', []],
   ['pilgrim', 'Umrah and Hajj', 'Pilgrim checklist, visa batches, hotel stays, bus seats and ID cards for groups', []],
   ['trekking', 'Trekking', 'Routes with heights, permits, health forms, crew wages and gear for hire', []],
+  ['corporate', 'Company travel and events', 'Travel policy, cost centres, trip approval, spending, event sign-up and door check-in', []],
   ['growth', 'Winning customers', 'Unfinished bookings, price alerts, group sign-up pages, gift vouchers, travel credit, reviews and agent pages', []],
   ['claims', 'After the trip', 'Trip account closing, insurance and airline claims, offers to unhappy guests, photo albums and yearly reminders', []],
   ['api', 'Lead API', 'Send leads from your own website or tools', []],

@@ -5,6 +5,8 @@ import { need, needFeature, bad, must, canField, forbidden, notFound, audit, fea
 import { sendBuffer } from '../files.js';
 import * as G from '../packs/group.js';
 import * as K from '../packs/trek.js';
+import * as C from '../packs/corporate.js';
+import * as Ev from '../packs/events.js';
 
 export const r = express.Router();
 const grp = needFeature('group_tools'), pil = needFeature('pilgrim'), see = need('departures'), ed = need('departures', 'edit');
@@ -52,3 +54,26 @@ r.post('/gear/loans', trk, opsE, (req, res) => { if (req.body.booking_id) fetchV
 r.post('/gear/loans/:id/out', trk, opsE, (req, res) => res.json(K.handOut(req.params.id, req.body, req.user)));
 r.post('/gear/loans/:id/back', trk, opsE, (req, res) => res.json(K.takeBack(req.params.id, req.body, req.user)));
 r.delete('/gear/loans/:id', trk, opsE, (req, res) => res.json(K.dropLoan(req.params.id, req.user)));
+
+// ── Company travel and events ───────────────────────────────────
+const crp = needFeature('corporate'), cust = need('customers'), custE = need('customers', 'edit');
+const firm = req => { fetchVisible(req.user, 'customers', req.params.id, 'Company'); return C.company(req.params.id).id; };
+r.get('/companies/:id/travel', crp, cust, (req, res) => { const id = firm(req); res.json({ ...C.travel(id), spending: C.spending(id, String(req.query.year || '')) }); });
+r.put('/companies/:id/policy', crp, custE, (req, res) => res.json(C.savePolicy(firm(req), req.body, req.user)));
+r.post('/companies/:id/trip-link', crp, custE, (req, res) => res.json(C.formLink(firm(req), req.body.on !== false, req.user)));
+r.post('/companies/:id/centres', crp, custE, (req, res) => res.json(C.saveCentre(firm(req), req.body, req.user)));
+r.post('/companies/:id/trips', crp, custE, (req, res) => res.status(201).json(C.show(C.request(firm(req), req.body, req.user.name))));
+r.get('/companies/:id/spending.xlsx', crp, need('customers', 'export'), (req, res) => { const f = C.spendFile(firm(req), String(req.query.year || '')); sendBuffer(res, f.data, f.name); });
+r.post('/bookings/:id/cost-centre', crp, need('bookings', 'edit'), (req, res) => { const b = C.setCentre(fetchVisible(req.user, 'bookings', req.params.id, 'Booking'), req.body.cost_centre_id, req.user); res.json({ id: b.id, cost_centre_id: b.cost_centre_id }); });
+r.get('/bookings/:id/cost-centres', crp, need('bookings'), (req, res) => { const b = fetchVisible(req.user, 'bookings', req.params.id, 'Booking'); res.json(b.company_id ? C.centres(b.company_id).map(k => ({ id: k.id, name: k.name, code: k.code })) : []); });
+
+r.get('/events', crp, opsV, (_req, res) => res.json({ events: Ev.list() }));
+r.post('/events', crp, opsE, (req, res) => res.json(Ev.saveEvent(req.body, req.user)));
+r.get('/events/:id', crp, opsV, (req, res) => { const v = Ev.view(req.params.id); res.json(can(req.user, 'operations', 'edit') ? v : { ...v, door: undefined, delegates: v.delegates.map(d => ({ ...d, ticket: undefined })) }); });
+r.post('/events/:id/status', crp, opsE, (req, res) => res.json(Ev.setStatus(req.params.id, req.body.status, req.user)));
+r.post('/events/:id/door', crp, opsE, (req, res) => res.json(Ev.newDoor(req.params.id, req.user)));
+r.post('/events/:id/people', crp, opsE, (req, res) => { const e = must(get('events', req.params.id), 'Event'); Ev.register(e, req.body, req.user.name); res.json(Ev.view(e.id)); });
+r.post('/delegates/:id/check-in', crp, opsE, (req, res) => { const d = must(get('delegates', req.params.id), 'Person'); Ev.checkIn(d, req.user.name, !!req.body.undo); res.json(Ev.view(d.event_id)); });
+r.delete('/delegates/:id', crp, opsE, (req, res) => res.json(Ev.cancelDelegate(must(get('delegates', req.params.id), 'Person'), req.user)));
+r.get('/events/:id/people.xlsx', crp, need('operations', 'export'), (req, res) => { const f = Ev.file(req.params.id); audit(req, 'export', 'events', req.params.id, 'List of people'); sendBuffer(res, f.data, f.name); });
+r.get('/events/:id/badges', crp, opsV, (req, res) => res.send(Ev.badges(req.params.id)));

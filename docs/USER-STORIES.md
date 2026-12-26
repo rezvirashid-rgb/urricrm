@@ -141,12 +141,35 @@ Uses the website, and signs in at `/portal`.
 - Accept or decline an offer after a complaint.
 - Share photos in a private album and see ideas for the next trip.
 
+## Group trips: Umrah, Hajj and other fixed dates
+
+- Set how many people a group needs and by when to decide. **Go ahead** or **Do not run it** is recorded once, with the reason.
+- See the break-even number from fixed and per-person costs.
+- Plan rooms (families together, no mixed strangers), bus seats and hotel stays, and pair single travellers who agreed to share.
+- Tick each pilgrim's checklist, move visa batches together and print ID cards and name lists for airline, hotel and bus.
+
+## Treks
+
+- Enter the sleeping height of each day and get a warning for a climb that is too fast or has no rest day.
+- Keep permits, crew with daily wages, loads and insurance, and pay each wage once, as a cost of the trip.
+- Trekkers sign a health form on a private link. Answers are encrypted, only the trek team reads them, and they are deleted after the trek.
+- Hire out gear with deposits that go through the cash box and are not counted as income.
+
+## Events
+
+- Make a sign-up page with places, a waiting list, meals, hotel needs and your own questions.
+- Guests get a ticket with a code. The door page checks them in on a phone, with no login.
+- Download the list and print badges.
+
 ## Company that sends staff to travel
 
 Signs in at `/portal` with the company's email.
 
 - See every trip on the company account and who travels.
 - See what is due and overdue, and download the monthly statement and invoices.
+- Set a travel policy and cost centres with budgets. Employees ask for a trip on a link, without a login.
+- The approver answers once, by link or in the portal. A yes becomes an enquiry for the agency.
+- See spending by cost centre, person and place, and download it as Excel.
 
 ## Driver and guide
 

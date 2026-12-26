@@ -208,6 +208,7 @@ export function anonymise(c) {
   tx(() => {
     update('customers', c.id, { ...blank, name, opt_whatsapp: false, opt_sms: false, opt_email: false, anonymised: true });
     for (const d of rows('documents', "WHERE entity_type='customers' AND entity_id=?", c.id)) { deleteFile(d); run('DELETE FROM documents WHERE id=?', d.id); }
+    for (const a of [c.email, c.mobile].filter(Boolean)) { run("UPDATE trip_requests SET name=?, email=NULL, mobile=NULL, purpose='' WHERE email=? OR mobile=?", name, a, a); run('UPDATE delegates SET name=?, email=NULL, mobile=NULL, company=NULL, job=NULL, needs=NULL, answers=NULL WHERE email=? OR mobile=?', name, a, a); }
     run('DELETE FROM health_forms WHERE traveller_id IN (SELECT id FROM travellers WHERE customer_id=?)', c.id); run('UPDATE gear_loans SET name=?, mobile=NULL, note=NULL WHERE booking_id IN (SELECT id FROM bookings WHERE customer_id=?)', name, c.id);
     run('DELETE FROM group_people WHERE booking_id IN (SELECT id FROM bookings WHERE customer_id=?)', c.id);
     run('DELETE FROM booking_travellers WHERE traveller_id IN (SELECT id FROM travellers WHERE customer_id=?)', c.id); run('DELETE FROM travellers WHERE customer_id=?', c.id);
