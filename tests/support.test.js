@@ -105,3 +105,23 @@ test('a consultant cannot open another desk’s conversation, and switching the 
   assert.equal(convOf('+8801700099944', 'sms').waiting_since, null);
   await admin.put('/settings/features_off', { value: [] });
 });
+
+test('work goes to the free person with the least open work, and waits when nobody is free', async () => {
+  await admin.put('/settings/features_off', { value: [] });
+  await (await s.login('manager')).get('/support/counts');
+  const manager = s.one("SELECT id FROM users WHERE email='manager@urritravels.example'").id;
+  await admin.post('/r/queues', { name: 'Ferry desk', keywords: 'ferry', members: [helpId(), manager], position: 1, active: true });
+  // Suppliers are used here: an unknown number would start an enquiry, and its consultant keeps the chat.
+  const [a, b, c3] = s.sql("SELECT mobile FROM suppliers WHERE mobile LIKE '+%' GROUP BY mobile LIMIT 3").map(x => x.mobile);
+  const run = async (q, ...a) => { const { DatabaseSync } = await import('node:sqlite'), d = new DatabaseSync(`${s.dir}/urri.db`); d.prepare(q).run(...a); d.close(); };
+  await run("UPDATE queues SET active=0 WHERE name='Vendor desk'");
+  await run('UPDATE conversations SET waiting_since=NULL WHERE assigned_to IN (?, ?)', helpId(), manager);
+  await say('sms', a, 'First ferry'); await say('sms', b, 'Second ferry');
+  assert.deepEqual([convOf(a, 'sms').assigned_to, convOf(b, 'sms').assigned_to].sort(), [helpId(), manager].sort());
+  await run("UPDATE users SET presence='offline' WHERE id IN (?, ?)", helpId(), manager);
+  await say('sms', c3, 'Third ferry');
+  const c = convOf(c3, 'sms');
+  assert.ok(c.queue_id && c.waiting_since); assert.equal(c.assigned_to, null);
+  await run("UPDATE users SET presence='online' WHERE id=?", manager);
+  await until(() => convOf(c3, 'sms').assigned_to === manager, 45000);
+});
