@@ -114,21 +114,27 @@ test('private notes and team chats never reach outside people', async () => {
   assert.equal(await status(kit.get(`${KIT}/${team.id}`)), 404);
 });
 
-test('vendor, agent and customer portals each reach the office only', async () => {
-  const PASSWORD = 'Chat-test-2026!', v = s.one('SELECT * FROM suppliers WHERE id=?', vendor);
+const PASSWORD = 'Chat-test-2026!';
+test('a vendor reaches the office only, from the supplier portal', async () => {
+  const v = s.one('SELECT * FROM suppliers WHERE id=?', vendor);
   const { hashPassword } = await s.module('crypto.js'), hash = hashPassword(PASSWORD);
   await run('UPDATE suppliers SET portal_password=?, email=? WHERE id=?', hash, 'chat-vendor@example.com', v.id);
-  const a = s.one("SELECT * FROM agents WHERE status='approved' LIMIT 1");
-  await run('UPDATE agents SET password_hash=? WHERE id=?', hash, a.id);
-  const sup = s.client(), ag = s.client();
+  const sup = s.client();
   await sup.post('/api/portal/supplier/login', { email: 'chat-vendor@example.com', password: PASSWORD });
-  await ag.post('/api/portal/agent/login', { email: a.email, password: PASSWORD });
   await sup.post('/api/portal/supplier/talk/office', { body: 'Rates attached' });
-  await ag.post('/api/portal/agent/talk/office', { body: 'Need a quote' });
-  const agentRoom = s.one("SELECT room_id FROM chat_members WHERE kind='agent' AND ref_id=?", a.id).room_id;
-  assert.equal(await status(sup.get(`/api/portal/supplier/talk/${agentRoom}`)), 404);
+  const theirRoom = s.one("SELECT room_id FROM chat_members WHERE kind='driver' LIMIT 1").room_id;
+  assert.equal(await status(sup.get(`/api/portal/supplier/talk/${theirRoom}`)), 404);
   assert.equal(await status(sup.post('/api/portal/supplier/talk/trip', { body: 'x' })), 404);
   assert.ok((await sup.get('/api/portal/supplier/talk')).rooms.some(x => x.id === 'office'));
+});
+
+test('an agent reaches the office, and an agent’s traveller cannot be brought into a trip chat', async () => {
+  const { hashPassword } = await s.module('crypto.js'), a = s.one("SELECT * FROM agents WHERE status='approved' LIMIT 1");
+  await run('UPDATE agents SET password_hash=? WHERE id=?', hashPassword(PASSWORD), a.id);
+  const ag = s.client();
+  await ag.post('/api/portal/agent/login', { email: a.email, password: PASSWORD });
+  await ag.post('/api/portal/agent/talk/office', { body: 'Need a quote' });
+  const agentRoom = s.one("SELECT room_id FROM chat_members WHERE kind='agent' AND ref_id=?", a.id).room_id;
   const t = await help.get(`/support/chat/rooms/${agentRoom}`);
   assert.equal(t.kind, 'direct'); assert.deepEqual(t.people, ['Agent']);
   // An agent's traveller cannot be brought in.
@@ -168,4 +174,11 @@ test('switching the support desk off closes the chat everywhere', async () => {
   assert.equal(await status(crew.get(CREW)), 403);
   assert.equal(await status(help.get('/support/chat/rooms')), 403);
   await admin.put('/settings/features_off', { value: [] });
+});
+
+test('a renewed job link stops working for chat too', async () => {
+  assert.ok((await crew.get(CREW)).rooms.length);
+  await run("UPDATE drivers SET job_token='crew-token-for-tests-000002' WHERE id=?", driver.id);
+  assert.equal(await status(crew.get(CREW)), 404);
+  assert.equal(await status(crew.post(`${CREW}/office`, { body: 'x' })), 404);
 });
