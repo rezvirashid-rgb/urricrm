@@ -2,7 +2,7 @@
 // Business rules plug in through `hooks`.
 import express from 'express';
 import { all, one, get, insert, update, remove, meta, decodeRow, withLabels, tx, nextNumber } from './db.js';
-import { can, isAdmin, scopeSql, canSee, audit, diff, bad, forbidden, notFound, restoreHidden, hiddenKeys, withinLimit } from './core.js';
+import { can, isAdmin, scopeSql, canSee, audit, diff, bad, forbidden, notFound, HttpError, restoreHidden, hiddenKeys, withinLimit } from './core.js';
 
 export const hooks = {};
 export const hook = (table, h) => { hooks[table] = { ...(hooks[table] || {}), ...h }; };
@@ -122,10 +122,18 @@ crud.post('/:entity', async (req, res) => {
   res.status(201).json(withLabels(m.name, publicRow(m.name, await createRecord(m, req.body, req))));
 });
 
+// The form says what it showed. A field that somebody else changed since then is not silently overwritten.
+const flat = v => (v === null || v === undefined || v === '' ? '' : typeof v === 'boolean' ? String(Number(v)) : typeof v === 'object' ? JSON.stringify(v) : String(v));
+export function clash(data, old, was, user) {
+  if (!was || typeof was !== 'object') return; const hide = hiddenKeys(user);
+  const l = Object.keys(data).filter(k => k in was && !hide.has(k) && flat(was[k]) !== flat(old[k]) && flat(data[k]) !== flat(old[k]));
+  if (l.length) throw new HttpError(409, `Somebody else changed this while you were editing (${l.map(k => k.replace(/_/g, ' ')).join(', ')}). Close the form and open it again`, { code: 'conflict' });
+}
 export async function updateRecord(m, id, body, req) {
   const old = get(m.name, id);
   const h = hooks[m.name] || {};
   let data = restoreHidden(req.user, clean(m, body, false), old);
+  clash(data, old, body?._was, req.user);
   data = (await h.beforeUpdate?.(data, old, req)) || data;
   let r;
   try { r = update(m.name, id, data); } catch (e) { throw /UNIQUE/.test(e.message) ? bad('A record with the same unique value already exists') : e; }

@@ -5,6 +5,7 @@ import { watchGroups } from './packs/group.js';
 import { watchTreks } from './packs/trek.js';
 import { watchTrips } from './packs/corporate.js';
 import { watchEvents } from './packs/events.js';
+import { heartbeat, runMoneyCheck } from './health.js';
 import { watchClosing } from './tripclose.js';
 import { watchClaims } from './claims.js';
 import { watchComeback } from './after.js';
@@ -20,7 +21,7 @@ import path from 'node:path';
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import { conn, clock, all, get, rows, row, val, run, update, insert, now, setting, localDate, addDays, daysBetween, minutesFromNow, onceOnly, setSetting } from './db.js';
-import { backupDir, ctx } from './tenant.js';
+import { backupDir, uploadDir, ctx } from './tenant.js';
 import { SAAS } from './config.js';
 import { outside } from './net.js';
 import { P, listAgencies, inAgency } from './platform/index.js';
@@ -40,6 +41,8 @@ const ago = m => minutesFromNow(-m);
 const hour = () => clock().getHours();
 
 export const steps = {
+  heartbeat() { heartbeat(); },
+  moneyCheck() { if (hour() >= 3 && onceOnly(`moneycheck:${localDate()}`)) runMoneyCheck(); },
   jobs() {
     for (const j of rows('jobs', "WHERE status='pending' AND run_at<=? ORDER BY run_at LIMIT 100", now())) {
       update('jobs', j.id, { status: 'running', attempts: (j.attempts || 0) + 1 });
@@ -190,8 +193,17 @@ export function backupNow() {
   if (fs.existsSync(f)) fs.rmSync(f);
   conn().exec(`VACUUM INTO '${f.replace(/'/g, "''")}'`); fs.chmodSync(f, 0o600);
   const keep = Number(setting('security').backup_keep) || 14;
+  backupFiles(keep);
   fs.readdirSync(backupDir()).filter(x => /^urri-\d{4}-\d{2}-\d{2}\.db$/.test(x)).sort().reverse().slice(keep).forEach(x => fs.rmSync(path.join(backupDir(), x)));
   return path.basename(f);
+}
+// Uploaded files never change, so only new ones are copied. A deleted file leaves the backup when the last copy of the database that knew it is gone.
+export function backupFiles(keep) {
+  const to = path.join(backupDir(), 'files'), from = uploadDir(), note = path.join(to, 'gone.json'); fs.mkdirSync(to, { recursive: true });
+  const live = new Set(fs.readdirSync(from)), have = new Set(fs.readdirSync(to).filter(f => f !== 'gone.json')), gone = fs.existsSync(note) ? JSON.parse(fs.readFileSync(note, 'utf8')) : {};
+  for (const f of live) if (!have.has(f)) { fs.copyFileSync(path.join(from, f), path.join(to, f)); fs.chmodSync(path.join(to, f), 0o600); }
+  for (const f of have) { if (live.has(f)) { delete gone[f]; continue; } gone[f] ||= localDate(); if (daysBetween(gone[f], localDate()) > keep) { fs.rmSync(path.join(to, f)); delete gone[f]; } }
+  fs.writeFileSync(note, JSON.stringify(gone), { mode: 0o600 });
 }
 export async function pollInbox() {
   await outside(cfg('email').imap_host);

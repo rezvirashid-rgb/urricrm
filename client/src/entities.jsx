@@ -80,7 +80,7 @@ export const dt = v => (v ? String(v).length > 10 && !String(v).endsWith('Z') ? 
 export const seen = (fields, me) => fields.filter(x => !x.sees || me.sees(x.sees));
 export async function editRecord(e, value, { fields, title, fixed = {}, wide } = {}) {
   const d = E[e] || {}, id = value?.id;
-  return ask({ title: title || `${id ? t('Edit') : t('New')} ${t(d.one || e)}`, wide: wide ?? d.wide, fields: fields || d.fields, value: id ? value : { ...(d.blank || {}), ...fixed, ...(value || {}) }, submit: v => { const b = Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith('_') && !['id', 'created_at', 'updated_at'].includes(k))); return id ? put(`/r/${e}/${id}`, b) : post(`/r/${e}`, { ...fixed, ...b }); } });
+  return ask({ title: title || `${id ? t('Edit') : t('New')} ${t(d.one || e)}`, wide: wide ?? d.wide, fields: fields || d.fields, value: id ? value : { ...(d.blank || {}), ...fixed, ...(value || {}) }, submit: v => { const b = Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith('_') && !['id', 'created_at', 'updated_at'].includes(k))); return id ? put(`/r/${e}/${id}`, { ...b, _was: Object.fromEntries(Object.keys(b).filter(k => k in value).map(k => [k, value[k]])) }) : post(`/r/${e}`, { ...fixed, ...b }); } });
 }
 export async function removeRecord(e, r) { if (await confirm('Delete this record?', 'This cannot be undone.', 'Delete', true)) return run(() => del(`/r/${e}/${r.id}`), 'Deleted'); }
 

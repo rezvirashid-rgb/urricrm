@@ -337,6 +337,13 @@ const MORE = {
   'Hire out': ['किराये पर दें', 'ভাড়া দিন', 'Alquilar', 'Louer', 'भाडामा दिनुहोस्'],
   'It is back': ['वापस आ गया', 'ফেরত এসেছে', 'Ya está devuelto', 'C\'est rendu', 'फिर्ता आयो'],
   'Waiting list': ['प्रतीक्षा सूची', 'অপেক্ষমাণ তালিকা', 'Lista de espera', 'Liste d\'attente', 'प्रतीक्षा सूची'],
+  'System health': ['सिस्टम की स्थिति', 'সিস্টেমের অবস্থা', 'Estado del sistema', 'État du système', 'प्रणालीको अवस्था'],
+  'Everything is in order': ['सब ठीक है', 'সব ঠিক আছে', 'Todo está en orden', 'Tout est en ordre', 'सबै ठीक छ'],
+  'Try again': ['फिर कोशिश करें', 'আবার চেষ্টা করুন', 'Reintentar', 'Réessayer', 'फेरि प्रयास गर्नुहोस्'],
+  'Drop': ['छोड़ दें', 'বাদ দিন', 'Descartar', 'Abandonner', 'हटाउनुहोस्'],
+  'Messages that did not go out': ['जो संदेश नहीं गए', 'যে বার্তা যায়নি', 'Mensajes no enviados', 'Messages non envoyés', 'नगएका सन्देश'],
+  'Money check': ['पैसे की जाँच', 'অর্থ যাচাই', 'Comprobación de cuentas', 'Contrôle des comptes', 'रकम जाँच'],
+  'Check now': ['अभी जाँचें', 'এখনই যাচাই করুন', 'Comprobar ahora', 'Vérifier', 'अहिले जाँच्नुहोस्'],
 };
 for (const [k, [hi, bn, es, fr, ne]] of Object.entries(MORE)) { T[k] ||= [hi, bn, es, fr]; NE[k] ||= ne; }
 export const setLang = l => { lang = l || 'en'; document.documentElement.lang = lang; };

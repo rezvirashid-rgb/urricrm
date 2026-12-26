@@ -57,6 +57,16 @@ export function place(type, rec, { account_id, user } = {}) {
   if (a) put(a, round2(want - (fixed.get(a.id) || 0)), s.date || localDate(), fixed.has(a.id) ? line(s.text, 'corrected') : s.text, fixed.has(a.id) ? 'correction' : s.kind);
   return a;
 }
+// Records that move money and have no line on an account, and lines whose record is gone.
+export function wanted() {
+  if (!setting('money_ready')) return []; const out = [];
+  for (const [t, f] of Object.entries(SOURCES)) {
+    const have = new Set(rows('money_moves', 'WHERE source_type=?', t).map(m => m.source_id)), ids = new Set();
+    for (const r of rows(t)) { ids.add(r.id); const s = f(r); if (s && Math.abs(s.amount) > 0.004 && !have.has(r.id) && accountFor(s.mode, s.branch_id, s.currency)) out.push(`A record in ${t.replace(/_/g, ' ')} (number ${r.id}) of ${s.amount} ${s.currency} is on no account`); }
+    for (const id of have) if (!ids.has(id)) out.push(`An account line points to a record that is gone (${t.replace(/_/g, ' ')} number ${id})`);
+  }
+  return out;
+}
 export const placeNew = (type, rec, opt = {}) => { ensureAccounts(); if (opt.account_id) check(opt.account_id, SOURCES[type](rec)); return place(type, rec, opt); };
 export const unplace = (type, rec, user) => { const old = rows('money_moves', 'WHERE source_type=? AND source_id=?', type, rec.id); for (const m of old) { const a = get('money_accounts', m.account_id); if (a?.closed_to && m.date <= a.closed_to) insert('money_moves', { ...m, id: undefined, date: openDay(a, localDate()), amount: -m.amount, kind: 'correction', text: line(m.text, 'deleted'), user_id: user?.id }); else run('DELETE FROM money_moves WHERE id=?', m.id); } };
 

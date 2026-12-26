@@ -151,6 +151,18 @@ Everything is in the `data` folder: the database, uploaded files, the encryption
 
 To restore a backup, stop the app, rename the file from `data/backups` to `data/urri.db`, delete `urri.db-wal` and `urri.db-shm` if they exist, and start again.
 
+## Backups and health
+
+A copy of the database is made every night, with the uploaded files, in `data/backups`. To put one back, stop the CRM and run:
+
+```bash
+node scripts/restore.js data/backups/urri-2027-01-31.db
+```
+
+The data from before the restore is kept aside. Encrypted fields and files open only with the same `data/secret.key` (or `ENCRYPTION_KEY`), so keep a copy of it somewhere else.
+
+**Settings > System health** shows the last background run and backup, free disk space, messages that did not go out (with **Try again**) and a nightly check that bookings, payments and accounts agree.
+
 ## Settings
 
 Copy `.env.example` to `.env` to change the port, public address, data folder or HTTPS certificate.

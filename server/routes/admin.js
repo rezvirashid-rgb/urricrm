@@ -2,6 +2,7 @@
 import express from 'express';
 import { checkPlan } from '../payers.js';
 import { checkRules } from '../packs/group.js';
+import * as Health from '../health.js';
 import { FEATURES } from '../../shared/plans.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -186,6 +187,9 @@ const backups = () => fs.readdirSync(backupDir()).filter(f => f.endsWith('.zip')
 const admin = (req, _res, next) => { if (!isAdmin(req.user)) throw forbidden(); next(); };
 r.post('/backups', admin, async (req, res) => { await backupNow(); audit(req, 'backup', 'settings', null, 'Backup made'); res.json(backups()); });
 r.get('/backups/:name', admin, (req, res) => { const n = path.basename(req.params.name); if (!backups().some(b => b.name === n)) throw bad('Backup not found'); audit(req, 'export', 'settings', null, `Downloaded backup ${n}`); res.download(path.join(backupDir(), n)); });
+r.get('/health-report', admin, (_req, res) => res.json(Health.report()));
+r.post('/health-report/money', admin, (_req, res) => res.json(Health.runMoneyCheck()));
+r.post('/health-report/:kind/:id', admin, (req, res) => res.json(Health.retry(req.params.kind, req.params.id, req.user, { drop: !!req.body.drop })));
 r.post('/scheduler/run', admin, async (req, res) => { const out = []; for (const [k, fn] of Object.entries(steps)) { if (k === 'backup') continue; try { await fn(); out.push(k); } catch (e) { out.push(`${k}: ${e.message}`); } } res.json(out); });
 
 // ── Automation tools ────────────────────────────────────────────
