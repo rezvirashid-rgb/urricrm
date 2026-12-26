@@ -92,6 +92,7 @@ Runs on `/console`. Needs `npm run saas`.
 - Questions, complaints and requests with owners, due times and escalation.
 - See who is writing and everything they sent us on any channel, with their calls, trips and open cases.
 - Get new messages shared out by queue, see which replies are late, and help travellers on a trip first.
+- Chat with customers, agents, vendors and crew inside the product, open one chat for everyone on a trip, and turn a message into a case or a task.
 - Ask a colleague in a private note, and see when someone else is already replying.
 - Turn a message or a call into a case, and learn how the customer rated the answer.
 - Set opening hours, and have the office answer by itself when it is closed.
@@ -103,6 +104,7 @@ Runs on `/console`. Needs `npm run saas`.
 
 Signs in at `/agent`.
 
+- Chat with the agency, and follow the trip chat of their own bookings. Their traveller stays theirs.
 - Buy packages and single services at agent prices, under their own name and colours.
 - Pay from a wallet or on credit, and download statements and invoices.
 - Add their own sub-agents.
@@ -119,6 +121,7 @@ Signs in at `/supplier`.
 - Send their prices, which are used once the agency approves them.
 - See their account: bills, payments and credits in their own currency. Send a bill.
 - Answer price requests, here or from a private link.
+- Chat with the agency, and with the others on a trip when the agency adds them.
 - Say with one tap that everything is ready for the guests, or report a problem.
 
 ## Customer and traveller
@@ -136,6 +139,7 @@ Uses the website, and signs in at `/portal`.
 - Ask for a new date, more or fewer people, or to cancel, and see the price first. Nothing changes until staff confirm.
 - Read and sign the booking terms online.
 - See today and tomorrow, the driver, maps and vouchers on one page that also opens without internet.
+- Chat with the office from the portal or the trip page, with text, photos, files and voice notes.
 - Write to the office, ask for help or send an SOS, with the location only if the traveller agrees.
 - Keep a packing list and note who paid for what.
 - Save trips, compare up to three side by side, and hear when a price goes down.
@@ -183,12 +187,14 @@ Opens a private link on the phone. No password, no app.
 - See today's and coming jobs with pickup time, place, map and guest.
 - Accept or refuse, then say when on the way, picked up and finished.
 - Report a problem to the office.
+- Chat with the office and with the trip's group.
 
 ## Group leader
 
 - A private page with no login: roll call that names who is missing, rooms and phone numbers.
 - Post a notice that the whole group sees on their trip page and on WhatsApp.
 - Enter expenses with a photo of the receipt, and report incidents to the office.
+- Chat with the office and with the group's chat.
 
 ## Not built yet
 

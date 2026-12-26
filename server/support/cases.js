@@ -9,22 +9,22 @@ import { PRIORITIES } from './queues.js';
 
 export const KINDS = { question: 'Question', request: 'Request', complaint: 'Complaint' };
 
-export function openCase(d, { conversation, call }, user) {
-  const source = conversation || call;
+export function openCase(d, { conversation, call, room, outsider }, user) {
+  const source = conversation || call || room;
   if (source.case_id && !['resolved', 'closed'].includes(get('complaints', source.case_id)?.status)) throw bad('This already has an open case');
   if (d.kind && !KINDS[d.kind]) throw bad('Choose what kind of case it is');
   if (d.priority && !PRIORITIES.includes(d.priority)) throw bad('Choose a priority');
-  const person = personOf(conversation || { channel: 'phone', address: call.number, customer_id: call.customer_id });
-  const booking = tripOf(person);
+  const person = personOf(room ? { channel: 'chat', address: '', ...(outsider && outsider.kind !== 'leader' ? { [`${outsider.kind}_id`]: outsider.ref_id } : {}) } : conversation || { channel: 'phone', address: call.number, customer_id: call.customer_id });
+  const booking = (room?.booking_id && get('bookings', room.booking_id)) || tripOf(person);
   const title = String(d.title || '').trim().slice(0, 140);
   if (!title) throw bad('Describe the issue in a few words');
   const c = createComplaint({
-    kind: d.kind || 'question', title, description: String(d.description || '').slice(0, 4000), priority: d.priority || (booking ? 'urgent' : conversation?.priority || 'normal'),
+    kind: d.kind || 'question', title, description: String(d.description || '').slice(0, 4000), priority: d.priority || (tripOf(person) ? 'urgent' : (conversation || room)?.priority || 'normal'),
     customer_id: ['customer', 'company'].includes(person.kind) ? person.id : undefined, supplier_id: person.kind === 'supplier' ? person.id : undefined, agent_id: person.kind === 'agent' ? person.id : undefined,
-    booking_id: booking?.id, conversation_id: conversation?.id, queue_id: conversation?.queue_id, assigned_to: conversation?.assigned_to || call?.user_id || undefined,
-    channel: conversation ? { whatsapp: 'WhatsApp', sms: 'SMS', email: 'Email' }[conversation.channel] || conversation.channel : 'Phone'
+    booking_id: booking?.id, conversation_id: conversation?.id, queue_id: (conversation || room)?.queue_id, chat_room_id: room?.id, assigned_to: (conversation || room)?.assigned_to || call?.user_id || undefined,
+    channel: room ? 'Chat' : conversation ? { whatsapp: 'WhatsApp', sms: 'SMS', email: 'Email' }[conversation.channel] || conversation.channel : 'Phone'
   }, user);
-  update(conversation ? 'conversations' : 'calls', source.id, { case_id: c.id });
+  update(conversation ? 'conversations' : call ? 'calls' : 'chat_rooms', source.id, { case_id: c.id });
   return c;
 }
 

@@ -77,4 +77,52 @@
     const pack = $('[data-pack]'); if (pack) { const k = `pack:${pack.dataset.pack}`; let have = []; try { have = JSON.parse(localStorage.getItem(k)) || []; } catch { /* first visit */ } $$('input', pack).forEach(x => { x.checked = have.includes(x.value); x.addEventListener('change', () => localStorage.setItem(k, JSON.stringify($$('input:checked', pack).map(y => y.value)))); }); }
     const chat = $('.chat'); if (chat) chat.scrollTop = chat.scrollHeight;
   }
+
+  // Chat on the trip, driver, guide and leader pages. It looks for new messages every few seconds.
+  $$('[data-talk]').forEach(box => {
+    const base = box.dataset.talk, el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+    let room = null, seen = '', busy = false;
+    const tabs = el('div', 'acts'), who = el('p', 'mute'), list = el('div', 'chat'), note = el('p', 'note full'), form = el('form', 'form one'), text = el('textarea'), file = el('input'), send = el('button', 'btn', 'Send'), mic = el('button', 'btn ghost', 'Record voice');
+    text.rows = 2; text.setAttribute('aria-label', 'Your message'); text.placeholder = 'Write a message'; file.type = 'file'; file.multiple = true; file.accept = 'image/*,application/pdf,audio/*'; file.setAttribute('aria-label', 'Add a photo or file'); mic.type = 'button'; note.setAttribute('role', 'status');
+    const acts = el('div', 'acts'); acts.append(send, mic); form.append(text, file, acts, note); box.replaceChildren(tabs, who, list, form);
+    if (!navigator.mediaDevices || !window.MediaRecorder) mic.hidden = true;
+    const get = async url => { const r = await fetch(url, { headers: { 'X-Requested-With': 'fetch' } }); const j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };
+    const show = d => {
+      const key = JSON.stringify([room, d.messages.map(m => [m.id, m.seen]), d.closed]); if (key === seen) return; seen = key;
+      who.textContent = d.members.length > 1 ? `In this chat: our team, ${d.members.map(m => (m.me ? 'you' : `${m.name} (${m.role})`)).join(', ')}` : '';
+      list.replaceChildren(...d.messages.map(m => {
+        const p = el('p', m.mine ? 'mine' : ''); if (!m.mine) p.append(el('b', '', `${m.name}${m.staff ? '' : ` (${m.role})`}`), el('br'));
+        if (m.file) { if (/^audio|webm/.test(m.file.mime)) { const a = el('audio'); a.controls = true; a.preload = 'none'; a.src = m.file.url; p.append(a); } else { const a = el('a', '', m.file.name); a.href = m.file.url; a.target = '_blank'; a.rel = 'noreferrer'; if (/^image/.test(m.file.mime)) { const i = el('img'); i.src = m.file.url; i.alt = m.file.name; i.loading = 'lazy'; a.replaceChildren(i); } p.append(a); } }
+        else p.append(el('span', '', m.body));
+        p.append(el('small', '', `${new Date(m.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${m.seen ? ' · Seen' : ''}`)); return p;
+      }));
+      list.scrollTop = list.scrollHeight; form.hidden = d.closed; if (d.closed) who.textContent = 'This chat is closed. Please call us.';
+    };
+    const load = async () => {
+      try {
+        const { rooms } = await get(base); if (!rooms.length) { box.replaceChildren(el('p', 'mute', 'No chat yet.')); return; }
+        if (!rooms.some(r => String(r.id) === String(room))) room = rooms[0].id;
+        tabs.replaceChildren(...(rooms.length > 1 ? rooms.map(r => { const b = el('button', `btn${String(r.id) === String(room) ? '' : ' ghost'}`, `${r.title}${r.unread && String(r.id) !== String(room) ? ` (${r.unread})` : ''}`); b.type = 'button'; b.onclick = () => { room = r.id; seen = ''; load(); }; return b; }) : []));
+        const at = room, d = await get(`${base}/${at}`); if (at === room) show(d);
+      } catch { /* offline, or the link stopped working: the next look tries again */ }
+    };
+    const submit = async files => {
+      if (busy || (!text.value.trim() && !files.length)) return; busy = true; send.disabled = true; say(note, '');
+      const data = new FormData(); if (text.value.trim()) data.append('body', text.value); for (const f of files) data.append('files', f);
+      try { show(await post(`${base}/${room}`, data)); text.value = ''; file.value = ''; } catch (x) { say(note, x.message, 'bad'); }
+      busy = false; send.disabled = false;
+    };
+    form.addEventListener('submit', e => { e.preventDefault(); submit([...file.files]); });
+    let rec = null;
+    mic.addEventListener('click', async () => {
+      if (rec) { rec.stop(); return; }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true }), parts = []; rec = new MediaRecorder(stream);
+        rec.ondataavailable = e => parts.push(e.data);
+        rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); const type = rec.mimeType.split(';')[0] || 'audio/webm'; rec = null; mic.textContent = 'Record voice'; submit([new File(parts, `voice.${type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm'}`, { type })]); };
+        rec.start(); mic.textContent = 'Stop and send';
+      } catch { say(note, 'The microphone is not available', 'bad'); }
+    });
+    load(); setInterval(() => { if (!document.hidden) load(); }, 6000);
+  });
 })();

@@ -392,6 +392,23 @@ const MORE = {
   'Ask for a rating when a case is finished': ['मामला पूरा होने पर रेटिंग माँगें', 'কেস শেষ হলে রেটিং চান', 'Pedir valoración al cerrar un caso', 'Demander une note à la clôture', 'केस सकिएपछि रेटिङ माग्ने'],
   'Add queue': ['कतार जोड़ें', 'সারি যোগ করুন', 'Añadir cola', 'Ajouter une file', 'लाइन थप्नुहोस्'],
   'Rating': ['रेटिंग', 'রেটিং', 'Valoración', 'Note', 'रेटिङ'],
+  'Automatic': ['स्वचालित', 'স্বয়ংক্রিয়', 'Automático', 'Automatique', 'स्वचालित'],
+  'Case': ['मामला', 'কেস', 'Caso', 'Dossier', 'केस'],
+  'Chats': ['चैट', 'চ্যাট', 'Chats', 'Discussions', 'च्याट'],
+  'Chat': ['चैट', 'চ্যাট', 'Chat', 'Discussion', 'च्याट'],
+  'Choose a chat': ['कोई चैट चुनें', 'একটি চ্যাট বেছে নিন', 'Elija un chat', 'Choisissez une discussion', 'एउटा च्याट छान्नुहोस्'],
+  'Closed': ['बंद', 'বন্ধ', 'Cerrado', 'Fermé', 'बन्द'],
+  'In this chat': ['इस चैट में', 'এই চ্যাটে', 'En este chat', 'Dans cette discussion', 'यो च्याटमा'],
+  'In this chat: our team,': ['इस चैट में: हमारी टीम,', 'এই চ্যাটে: আমাদের দল,', 'En este chat: nuestro equipo,', 'Dans cette discussion : notre équipe,', 'यो च्याटमा: हाम्रो टोली,'],
+  'Message': ['संदेश', 'বার্তা', 'Mensaje', 'Message', 'सन्देश'],
+  'Our team': ['हमारी टीम', 'আমাদের দল', 'Nuestro equipo', 'Notre équipe', 'हाम्रो टोली'],
+  'Remove': ['हटाएँ', 'সরান', 'Quitar', 'Retirer', 'हटाउनुहोस्'],
+  'Seen': ['देखा गया', 'দেখা হয়েছে', 'Visto', 'Vu', 'हेरियो'],
+  'Task': ['कार्य', 'কাজ', 'Tarea', 'Tâche', 'कार्य'],
+  'This chat is closed. Please call us.': ['यह चैट बंद है। कृपया हमें फ़ोन करें।', 'এই চ্যাট বন্ধ। অনুগ্রহ করে আমাদের ফোন করুন।', 'Este chat está cerrado. Llámenos, por favor.', 'Cette discussion est close. Appelez-nous, s’il vous plaît.', 'यो च्याट बन्द छ। कृपया हामीलाई फोन गर्नुहोस्।'],
+  'you': ['आप', 'আপনি', 'usted', 'vous', 'तपाईं'],
+  'Write a message': ['संदेश लिखें', 'বার্তা লিখুন', 'Escriba un mensaje', 'Écrivez un message', 'सन्देश लेख्नुहोस्'],
+  'Messages': ['संदेश', 'বার্তা', 'Mensajes', 'Messages', 'सन्देशहरू'],
 };
 for (const [k, [hi, bn, es, fr, ne]] of Object.entries(MORE)) { T[k] ||= [hi, bn, es, fr]; NE[k] ||= ne; }
 export const setLang = l => { lang = l || 'en'; document.documentElement.lang = lang; };

@@ -57,6 +57,7 @@ dialog{border:0;border-radius:14px;padding:24px;width:min(480px,92vw)}dialog::ba
 @media(max-width:860px){.live aside{order:0}}
 .form+h2,.form+h3{margin-top:28px}
 .chat .mine small{color:#fff;opacity:.9}
+.talk textarea{width:100%}.talk .acts{margin-bottom:10px}.chat img{max-width:220px;border-radius:8px;display:block}.chat audio{max-width:240px;display:block}.chat span{white-space:pre-wrap;overflow-wrap:anywhere}
 
 .acts{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}.review{margin:0 0 14px;padding:14px 18px;border-radius:12px;background:#f6f3fc}.review p{margin:0 0 6px}.review b{color:#a86400}.review .off{color:#d8d1e6}.review .reply{margin:10px 0 0;padding-left:12px;border-left:3px solid var(--brand)}.review .reply b{color:inherit}
 .scroll{overflow-x:auto;margin-bottom:28px}.compare{min-width:560px}.compare td,.compare th{padding:10px 12px;text-align:left!important;white-space:normal!important}.compare ul{margin:0;padding-left:18px}.compare th[scope=row]{width:120px;font-weight:500;color:#5d5870}

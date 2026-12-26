@@ -17,6 +17,7 @@ import { backupNow, pollInbox, steps, sendReport } from '../scheduler.js';
 import { assignQuery, autoAssign } from '../sales.js';
 import { sendMessage, normPhone } from '../comms.js';
 import { runTrigger, test, workflowContext, emit } from '../events.js';
+import { forget } from '../support/chat.js';
 import { canOpen, tempPassword } from '../hooks.js';
 import { hashPassword } from '../crypto.js';
 import { achievement, currentPeriod, periodRange, walletMove } from '../finance.js';
@@ -210,6 +211,7 @@ export function anonymise(c) {
   const at = [c.mobile || '-', c.email || '-'];
   const name = `Removed customer ${c.id}`, blank = Object.fromEntries(['mobile', 'email', 'alt_mobile', 'address', 'city', 'state', 'dob', 'anniversary', 'tax_no', 'notes', 'preferences', 'billing_entities', 'custom', 'tags'].map(k => [k, null]));
   tx(() => {
+    forget('customer', c.id);
     update('customers', c.id, { ...blank, name, opt_whatsapp: false, opt_sms: false, opt_email: false, anonymised: true });
     for (const d of rows('documents', "WHERE entity_type='customers' AND entity_id=?", c.id)) { deleteFile(d); run('DELETE FROM documents WHERE id=?', d.id); }
     for (const a of [c.email, c.mobile].filter(Boolean)) { run("UPDATE trip_requests SET name=?, email=NULL, mobile=NULL, purpose='' WHERE email=? OR mobile=?", name, a, a); run('UPDATE delegates SET name=?, email=NULL, mobile=NULL, company=NULL, job=NULL, needs=NULL, answers=NULL WHERE email=? OR mobile=?', name, a, a); }

@@ -13,8 +13,10 @@ const feature = (key, off) => admin.put('/settings/features_off', { value: off ?
 test('the live trip page: today, chat without private messages, shared costs, offline copy', async () => {
   const id = await make(0), url = await kitOf(id), html = await pub.get(url); assert.match(html, />Today</); assert.match(html, /day 1 of/); assert.match(html, /Packing list/); assert.ok(!/net_cost|supplier_id/.test(html));
   assert.match(String(await pub.get('/kit/sw.js')), /caches/); await ops.post('/messages/send', { channel: 'whatsapp', customer_id: cust.id, to: cust.mobile, body: 'PRIVATE before' }).catch(() => {});
+  assert.match(html, /data-talk="[^"]+\/talk"/); assert.ok(!html.includes('PRIVATE'));
+  await feature('support', true); // without the support desk the page keeps the message form that goes to the office inbox
   await pub.post(`${url}/chat`, { text: 'Where is the bus <b>now</b>?' }); const m = s.one("SELECT * FROM messages WHERE body LIKE '[From the trip page]%' ORDER BY id DESC"); assert.equal(m.direction, 'in'); assert.equal(m.customer_id, cust.id);
-  const h2 = await pub.get(url); assert.match(h2, /Where is the bus &lt;b&gt;/); assert.ok(!h2.includes('PRIVATE before')); assert.equal(await status(pub.post(`${url}/chat`, { text: ' ' })), 400);
+  const h2 = await pub.get(url); assert.match(h2, /Where is the bus &lt;b&gt;/); assert.ok(!h2.includes('PRIVATE before')); assert.equal(await status(pub.post(`${url}/chat`, { text: ' ' })), 400); await feature();
   await pub.post(`${url}/cost`, { who: 'Ayesha', what: 'Dinner', amount: 900, currency: 'BDT' }); await pub.post(`${url}/cost`, { who: 'Rafi', what: 'Taxi', amount: 300, currency: 'BDT' }); assert.match(await pub.get(url), /Dinner/);
   const c = s.one('SELECT id FROM shared_costs WHERE booking_id=?', id).id, other = await kitOf(await make(3)); await pub.post(`${other}/cost/${c}/remove`); assert.ok(s.one('SELECT id FROM shared_costs WHERE id=?', c), 'another trip cannot remove it'); await pub.post(`${url}/cost/${c}/remove`); assert.ok(!s.one('SELECT id FROM shared_costs WHERE id=?', c));
   await feature('traveller_app', true); assert.ok(!/id="sos"/.test(await pub.get(url))); assert.equal(await status(pub.post(`${url}/chat`, { text: 'x' })), 404); await feature();

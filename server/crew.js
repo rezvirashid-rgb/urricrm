@@ -8,6 +8,8 @@ import { esc, nl2br, fmtDate, fmtDateTime } from './html.js';
 import { token } from './crypto.js';
 import { baseUrl } from './tenant.js';
 import { page } from './routes/public.js';
+import { chatRoutes, chatBox } from './support/chat.js';
+import { featureOn } from './core.js';
 
 const TABLE = { driver: 'drivers', guide: 'guides' };
 export const STEPS = { accepted: 'Accepted', on_way: 'On the way', picked_up: 'Guests picked up', finished: 'Finished' };
@@ -47,10 +49,12 @@ ${to >= addDays(today, -1) ? `<div class="acts">${next ? `<form data-post="/crew
 }
 const req1 = (a, kind) => get(TABLE[kind], a[`${kind}_id`]).job_token;
 
+// A driver or guide reaches the office, and the chats of the trips they still have a job on.
+crew.use('/crew/:token/talk', chatRoutes(req => { const w = who(req), jobs = new Set(jobsOf(w).map(a => a.booking_id)); return { kind: w.kind, ref_id: w.p.id, office: true, rooms: r => r.kind === 'direct' || !r.booking_id || jobs.has(r.booking_id) }; }));
 crew.get('/crew/:token', (req, res) => {
   const w = who(req), l = jobsOf(w), t = localDate(), now1 = l.filter(a => a.date_from <= t && (a.date_to || a.date_from) >= t), later = l.filter(a => a.date_from > t), past = l.filter(a => (a.date_to || a.date_from) < t), part = (h, x) => (x.length ? `<h3>${h}</h3>${x.map(a => job(a, w)).join('')}` : '');
   res.setHeader('Cache-Control', 'no-store'); res.setHeader('Referrer-Policy', 'no-referrer');
-  res.send(page(`Jobs for ${w.p.name}`, `<section class="wrap narrow crew"><h1>Hello, ${esc(w.p.name)}</h1>${l.length ? part('Today', now1) + part('Coming up', later) + part('Last days', past) : '<p>You have no jobs right now. New ones appear here.</p>'}<p class="mute">This page is yours alone. Do not pass the link on.</p></section>`));
+  res.send(page(`Jobs for ${w.p.name}`, `<section class="wrap narrow crew"><h1>Hello, ${esc(w.p.name)}</h1>${l.length ? part('Today', now1) + part('Coming up', later) + part('Last days', past) : '<p>You have no jobs right now. New ones appear here.</p>'}<p class="mute">This page is yours alone. Do not pass the link on.</p>${featureOn('support') ? chatBox(`/crew/${w.p.job_token}/talk`, 'Chat') : ''}</section>`));
 });
 crew.post('/crew/:token/:id', own, (req, res) => {
   const w = who(req), a = jobsOf(w).find(x => x.id === Number(req.params.id)), step = req.body.step, k = at(w.kind); if (!a) throw new HttpError(404, 'This job is no longer yours');

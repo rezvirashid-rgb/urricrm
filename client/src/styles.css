@@ -103,3 +103,10 @@ td .btn+.btn{margin-left:6px}
 .heights{width:100%;max-width:760px;height:auto;display:block}.heights path{fill:none;stroke:var(--brand,#4902bc);stroke-width:2}.heights circle{fill:var(--brand,#4902bc)}.heights text{font-size:11px;text-anchor:middle;fill:var(--ink2)}.heights .d{fill:var(--ink3)}
 @media(max-width:640px){.heights text{font-size:19px}.heights circle{r:6}}
 .simple.trips li{flex-wrap:wrap;gap:10px}.simple.trips li>div{flex:1 1 220px;min-width:0}.simple.trips b{margin-right:8px}.simple.trips small{display:block}
+
+/* Chat */
+.compose textarea { width: 100%; }
+.msgs .bub b { display: block; font-size: .8rem; }
+.msgs .bub img { display: block; max-width: 220px; border-radius: 8px; }
+.msgs .bub audio { max-width: 240px; }
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }

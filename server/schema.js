@@ -119,7 +119,7 @@ export const tables = {
   trip_issues: T('operations', 'booking_id:i title description severity status reported_by assigned_to:i resolution resolved_at sos_id:i', { refs: { booking_id: 'bookings', assigned_to: 'users' }, search: ['title'] }),
   emergency_contacts: T('operations', 'name role mobile city country destination_id:i available', { refs: { destination_id: 'destinations' }, search: ['name', 'city', 'country'] }),
   feedback: T('feedback', 'booking_id:i customer_id:i token overall:i hotel:i transport:i guide:i service:i comment submitted_at review_requested:b supplier_ratings:j publish_ok:b public_name review_status review_reply review_reason no_offer', { refs: { booking_id: 'bookings', customer_id: 'customers' }, search: ['comment'], readOnly: true }),
-  complaints: T('feedback', 'ref kind booking_id:i customer_id:i supplier_id:i assigned_to:i title description priority status due_at escalated:b resolution closed_at channel queue_id:i conversation_id:i agent_id:i rating:i rating_comment rating_token rated_at', { refs: { booking_id: 'bookings', customer_id: 'customers', supplier_id: 'suppliers', assigned_to: 'users' }, private: ['rating_token'], search: ['ref', 'title'] }),
+  complaints: T('feedback', 'ref kind booking_id:i customer_id:i supplier_id:i assigned_to:i title description priority status due_at escalated:b resolution closed_at channel queue_id:i conversation_id:i agent_id:i rating:i rating_comment rating_token rated_at chat_room_id:i', { refs: { booking_id: 'bookings', customer_id: 'customers', supplier_id: 'suppliers', assigned_to: 'users' }, private: ['rating_token'], search: ['ref', 'title'] }),
 
   // ── Finance ───────────────────────────────────────────────────
   invoices: T('finance', 'ref type booking_id:i customer_id:i agent_id:i date due_date items:j subtotal:n discount:n taxes:j tax_total:n total:n currency fx_rate:n status notes related_id:i owner_id:i branch_id:i billing_entity', { search: ['ref'], refs: { booking_id: 'bookings', customer_id: 'customers', agent_id: 'agents', branch_id: 'branches' }, scope: { owner: 'owner_id', branch: 'branch_id' }, noCreate: true }),
@@ -170,7 +170,11 @@ export const tables = {
   calls: T('communication', 'channel direction customer_id:i query_id:i booking_id:i user_id:i number status started_at answered_at ended_at duration:i outcome notes recording_id:i provider provider_id ivr_choice case_id:i', { refs: { user_id: 'users', customer_id: 'customers', query_id: 'queries' }, search: ['number', 'notes'], scope: { owner: 'user_id', orNull: true }, noCreate: true }),
   // Support desk: who answers what, and notes that only staff can ever see.
   queues: T('settings', 'name stakeholder channel language keywords branch_id:i department members:j position:i active:b', { search: ['name', 'keywords'], refs: { branch_id: 'branches' }, readAll: true, sort: 'position' }),
-  conversation_notes: internal('conversation_id:i user_id:i body mentions:j'),
+  conversation_notes: internal('conversation_id:i chat_room_id:i user_id:i body mentions:j'),
+  // The chat inside the product. Kept apart from conversations, so nothing here can be sent out or listed by mistake.
+  chat_rooms: internal('kind booking_id:i departure_id:i title status queue_id:i priority assigned_to:i waiting_since reply_due_at reply_late:b away_at case_id:i last_message last_at created_by:i'),
+  chat_members: internal('room_id:i kind ref_id:i name role joined_id:i read_id:i seen_at alerted_at left_at'),
+  chat_messages: internal('room_id:i member_id:i body document_id:i auto:b'),
   triggers: T('workflows', 'name event channels:j template_wa:i template_sms:i template_email:i active:b system:b delay_minutes:i', { search: ['name', 'event'], sort: 'id' }),
   workflows: T('workflows', 'name event conditions:j actions:j delay_minutes:i active:b runs:i last_run_at', { search: ['name', 'event'], sort: 'id' }),
   jobs: internal('kind run_at payload:j status attempts:i error dedupe_key'),
@@ -213,5 +217,5 @@ export const indexes = {
   treks: ['booking_id', 'departure_id'], health_forms: ['token', 'trek_id', 'booking_id'], crew_pay: ['trek_id'], gear_loans: ['gear_id, status', 'booking_id'], gear_cash: ['loan_id'],
   group_people: ['departure_id', 'booking_id'], group_stays: ['departure_id'], visa_batches: ['departure_id'], visa_applications: ['booking_id', 'batch_id'],
   tasks: ['assigned_to', 'due_at', 'status'], notifications: ['user_id, read'], jobs: ['status, run_at', 'dedupe_key'], sessions: ['token_hash'], documents: ['entity_type, entity_id'],
-  itineraries: ['share_token', 'query_id'], quotes: ['query_id', 'itinerary_id'], link_views: ['itinerary_id'], invoices: ['booking_id'], payment_links: ['token'], conversations: ['channel, address', 'status, waiting_since'], conversation_notes: ['conversation_id'], audit_log: ['entity, entity_id'], hotel_rates: ['hotel_id']
+  itineraries: ['share_token', 'query_id'], quotes: ['query_id', 'itinerary_id'], link_views: ['itinerary_id'], invoices: ['booking_id'], payment_links: ['token'], conversations: ['channel, address', 'status, waiting_since'], conversation_notes: ['conversation_id', 'chat_room_id'], chat_rooms: ['booking_id', 'status, waiting_since'], chat_members: ['room_id', 'kind, ref_id'], chat_messages: ['room_id'], audit_log: ['entity, entity_id'], hotel_rates: ['hotel_id']
 };
