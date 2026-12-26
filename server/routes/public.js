@@ -20,6 +20,7 @@ import { startSession } from '../core.js';
 import { token, sha256, verifyPassword, safeEqual, digits } from '../crypto.js';
 import { emit } from '../events.js';
 import { createComplaint } from '../hooks.js';
+import { rate } from '../support/cases.js';
 import { icalFeed } from './admin.js';
 import { SECURE } from '../config.js';
 import { baseUrl } from '../tenant.js';
@@ -262,6 +263,13 @@ pub.get('/kit/:token/file/:id', wrap((req, res) => { const b = kitOf(req), d = g
 
 // ── Feedback ────────────────────────────────────────────────────
 const RATE = [['overall', 'The trip overall'], ['hotel', 'Hotels'], ['transport', 'Transport'], ['guide', 'Guide'], ['service', 'Our service']];
+// How well a case was handled: one answer for each case.
+const caseOf = req => { const c = row('complaints', 'WHERE rating_token=?', req.params.token); if (!c) throw new HttpError(404, 'This rating link does not exist'); return c; };
+pub.get('/rate/:token', wrap((req, res) => {
+  const c = caseOf(req); if (c.rated_at) return res.send(message('Thank you', 'We have your answer.'));
+  res.send(page('How did we do?', `<section class="wrap narrow"><h1>How did we handle ${esc(c.ref)}?</h1><p>${esc(c.title)}. 1 is poor, 5 is excellent.</p><form class="form" data-post="/rate/${esc(c.rating_token)}"><fieldset class="stars full"><legend>Your rating</legend>${[1, 2, 3, 4, 5].map(i => `<label><input type="radio" name="rating" value="${i}" required><span>${i}</span></label>`).join('')}</fieldset><label class="full">Anything to add?<textarea name="comment" rows="3" maxlength="1000"></textarea></label><button class="btn">Send</button></form></section>`, { nav: false }));
+}));
+pub.post('/rate/:token', own, (req, res) => { rate(caseOf(req), req.body); res.json({ reload: true }); });
 const fbOf = req => { const f = row('feedback', 'WHERE token=?', req.params.token); if (!f) throw new HttpError(404, 'This feedback link does not exist'); return f; };
 pub.get('/f/:token', wrap((req, res) => {
   const f = fbOf(req), b = get('bookings', f.booking_id), c = co(); if (f.submitted_at) return res.send(message('Thank you', 'We have your feedback.', (f.overall >= 4 && safeUrl(c.google_review_url) ? `<a class="btn" href="${esc(c.google_review_url)}">Review us on Google</a>` : '') + (extra.thanks?.(f) || '')));

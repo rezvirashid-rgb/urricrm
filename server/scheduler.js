@@ -36,6 +36,7 @@ import { runCampaign, advanceSequences } from './marketing.js';
 import { runReport, exportTable, staffStats } from './reports.js';
 import { loadUser } from './core.js';
 import { money } from './html.js';
+import { sweep } from './support/queues.js';
 
 const ago = m => minutesFromNow(-m);
 const hour = () => clock().getHours();
@@ -175,6 +176,7 @@ export const steps = {
     }
   },
   async backup() { const s = setting('security'); if (hour() >= (s.backup_hour ?? 2) && !fs.existsSync(path.join(backupDir(), `urri-${localDate()}.db`))) { backupNow(); audit(null, 'backup', 'settings', null, 'Daily backup made'); } },
+  support() { sweep(); },
   async inbox() { if (live('email') && cfg('email').imap_host) await pollInbox(); },
   cleanup() { if (!onceOnly(`cleanup:${localDate()}`)) return; run("DELETE FROM jobs WHERE status='done' AND created_at<?", ago(30 * 1440)); run('DELETE FROM otps WHERE expires_at<?', now()); run('DELETE FROM notifications WHERE created_at<?', ago(120 * 1440)); run('DELETE FROM sessions WHERE ended_at<?', ago(180 * 1440)); run('DELETE FROM daily_flags WHERE created_at<?', ago(400 * 1440)); }
 };

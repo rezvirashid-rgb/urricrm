@@ -68,6 +68,12 @@ export const DEFAULT_SETTINGS = {
   website: { currencies: ['BDT', 'NPR', 'USD'] },
   automation: { drip_enabled: true, digest_hour: 9, digest_enabled: true, performance_report: 'weekly' },
   exports: { audit: true },
+  // Support desk. Opening days count from Sunday = 0; Friday is closed in Bangladesh.
+  support: {
+    hours: { from: '09:30', to: '18:30', closed_days: [5] },
+    away: { enabled: false, text: 'Thank you for writing to {{company}}. Our office is closed now and we will answer when we open. If you are travelling and need help urgently, please call us.' },
+    reply_minutes: { urgent: 15, high: 60, normal: 240, low: 1440 }, rating: true
+  },
   // Values set here from the UI. Secrets are stored encrypted (see integrations.js).
   integrations: {},
   vapid: null

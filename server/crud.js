@@ -18,7 +18,7 @@ const LOCKED = {
 // For these, only the listed columns can be edited through the generic endpoint.
 const EDITABLE = {
   bookings: ['notes', 'emergency_contact', 'custom', 'title'], payments: ['notes', 'reference'], invoices: ['notes', 'due_date', 'billing_entity'], quotes: ['title', 'notes', 'terms', 'valid_until'],
-  refunds: [], approvals: [], payment_links: [], supplier_payments: [], wallet_tx: [], conversations: ['assigned_to', 'status', 'query_id', 'customer_id'], calls: ['notes', 'outcome'], commissions: ['reference'],
+  refunds: [], approvals: [], payment_links: [], supplier_payments: [], wallet_tx: [], conversations: ['assigned_to', 'status', 'query_id', 'customer_id', 'queue_id', 'priority'], calls: ['notes', 'outcome'], commissions: ['reference'],
   departure_seats: ['name', 'mobile', 'rooming', 'notes'], booking_services: ['title', 'details', 'notes_customer', 'notes_internal', 'supplier_id'], documents: ['name', 'category', 'expiry_date', 'restricted_roles', 'shared_with_customer'], payment_schedules: ['label', 'due_date']
 };
 

@@ -13,6 +13,7 @@ import { readFile } from './files.js';
 import { renderPdf } from './pdf.js';
 import { createQuery, markContacted, rescore } from './sales.js';
 import { emit } from './events.js';
+import { onInbound, onReply } from './support/queues.js';
 
 // ── Addresses ───────────────────────────────────────────────────
 export function normPhone(p) {
@@ -98,6 +99,7 @@ export function sendMessage(o) {
   update('conversations', conv.id, { last_message: (subject ? subject + ': ' : '') + stripHtml(body).slice(0, 140), last_at: now(), ...(user ? { bot_state: null, unread: 0 } : {}) });
   if (!links.supplier_id) activity(channel, `${{ whatsapp: 'WhatsApp', sms: 'SMS', email: 'Email' }[channel]} ${o.send_at ? 'scheduled' : 'sent'}${subject ? ': ' + subject : ''}`, { query_id: m.query_id, customer_id: m.customer_id, booking_id: m.booking_id }, { body: stripHtml(body).slice(0, 1500), user_id: user?.id, meta: { message_id: m.id, auto: !user } });
   if (user && m.query_id) markContacted(m.query_id, user);
+  if (user && !o.campaign_id) onReply(conv);
   broadcast('message', { conversation_id: conv.id });
   if (!o.send_at) dispatch(m.id);
   return m;
@@ -179,6 +181,7 @@ export async function receiveMessage({ channel, from, name, body, subject, media
   const assignee = conv.assigned_to || q?.assigned_to || cust?.owner_id;
   conv = update('conversations', conv.id, { last_message: (subject ? subject + ': ' : '') + text.slice(0, 140), last_at: now(), last_inbound_at: now(), unread: (conv.unread || 0) + 1, customer_id: cust?.id ?? conv.customer_id, query_id: q?.id ?? conv.query_id, assigned_to: assignee, status: 'open' });
   activity(channel, `${{ whatsapp: 'WhatsApp', sms: 'SMS', email: 'Email' }[channel]} received${subject ? ': ' + subject : ''}`, { query_id: q?.id, customer_id: cust?.id, supplier_id: supplier?.id }, { body: text.slice(0, 1500), meta: { message_id: m.id, inbound: true } });
+  conv = onInbound(conv, [subject, text].filter(Boolean).join('\n'));
   broadcast('message', { conversation_id: conv.id });
   if (assignee) notify(assignee, 'message', `New ${channel === 'email' ? 'email' : channel === 'sms' ? 'SMS' : 'WhatsApp message'} from ${conv.name || address}`, text.slice(0, 120), `/inbox?c=${conv.id}`);
   if (q && !created) rescore(q.id);

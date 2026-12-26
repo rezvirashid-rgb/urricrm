@@ -89,7 +89,12 @@ Runs on `/console`. Needs `npm run saas`.
 
 ## Support
 
-- Complaints and requests with owners, due times and escalation.
+- Questions, complaints and requests with owners, due times and escalation.
+- See who is writing and everything they sent us on any channel, with their calls, trips and open cases.
+- Get new messages shared out by queue, see which replies are late, and help travellers on a trip first.
+- Ask a colleague in a private note, and see when someone else is already replying.
+- Turn a message or a call into a case, and learn how the customer rated the answer.
+- Set opening hours, and have the office answer by itself when it is closed.
 - Feedback after every trip, and ratings for suppliers.
 - Run a claim with an insurer, airline or embassy: papers, last day to send, answers and money. The customer is told at each step.
 - Answer a poor rating with travel credit or money back. Amounts above the limit wait for approval.

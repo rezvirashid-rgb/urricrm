@@ -119,7 +119,7 @@ export const tables = {
   trip_issues: T('operations', 'booking_id:i title description severity status reported_by assigned_to:i resolution resolved_at sos_id:i', { refs: { booking_id: 'bookings', assigned_to: 'users' }, search: ['title'] }),
   emergency_contacts: T('operations', 'name role mobile city country destination_id:i available', { refs: { destination_id: 'destinations' }, search: ['name', 'city', 'country'] }),
   feedback: T('feedback', 'booking_id:i customer_id:i token overall:i hotel:i transport:i guide:i service:i comment submitted_at review_requested:b supplier_ratings:j publish_ok:b public_name review_status review_reply review_reason no_offer', { refs: { booking_id: 'bookings', customer_id: 'customers' }, search: ['comment'], readOnly: true }),
-  complaints: T('feedback', 'ref kind booking_id:i customer_id:i supplier_id:i assigned_to:i title description priority status due_at escalated:b resolution closed_at channel', { refs: { booking_id: 'bookings', customer_id: 'customers', supplier_id: 'suppliers', assigned_to: 'users' }, search: ['ref', 'title'] }),
+  complaints: T('feedback', 'ref kind booking_id:i customer_id:i supplier_id:i assigned_to:i title description priority status due_at escalated:b resolution closed_at channel queue_id:i conversation_id:i agent_id:i rating:i rating_comment rating_token rated_at', { refs: { booking_id: 'bookings', customer_id: 'customers', supplier_id: 'suppliers', assigned_to: 'users' }, private: ['rating_token'], search: ['ref', 'title'] }),
 
   // ── Finance ───────────────────────────────────────────────────
   invoices: T('finance', 'ref type booking_id:i customer_id:i agent_id:i date due_date items:j subtotal:n discount:n taxes:j tax_total:n total:n currency fx_rate:n status notes related_id:i owner_id:i branch_id:i billing_entity', { search: ['ref'], refs: { booking_id: 'bookings', customer_id: 'customers', agent_id: 'agents', branch_id: 'branches' }, scope: { owner: 'owner_id', branch: 'branch_id' }, noCreate: true }),
@@ -165,9 +165,12 @@ export const tables = {
 
   // ── Communication ─────────────────────────────────────────────
   channel_accounts: T('communication', 'channel name identifier phone_number_id branch_id:i department active:b is_default:b', { refs: { branch_id: 'branches' }, search: ['name', 'identifier'], readAll: true }),
-  conversations: T('communication', 'channel account_id:i address name customer_id:i query_id:i supplier_id:i assigned_to:i last_message last_at last_inbound_at unread:i bot_state:j status', { refs: { customer_id: 'customers', query_id: 'queries', assigned_to: 'users', account_id: 'channel_accounts' }, search: ['name', 'address', 'last_message'], scope: { owner: 'assigned_to', orNull: true }, noCreate: true, sort: 'last_at desc' }),
+  conversations: T('communication', 'channel account_id:i address name customer_id:i query_id:i supplier_id:i assigned_to:i last_message last_at last_inbound_at unread:i bot_state:j status agent_id:i driver_id:i guide_id:i queue_id:i priority case_id:i waiting_since reply_due_at reply_late:b away_at', { refs: { customer_id: 'customers', query_id: 'queries', assigned_to: 'users', account_id: 'channel_accounts', queue_id: 'queues' }, search: ['name', 'address', 'last_message'], scope: { owner: 'assigned_to', orNull: true }, noCreate: true, sort: 'last_at desc' }),
   messages: T('communication', 'conversation_id:i channel direction address name subject body media:j status provider provider_id error query_id:i customer_id:i booking_id:i supplier_id:i user_id:i template_id:i campaign_id:i trigger_id:i token opened_at open_count:i clicked_at click_count:i delivered_at read_at replied_at send_at', { refs: { user_id: 'users', customer_id: 'customers', campaign_id: 'campaigns' }, search: ['address', 'subject', 'body'], readOnly: true }),
-  calls: T('communication', 'channel direction customer_id:i query_id:i booking_id:i user_id:i number status started_at answered_at ended_at duration:i outcome notes recording_id:i provider provider_id ivr_choice', { refs: { user_id: 'users', customer_id: 'customers', query_id: 'queries' }, search: ['number', 'notes'], scope: { owner: 'user_id', orNull: true }, noCreate: true }),
+  calls: T('communication', 'channel direction customer_id:i query_id:i booking_id:i user_id:i number status started_at answered_at ended_at duration:i outcome notes recording_id:i provider provider_id ivr_choice case_id:i', { refs: { user_id: 'users', customer_id: 'customers', query_id: 'queries' }, search: ['number', 'notes'], scope: { owner: 'user_id', orNull: true }, noCreate: true }),
+  // Support desk: who answers what, and notes that only staff can ever see.
+  queues: T('settings', 'name stakeholder channel language keywords branch_id:i department members:j position:i active:b', { search: ['name', 'keywords'], refs: { branch_id: 'branches' }, readAll: true, sort: 'position' }),
+  conversation_notes: internal('conversation_id:i user_id:i body mentions:j'),
   triggers: T('workflows', 'name event channels:j template_wa:i template_sms:i template_email:i active:b system:b delay_minutes:i', { search: ['name', 'event'], sort: 'id' }),
   workflows: T('workflows', 'name event conditions:j actions:j delay_minutes:i active:b runs:i last_run_at', { search: ['name', 'event'], sort: 'id' }),
   jobs: internal('kind run_at payload:j status attempts:i error dedupe_key'),
@@ -196,7 +199,7 @@ export const tables = {
 // Columns used as the display label when a table is referenced by another one.
 export const labelColumn = {
   customers: 'name', users: 'name', queries: 'ref', bookings: 'ref', quotes: 'ref', itineraries: 'title', invoices: 'ref', currencies: 'code',
-  agents: 'company', contracts: 'title', air_blocks: 'flight_no', supplier_bills: 'bill_no', visa_requirements: 'country', landing_pages: 'title'
+  agents: 'company', queues: 'name', contracts: 'title', air_blocks: 'flight_no', supplier_bills: 'bill_no', visa_requirements: 'country', landing_pages: 'title'
 };
 
 export const uniqueIndexes = {
@@ -210,5 +213,5 @@ export const indexes = {
   treks: ['booking_id', 'departure_id'], health_forms: ['token', 'trek_id', 'booking_id'], crew_pay: ['trek_id'], gear_loans: ['gear_id, status', 'booking_id'], gear_cash: ['loan_id'],
   group_people: ['departure_id', 'booking_id'], group_stays: ['departure_id'], visa_batches: ['departure_id'], visa_applications: ['booking_id', 'batch_id'],
   tasks: ['assigned_to', 'due_at', 'status'], notifications: ['user_id, read'], jobs: ['status, run_at', 'dedupe_key'], sessions: ['token_hash'], documents: ['entity_type, entity_id'],
-  itineraries: ['share_token', 'query_id'], quotes: ['query_id', 'itinerary_id'], link_views: ['itinerary_id'], invoices: ['booking_id'], payment_links: ['token'], conversations: ['channel, address'], audit_log: ['entity, entity_id'], hotel_rates: ['hotel_id']
+  itineraries: ['share_token', 'query_id'], quotes: ['query_id', 'itinerary_id'], link_views: ['itinerary_id'], invoices: ['booking_id'], payment_links: ['token'], conversations: ['channel, address', 'status, waiting_since'], conversation_notes: ['conversation_id'], audit_log: ['entity, entity_id'], hotel_rates: ['hotel_id']
 };

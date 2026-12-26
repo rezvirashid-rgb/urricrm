@@ -9,6 +9,7 @@ import { deleteFile } from './files.js';
 import { normPhone, normEmail, sendMessage } from './comms.js';
 import { baseUrl } from './tenant.js';
 import { ticketAdded, visaMoved } from './orders.js';
+import { ratingLink } from './support/cases.js';
 
 // ── Staff ───────────────────────────────────────────────────────
 const roleGuard = (roleId, me) => {
@@ -73,15 +74,16 @@ const DUE = { urgent: 4, high: 24, normal: 48, low: 96 };
 export function createComplaint(d, user) {
   const b = d.booking_id && get('bookings', d.booking_id), support = usersWithRole('Support');
   const c = insert('complaints', { kind: 'complaint', priority: 'normal', channel: 'Staff', ...d, customer_id: d.customer_id || b?.customer_id, ref: nextNumber('complaint'), status: 'open', assigned_to: d.assigned_to || (d.kind === 'request' ? b?.owner_id : support[0]) || b?.owner_id || usersWithRole('Operations')[0], due_at: minutesFromNow((DUE[d.priority] || 48) * 60), escalated: false });
-  notify(c.assigned_to, 'complaint', `${c.kind === 'request' ? 'Request' : 'Complaint'} ${c.ref}: ${c.title}`, (c.description || '').slice(0, 140), `/feedback?t=${c.id}`);
-  activity('complaint', `${c.kind === 'request' ? 'Request' : 'Complaint'} ${c.ref}: ${c.title}`, { booking_id: c.booking_id, customer_id: c.customer_id, supplier_id: c.supplier_id }, { body: c.description, user_id: user?.id });
+  notify(c.assigned_to, 'complaint', `${CASE(c.kind)} ${c.ref}: ${c.title}`, (c.description || '').slice(0, 140), `/feedback?t=${c.id}`);
+  activity('complaint', `${CASE(c.kind)} ${c.ref}: ${c.title}`, { booking_id: c.booking_id, customer_id: c.customer_id, supplier_id: c.supplier_id }, { body: c.description, user_id: user?.id });
   emit('complaint.created', { booking_id: c.booking_id, customer_id: c.customer_id });
   return c;
 }
+const CASE = k => ({ question: 'Question', request: 'Request' }[k] || 'Complaint');
 hook('complaints', {
   beforeCreate: (d, req) => { if (!d.title) throw bad('Describe the issue in a few words'); return { __created: createComplaint(d, req.user) }; },
   beforeUpdate(d, old) { if (['resolved', 'closed'].includes(d.status) && !['resolved', 'closed'].includes(old.status)) { if (!(d.resolution || old.resolution)) throw bad('Write how it was resolved'); run('UPDATE complaints SET closed_at=? WHERE id=?', now(), old.id); } if (d.priority && d.priority !== old.priority && DUE[d.priority]) d.due_at = new Date(new Date(old.created_at).getTime() + DUE[d.priority] * 3600e3).toISOString(); return d; },
-  afterUpdate(c, old, req) { if (c.assigned_to !== old.assigned_to) notify(c.assigned_to, 'complaint', `Assigned to you: ${c.ref}`, c.title, `/feedback?t=${c.id}`); if (c.status === 'resolved' && old.status !== 'resolved') { activity('complaint', `${c.ref} resolved`, { booking_id: c.booking_id, customer_id: c.customer_id }, { body: c.resolution, user_id: req.user.id }); const k = get('customers', c.customer_id); if (k) sendMessage({ channel: k.mobile ? 'whatsapp' : 'email', body: `Hi {{first_name}}, your ${c.kind === 'request' ? 'request' : 'complaint'} ${c.ref} has been resolved: ${c.resolution}\n\n{{company}}`, subject: `${c.ref} resolved`, links: { customer_id: k.id, booking_id: c.booking_id }, automatic: true, quiet: true }); } }
+  afterUpdate(c, old, req) { if (c.assigned_to !== old.assigned_to) notify(c.assigned_to, 'complaint', `Assigned to you: ${c.ref}`, c.title, `/feedback?t=${c.id}`); if (c.status === 'resolved' && old.status !== 'resolved') { activity('complaint', `${c.ref} resolved`, { booking_id: c.booking_id, customer_id: c.customer_id }, { body: c.resolution, user_id: req.user.id }); const k = get('customers', c.customer_id); if (k) sendMessage({ channel: k.mobile ? 'whatsapp' : 'email', body: `Hi {{first_name}}, your ${CASE(c.kind).toLowerCase()} ${c.ref} has been resolved: ${c.resolution}${(l => (l ? `\n\nHow did we do? ${l}` : ''))(ratingLink(c))}\n\n{{company}}`, subject: `${c.ref} resolved`, links: { customer_id: k.id, booking_id: c.booking_id }, automatic: true, quiet: true }); } }
 });
 hook('trip_issues', { beforeCreate: (d, req) => ({ status: 'open', severity: 'medium', ...d, reported_by: d.reported_by || req.user.name }), afterCreate(i, req) { const b = get('bookings', i.booking_id); notify([b?.owner_id, i.assigned_to, ...usersWithRole('Operations')].filter(x => x !== req.user.id), 'complaint', `Trip issue: ${i.title}`, `${b?.ref || ''} · ${i.severity}`, b ? `/bookings/${b.id}` : '/operations'); activity('operations', `Issue logged: ${i.title}`, { booking_id: i.booking_id }, { body: i.description, user_id: req.user.id }); }, beforeUpdate(d, old) { if (d.status === 'resolved' && old.status !== 'resolved') d.resolved_at = now(); return d; } });
 
@@ -135,7 +137,7 @@ hook('triggers', { beforeDelete(t) { if (t.system) throw bad('Built-in messages 
 hook('workflows', { beforeCreate: d => ({ conditions: [], actions: [], delay_minutes: 0, ...d, runs: 0 }) });
 hook('report_defs', { beforeCreate: (d, req) => ({ ...d, user_id: req.user.id }), afterList(list, req) { const ok = list.filter(r => r.shared || r.user_id === req.user.id || isAdmin(req.user)); list.splice(0, list.length, ...ok); } });
 hook('report_schedules', { beforeCreate: (d, req) => ({ hour: 8, frequency: 'weekly', format: 'xlsx', recipients: [], params: {}, ...d, user_id: req.user.id }), beforeUpdate(d) { delete d.user_id; return d; } });
-hook('conversations', { beforeUpdate(d, old) { if (d.assigned_to && d.assigned_to !== old.assigned_to) notify(d.assigned_to, 'message', `Conversation assigned to you: ${old.name || old.address}`, old.last_message || '', `/inbox?c=${old.id}`); return d; } });
+hook('conversations', { beforeUpdate(d, old) { if (d.priority && !['urgent', 'high', 'normal', 'low'].includes(d.priority)) throw bad('Choose a priority'); if (d.status === 'closed') Object.assign(d, { waiting_since: null, reply_due_at: null, reply_late: false }); if (d.assigned_to && d.assigned_to !== old.assigned_to) notify(d.assigned_to, 'message', `Conversation assigned to you: ${old.name || old.address}`, old.last_message || '', `/inbox?c=${old.id}`); return d; } });
 hook('vehicles', { beforeDelete(v) { if (val('SELECT COUNT(*) FROM allocations WHERE vehicle_id=?', v.id)) throw bad('This vehicle is used on trips. Mark it inactive instead.'); } });
 hook('drivers', { beforeCreate: d => ({ ...d, mobile: normPhone(d.mobile) }), beforeDelete(v) { if (val('SELECT COUNT(*) FROM allocations WHERE driver_id=?', v.id)) throw bad('This driver is used on trips. Mark them inactive instead.'); } });
 hook('hotel_rates', { beforeCreate(d) { checkRate(d); return { kind: 'season', currency: setting('company').base_currency, meal_plan: 'CP', ...d }; }, beforeUpdate(d, old) { checkRate({ ...old, ...d }); return d; } });

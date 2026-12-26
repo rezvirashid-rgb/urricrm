@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Phone, PhoneOff, Mic, Circle } from 'lucide-react';
 import { post, run, useEvent, useMe, t, duration, toast, oops } from './lib.jsx';
 import { Btn, Form, Badge, Stage, f } from './ui.jsx';
+import { openCase } from './pages/desk.jsx';
 
 // Click-to-call from anywhere: call({ number, query_id, customer_id, booking_id, name, channel })
 export const call = d => window.dispatchEvent(new CustomEvent('dial', { detail: d }));
@@ -50,7 +51,7 @@ export function Softphone() {
     {c.state === 'incoming' && <div className="acts"><Btn kind="call" icon={Phone} onClick={answer}>Answer</Btn><Btn kind="danger" icon={PhoneOff} onClick={() => end('missed')}>Decline</Btn></div>}
     {c.state === 'ringing' && <div className="acts">{sandbox && <Btn kind="call" onClick={connected}>They answered</Btn>}<Btn kind="danger" icon={PhoneOff} onClick={() => end()}>Hang up</Btn>{sandbox && <Btn onClick={() => end('no_answer')}>No answer</Btn>}</div>}
     {c.state === 'talking' && <div className="acts"><Btn icon={rec ? Circle : Mic} onClick={record}>{rec ? 'Stop recording' : 'Record'}</Btn><Btn kind="danger" icon={PhoneOff} onClick={() => end()}>Hang up</Btn></div>}
-    {c.state === 'done' && <Form fields={[f('outcome', 'Outcome', 'select', { o: 'call_outcomes', full: true }), f('notes', 'Notes', 'area'), f('follow_up_at', 'Call back at', 'datetime', { full: true })]} onSubmit={async v => { if (await run(() => post(`/calls/${c.id}/notes`, v), 'Call notes saved')) set(null); }}><div className="acts full"><Btn kind="primary" type="submit">Save notes</Btn><Btn onClick={() => { set(null); }}>Skip</Btn></div></Form>}
+    {c.state === 'done' && <Form fields={[f('outcome', 'Outcome', 'select', { o: 'call_outcomes', full: true }), f('notes', 'Notes', 'area'), f('follow_up_at', 'Call back at', 'datetime', { full: true })]} onSubmit={async v => { if (await run(() => post(`/calls/${c.id}/notes`, v), 'Call notes saved')) set(null); }}><div className="acts full"><Btn kind="primary" type="submit">Save notes</Btn>{me.has('support') && me.can('feedback', 'create') && <Btn onClick={() => openCase(`/support/calls/${c.id}/case`)}>Open a case</Btn>}<Btn onClick={() => { set(null); }}>Skip</Btn></div></Form>}
   </section>;
 }
 export { Stage };

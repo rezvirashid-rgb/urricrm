@@ -18,6 +18,7 @@ export const FEATURES = [
   ['corporate', 'Company travel and events', 'Travel policy, cost centres, trip approval, spending, event sign-up and door check-in', []],
   ['growth', 'Winning customers', 'Unfinished bookings, price alerts, group sign-up pages, gift vouchers, travel credit, reviews and agent pages', []],
   ['claims', 'After the trip', 'Trip account closing, insurance and airline claims, offers to unhappy guests, photo albums and yearly reminders', []],
+  ['support', 'Support desk', 'One timeline per person, cases, queues, opening hours and reply deadlines', []],
   ['api', 'Lead API', 'Send leads from your own website or tools', []],
   ['custom_domain', 'Your own web address', 'Use crm.youragency.com', []],
   ['white_label', 'No product name', 'Customers see only your brand', []]
