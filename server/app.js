@@ -32,6 +32,8 @@ import { grow } from './growth.js';
 import { r as growth } from './routes/growth.js';
 import { after } from './after.js';
 import { r as afterTrip } from './routes/after.js';
+import { r as packs } from './routes/packs.js';
+import { care } from './packs/trek.js';
 import { r as desk } from './routes/desk.js';
 import { r as vendors } from './routes/vendors.js';
 import { portals } from './routes/portals.js';
@@ -58,14 +60,14 @@ export function createApp() {
   app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   app.use('/api/auth', open);
   app.use('/api/portal', portals);
-  app.use('/api', requireStaff, authed, plan, admin, sales, bookings, sale, money, desk, vendors, journey, liveTrips, growth, afterTrip, comms);
+  app.use('/api', requireStaff, authed, plan, admin, sales, bookings, sale, money, desk, vendors, journey, liveTrips, growth, afterTrip, packs, comms);
   app.use('/api/r', crud);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 
   const st = (dir, age = '7d') => express.static(path.join(ROOT, dir), { maxAge: age, index: false });
   app.use('/img', st('server/assets/img')); app.use('/static', st('server/assets/static', 0));
   app.use('/vendor/leaflet', st('node_modules/leaflet/dist')); app.use('/vendor/poppins', st('node_modules/@fontsource/poppins/files')); app.use('/vendor/hind-siliguri', st('node_modules/@fontsource/hind-siliguri/files'));
-  app.use(crew); app.use(ask); app.use(share); app.use(signing); app.use(kit); app.use(lead); app.use(grow); app.use(after);
+  app.use(crew); app.use(ask); app.use(share); app.use(signing); app.use(kit); app.use(lead); app.use(grow); app.use(after); app.use(care);
   app.use(pub);
 
   const dist = path.join(ROOT, 'dist');

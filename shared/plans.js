@@ -13,6 +13,8 @@ export const FEATURES = [
   ['traveller_app', 'Traveller self-service', 'Split payments, payment slips, change requests, signed terms and the live trip page', []],
   ['trip_desk', 'Live trip desk', 'Red, amber and green for each trip, flight changes, vendor re-checks and quick vendor replacement', []],
   ['group_tools', 'Group leader page', 'Roll call, rooms, notices, expenses and incidents from the leader’s phone', []],
+  ['pilgrim', 'Umrah and Hajj', 'Pilgrim checklist, visa batches, hotel stays, bus seats and ID cards for groups', []],
+  ['trekking', 'Trekking', 'Routes with heights, permits, health forms, crew wages and gear for hire', []],
   ['growth', 'Winning customers', 'Unfinished bookings, price alerts, group sign-up pages, gift vouchers, travel credit, reviews and agent pages', []],
   ['claims', 'After the trip', 'Trip account closing, insurance and airline claims, offers to unhappy guests, photo albums and yearly reminders', []],
   ['api', 'Lead API', 'Send leads from your own website or tools', []],

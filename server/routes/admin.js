@@ -1,6 +1,7 @@
 // Dashboard, search, staff, tracking, approvals, documents, reports, settings, privacy.
 import express from 'express';
 import { checkPlan } from '../payers.js';
+import { checkRules } from '../packs/group.js';
 import { FEATURES } from '../../shared/plans.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -143,7 +144,7 @@ r.post('/photos', upload.single('files'), (req, res) => {
 });
 
 // ── Settings ────────────────────────────────────────────────────
-const SECTIONS = ['company', 'numbering', 'leads', 'sales', 'payment', 'selfservice', 'livetrip', 'growth', 'claims', 'cancellation_policy', 'terms', 'approvals', 'dropdowns', 'loyalty', 'security', 'chatbot', 'ivr', 'automation', 'website', 'features_off'];
+const SECTIONS = ['company', 'numbering', 'leads', 'sales', 'payment', 'selfservice', 'livetrip', 'growth', 'claims', 'packs', 'cancellation_policy', 'terms', 'approvals', 'dropdowns', 'loyalty', 'security', 'chatbot', 'ivr', 'automation', 'website', 'features_off'];
 r.get('/settings', need('settings'), (req, res) => res.json({ ...Object.fromEntries(SECTIONS.map(k => [k, k === 'leads' && !can(req.user, 'settings', 'edit') ? { ...setting(k), api_key: '' } : setting(k)])), integrations: describeIntegrations(), base_url: baseUrl(), backups: isAdmin(req.user) ? backups() : [] }));
 r.put('/settings/:key', need('settings', 'edit'), (req, res) => {
   const k = req.params.key, v = req.body.value, old = setting(k); if (!SECTIONS.includes(k)) throw bad('Unknown setting'); if (v === null || typeof v !== typeof old || Array.isArray(v) !== Array.isArray(old)) throw bad('Check the values');
@@ -152,6 +153,7 @@ r.put('/settings/:key', need('settings', 'edit'), (req, res) => {
   if (k === 'features_off' && (!isAdmin(req.user) || v.some(x => !FEATURES.some(f => f[0] === x)))) throw forbidden('Only a Super Admin can switch features off');
   if (k === 'growth') { const n = (x, a, b, d) => Math.min(b, Math.max(a, Number(x) || d)); v.cart_minutes = n(v.cart_minutes, 15, 1440, 60); v.gift_months = n(v.gift_months, 1, 60, 12); v.credit_months = n(v.credit_months, 1, 60, 12); v.gift_min = n(v.gift_min, 1, 1e9, 1000); if (!(Number(v.gift_max) >= v.gift_min)) throw bad('The highest amount must be above the lowest'); }
   if (k === 'claims') { const n = (x, a, b, d) => Math.min(b, Math.max(a, Number.isFinite(Number(x)) && x !== null && x !== '' ? Number(x) : d)), D = { close_after_days: [0, 365, 7], remind_days: [1, 60, 7], low_score: [1, 3, 2], offer_limit: [0, 1e9, 5000], offer_days: [1, 365, 30], album_days: [1, 730, 60], again_months: [3, 24, 11], passport_months: [1, 24, 8] }; for (const [x, a] of Object.entries(D)) if (x in v) v[x] = n(v[x], ...a); if (v.claim_days) for (const x of Object.keys(v.claim_days)) v.claim_days[x] = n(v.claim_days[x], 1, 730, 30); }
+  if (k === 'packs') checkRules(v);
   if (k === 'livetrip') { v.recheck_days = Math.min(14, Math.max(1, Number(v.recheck_days) || 3)); v.sos_repeat = Math.min(60, Math.max(1, Number(v.sos_repeat) || 3)); }
   if (k === 'payment' && v.plans) v.plans = v.plans.map(checkPlan);
   if (k === 'numbering' && Object.values(v).some(p => !/\{SEQ:\d\}/.test(p))) throw bad('Each number format needs {SEQ:4}');
@@ -206,6 +208,8 @@ export function anonymise(c) {
   tx(() => {
     update('customers', c.id, { ...blank, name, opt_whatsapp: false, opt_sms: false, opt_email: false, anonymised: true });
     for (const d of rows('documents', "WHERE entity_type='customers' AND entity_id=?", c.id)) { deleteFile(d); run('DELETE FROM documents WHERE id=?', d.id); }
+    run('DELETE FROM health_forms WHERE traveller_id IN (SELECT id FROM travellers WHERE customer_id=?)', c.id); run('UPDATE gear_loans SET name=?, mobile=NULL, note=NULL WHERE booking_id IN (SELECT id FROM bookings WHERE customer_id=?)', name, c.id);
+    run('DELETE FROM group_people WHERE booking_id IN (SELECT id FROM bookings WHERE customer_id=?)', c.id);
     run('DELETE FROM booking_travellers WHERE traveller_id IN (SELECT id FROM travellers WHERE customer_id=?)', c.id); run('DELETE FROM travellers WHERE customer_id=?', c.id);
     run('UPDATE queries SET name=?, mobile=NULL, email=NULL, special_requests=NULL, custom=NULL WHERE customer_id=?', name, c.id);
     run("UPDATE messages SET address='', name='', subject=NULL, body='(removed)', media=NULL WHERE customer_id=?", c.id); run("UPDATE conversations SET address='removed-'||id, name=?, last_message='' WHERE customer_id=?", name, c.id);

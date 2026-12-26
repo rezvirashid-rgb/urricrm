@@ -8,6 +8,7 @@ import { sendMessage } from './comms.js';
 import { baseUrl } from './tenant.js';
 import { money, fmtDate } from './html.js';
 
+export const more = []; // other trip types add their own checks: (booking, traveller) => [checks]
 const same = (a, b) => String(a || '').toLowerCase().replace(/[^a-z]/g, '') === String(b || '').toLowerCase().replace(/[^a-z]/g, '');
 const ok = (key, label, note) => ({ key, label, state: 'ok', note }), todo = (key, label, note, who = 'customer') => ({ key, label, state: 'todo', note, who }), stop = (key, label, note, who = 'customer') => ({ key, label, state: 'stop', note, who });
 export function readiness(b) {
@@ -19,6 +20,7 @@ export function readiness(b) {
     if (has('visa')) { const v = visas.filter(q => q.traveller_id === t.id), all = v.length ? v : visas.filter(q => !q.traveller_id); c.push(!all.length ? todo('visa', 'Visa', 'No visa file yet', 'staff') : all.some(q => q.status === 'rejected') ? stop('visa', 'Visa', 'Rejected', 'staff') : all.every(q => q.status === 'approved') ? ok('visa', 'Visa', all.map(q => q.visa_no).filter(Boolean).join(', ')) : todo('visa', 'Visa', String(all.find(q => q.status !== 'approved').status || '').replace(/_/g, ' '), all.some(q => (q.checklist || []).some(z => !z.done)) ? 'customer' : 'staff')); }
     if (has('flight')) { const mine = tickets.filter(q => q.kind !== 'train' && (!q.passengers?.length || q.passengers.some(p => same(p?.name || p, t.name)))); c.push(!mine.length ? todo('ticket', 'Flight ticket', tickets.length ? 'Name is not on the ticket' : 'Not issued yet', 'staff') : mine.every(q => q.ticket_no || q.pnr) ? ok('ticket', 'Flight ticket', mine.map(q => q.pnr || q.ticket_no).join(', ')) : todo('ticket', 'Flight ticket', 'No booking code yet', 'staff')); }
     if (has('insurance')) { const p = policies.find(q => q.traveller_id === t.id) || policies.find(q => !q.traveller_id); c.push(p?.policy_no ? (p.to_date && p.to_date < b.end_date ? stop('insurance', 'Insurance', 'Ends before the trip', 'staff') : ok('insurance', 'Insurance', p.policy_no)) : todo('insurance', 'Insurance', 'Not issued yet', 'staff')); }
+    for (const fn of more) c.push(...fn(b, t));
     return { id: t.id, name: t.name, checks: c, state: c.some(x => x.state === 'stop') ? 'stop' : c.some(x => x.state === 'todo') ? 'todo' : 'ok' };
   });
   const due = dueOn(b), sg = row('signatures', 'WHERE booking_id=? ORDER BY id DESC', b.id), waiting = live.filter(s => s.supplier_id && s.status !== 'confirmed'), g = [];

@@ -227,7 +227,7 @@ const R = {
     const d = must(get('departures', id), 'Departure'), p = new Pdf('voucher', { title: d.name });
     await p.header('Rooming List', `${d.name}\n${fmtDate(d.start_date)} to ${fmtDate(d.end_date)}`);
     let n = 0; const out = [];
-    for (const s of rows('departure_seats', "WHERE departure_id=? AND status='booked' ORDER BY id", id)) { const names = passengers(s); let i = 0; for (const r of s.rooming?.length ? s.rooming : [{ type: 'Room', pax: s.seats }]) { out.push([++n, r.type, names.slice(i, i + r.pax).map(x => x.name).join(', ') || s.name, s.booking_id ? get('bookings', s.booking_id).ref : '', r.room_no || '']); i += r.pax; } }
+    for (const s of rows('departure_seats', "WHERE departure_id=? AND status='booked' ORDER BY id", id)) { const names = passengers(s); let i = 0; for (const r of s.rooming?.length ? s.rooming : [{ type: 'Room', pax: s.seats }]) { out.push([++n, r.type, r.names ? `${r.names}${r.share ? ` (with ${r.share})` : ''}` : names.slice(i, i + r.pax).map(x => x.name).join(', ') || s.name, s.booking_id ? get('bookings', s.booking_id).ref : '', r.room_no || '']); i += r.pax; } }
     p.table(['#', 'Room', 'Guests', 'Booking', 'Room no.'], out, [0.5, 1.2, 4, 1.8, 1]);
     return p.finish();
   },

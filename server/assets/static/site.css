@@ -65,3 +65,5 @@ dialog{border:0;border-radius:14px;padding:24px;width:min(480px,92vw)}dialog::ba
 @media print{.noprint{display:none!important}.flyer{border:0;margin:0;max-width:none}.pricelist a{color:inherit;text-decoration:none}}
 .hero .wrap a{color:inherit}
 .album{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:18px 0 28px}.album img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block}.big{font-size:2rem;font-weight:700;color:var(--brand);margin:4px 0}details{margin:18px 0}summary{cursor:pointer;color:var(--brand)}
+.idcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}.idcard{border:1px solid #bbb3cf;border-radius:10px;padding:12px 14px;break-inside:avoid;font-size:13px;line-height:1.4}.idcard header{font-weight:600;color:var(--brand);margin:0 0 6px;font-size:13px}.idcard>b{display:block;font-size:17px}.idcard small{display:block;color:#5b5570}.idcard p{margin:6px 0 0}
+.yesno{border:0;padding:0 0 10px;margin:0;border-bottom:1px solid #eee9f7;display:flex;flex-wrap:wrap;gap:6px 22px}.yesno legend{width:100%;padding:0 0 6px}

@@ -10,6 +10,8 @@ import { vendorRfqs, vendorAnswer } from '../rfq.js';
 import { payersView, submitProof, proofsFor } from '../payers.js';
 import { quoteChange, requestChange, changesFor, replyChange, signatureOf } from '../selfservice.js';
 import { forCustomer } from '../readiness.js';
+import { placesFor } from '../packs/group.js';
+import { formsFor } from '../packs/trek.js';
 import { accountTable } from './vendors.js';
 import { get, insert, update, row, rows, val, now, setting, withLabels, localDate, addDays, minutesFromNow, round2, run, nextNumber, rateOf, tx } from '../db.js';
 import { poweredBy } from '../platform/index.js';
@@ -78,7 +80,7 @@ cust.post('/bookings/:id/code', gr, (req, res) => { const b = cBk(req); limit(`c
 // Self-service, the same for a customer and for the agent who booked.
 const selfService = (router, find, by) => {
   const on = needFeature('traveller_app');
-  router.get('/bookings/:id/journey', on, (req, res) => { const b = find(req), y = by(req); res.json({ ready: b.status === 'cancelled' ? null : forCustomer(b), payers: y.agent_id ? [] : payersView(b.id), proofs: proofsFor('booking', b.id), changes: changesFor(b.id), signature: b.status === 'cancelled' ? null : signatureOf(b.id), modes: (setting('payment').modes || []).filter(m => !['Wallet', 'Online Link', 'Loyalty points'].includes(m)), can_change: !['cancelled', 'completed'].includes(b.status) && b.start_date > localDate() }); });
+  router.get('/bookings/:id/journey', on, (req, res) => { const b = find(req), y = by(req); res.json({ ready: b.status === 'cancelled' ? null : forCustomer(b), places: b.status === 'cancelled' ? null : placesFor(b), health: b.status === 'cancelled' ? [] : formsFor(b), payers: y.agent_id ? [] : payersView(b.id), proofs: proofsFor('booking', b.id), changes: changesFor(b.id), signature: b.status === 'cancelled' ? null : signatureOf(b.id), modes: (setting('payment').modes || []).filter(m => !['Wallet', 'Online Link', 'Loyalty points'].includes(m)), can_change: !['cancelled', 'completed'].includes(b.status) && b.start_date > localDate() }); });
   router.post('/bookings/:id/change-price', on, (req, res) => res.json(quoteChange(find(req), req.body)));
   router.post('/bookings/:id/changes', on, (req, res) => { const b = find(req); limit(`chg:${b.id}`, 10, 3600); res.status(201).json(requestChange(b, req.body, by(req))); });
   router.post('/bookings/:id/changes/:change', on, (req, res) => res.json(replyChange(find(req), req.params.change, !!req.body.accept)));
