@@ -176,6 +176,8 @@ Copy `.env.example` to `.env` to change the port, public address, data folder or
 | `npm test` | Run the automated tests on a temporary database |
 | `npm run reset` | Delete all data and load the demo again |
 
+GitHub builds the app and runs the tests on every push, on Node 22.13 and 24 (`.github/workflows/test.yml`).
+
 ## Code
 
 - `server/`: Express API, SQLite database (`schema.js`), automation, PDFs, reports and integrations
