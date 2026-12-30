@@ -8,6 +8,7 @@ import { live, waCall } from '../integrations.js';
 import { segmentCustomers, reachable, runCampaign, enrol } from '../marketing.js';
 import { integrationOf } from '../support/social.js';
 import { voiceRoutes } from '../support/voice.js';
+import { boardRoutes } from '../support/board.js';
 import { aiRoutes } from '../support/ai.js';
 import { phoneRoutes } from '../support/phone.js';
 import { campaignStats } from '../reports.js';
@@ -75,6 +76,7 @@ r.post('/sandbox/delivery/:id', need('communication', 'create'), (req, res) => {
 
 r.use(phoneRoutes);
 r.use(aiRoutes);
+r.use(boardRoutes);
 r.use(voiceRoutes);
 // ── Mailboxes ───────────────────────────────────────────────────
 r.get('/mail/boxes', need('communication'), (req, res) => res.json(rows('mail_accounts').filter(b => mayReadBox(req.user.id, b.account_id)).map(b => ({ id: b.account_id, name: get('channel_accounts', b.account_id).name, address: get('channel_accounts', b.account_id).identifier, live: boxLive(b) }))));

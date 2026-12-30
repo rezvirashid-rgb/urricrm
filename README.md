@@ -136,6 +136,10 @@ Add your keys under **Settings > Integrations**. Each service switches to live o
 | Flights | Duffel |
 | Hotel bed bank (search only) | Hotelbeds |
 
+### Service desk
+
+Managers (anyone who may export reports) see who is waiting, live calls and who is free; a report of answer and solve times, calls, cases, ratings and AI use for any days; and score calls and chats on a five-line sheet. Each person sees only their own scores.
+
 ### AI assistant
 
 Add your own Claude API key under **Settings > Integrations > AI assistant** and write **help articles** under Settings > Support desk. Staff get a draft, a summary, a translation and a topic for any chat; nothing is sent until a person sends it. Automatic answers are off until you turn them on: the assistant says it is AI, answers only from your articles, never states a price or promise that is not in them, and passes everything else to a person. Card, passport and ID numbers and email addresses are removed before text is sent. A monthly limit in US dollars stops all use. Tested against a stand-in for the service, not with a real key; try your own questions in **Try a question** before turning it on.

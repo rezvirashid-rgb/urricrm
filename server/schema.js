@@ -172,6 +172,8 @@ export const tables = {
   queues: T('settings', 'name stakeholder channel language keywords branch_id:i department members:j position:i active:b', { search: ['name', 'keywords'], refs: { branch_id: 'branches' }, readAll: true, sort: 'position' }),
   conversation_notes: internal('conversation_id:i chat_room_id:i user_id:i body mentions:j'),
   // The chat inside the product. Kept apart from conversations, so nothing here can be sent out or listed by mistake.
+  // A manager's score of one call or chat. The person scored sees their own.
+  qa_scores: internal('agent_id:i kind ref_id:i answers:j total:i comment by_id:i'),
   // What the agency wants the assistant to know, and a record of every use of the AI.
   help_articles: T('settings', 'title body keywords active:b', { search: ['title', 'keywords'], sort: 'title' }),
   ai_log: internal('kind call_id:i conversation_id:i user_id:i question answer outcome model tokens_in:i tokens_out:i cost:n'),

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Phone, FolderPlus, StickyNote } from 'lucide-react';
-import { useApi, useMe, useEvent, post, put, del, run, t, dateTime, duration } from '../lib.jsx';
+import { useApi, useMe, useEvent, get, post, put, del, run, t, toast, dateTime, duration } from '../lib.jsx';
 import { Plus } from 'lucide-react';
 import { Btn, Badge, Card, Load, Empty, ask, confirm, f } from '../ui.jsx';
 import { Records, E } from '../entities.jsx';
@@ -36,6 +36,11 @@ export function Timeline({ d }) {
     : <div key={`m${x.id}`} className={`bub ${x.direction === 'out' ? 'out' : ''}`}>{x.subject && <h4>{x.subject}</h4>}<div className="pre">{String(x.body || '').replace(/<[^>]+>/g, ' ')}</div><small className="mute">{CHAN.find(c => c[0] === x.channel)?.[1]}{x.by ? ` · ${x.by}` : ''} · {dateTime(x.at)}</small></div>))}<span ref={end} /></div>;
 }
 
+// A short sheet: each line is no, partly or yes.
+export async function score(kind, ref_id) {
+  const { sheet } = await get('/support/scores');
+  return ask({ title: kind === 'call' ? 'Score this call' : 'Score this chat', yes: 'Save', fields: [...sheet.map(([k, l]) => f(k, l, 'select', { req: 1, o: [[2, 'Yes'], [1, 'Partly'], [0, 'No']] })), f('comment', 'Comment', 'area')], value: {}, submit: v => post('/support/scores', { kind, ref_id, comment: v.comment, answers: Object.fromEntries(sheet.map(([k]) => [k, v[k]])) }) }).then(r => { if (r) toast(`${t('Score saved')}: ${r.total}%`); return r; });
+}
 export function DeskAside({ id, s, go }) {
   const me = useMe(), [note, setNote] = useState(''), d = s.data;
   if (!d) return null;
@@ -44,7 +49,7 @@ export function DeskAside({ id, s, go }) {
     <div><p><Badge>{t(KIND[d.person.kind])}</Badge> {d.on_trip && <Badge v="urgent">{t('On a trip now')}</Badge>}</p>
       {d.conversations.length > 1 && <div className="acts">{d.conversations.map(c => <Btn key={c.id} sm kind={c.id === Number(id) ? 'primary' : ''} onClick={() => go(c.id)}>{CHAN.find(x => x[0] === c.channel)?.[1] || c.channel}{c.unread ? ` (${c.unread})` : ''}</Btn>)}</div>}</div>
     <div><h3>{t('Cases')}</h3>{d.cases.length ? <ul className="simple">{d.cases.map(c => <li key={c.id}><Link to={`/feedback?t=${c.id}`}>{c.ref}</Link> <span>{c.title}<small>{t(c.status.replace(/_/g, ' '))}</small></span></li>)}</ul> : <p className="mute">{t('No cases')}</p>}
-      {me.can('feedback', 'create') && <Btn sm icon={FolderPlus} onClick={() => openCase(`/support/conversations/${id}/case`).then(r => r && s.reload())}>Open a case</Btn>}</div>
+      {me.can('feedback', 'create') && <Btn sm icon={FolderPlus} onClick={() => openCase(`/support/conversations/${id}/case`).then(r => r && s.reload())}>Open a case</Btn>}{me.can('reports', 'export') && <Btn sm onClick={() => score('conversation', Number(id))}>Score this chat</Btn>}</div>
     <div><h3><StickyNote size={14} /> {t('Private notes')}</h3><p className="mute">{t('Only your colleagues see these. Write @name to tell one of them.')}</p>
       <ul className="simple">{d.notes.map(n => <li key={n.id}><span className="pre">{n.body}<small>{n.by} · {dateTime(n.at)}</small></span></li>)}</ul>
       <textarea rows="2" aria-label={t('Private note')} placeholder={t('Add a private note')} value={note} onChange={e => setNote(e.target.value)} /><Btn sm onClick={add}>Add note</Btn></div>

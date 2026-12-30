@@ -1,7 +1,7 @@
 // The AI on the phone. A speech service turns the caller's voice into text, asks us what to say,
 // and speaks our words. The words, the limits and the handover to a person are decided here.
 import express from 'express';
-import { row, rows, update, insert, get, setting, now } from '../db.js';
+import { row, rows, update, insert, get, setting, now, minutesFromNow } from '../db.js';
 import { featureOn, limit, clientIp, bad, need, fetchVisible, activity, audit } from '../core.js';
 import { cfg, live } from '../integrations.js';
 import { safeEqual } from '../crypto.js';
@@ -72,7 +72,7 @@ voiceRoutes.post('/voice/reminders', need('communication', 'create'), (req, res)
 // The phone server asks every minute which calls to make.
 export function nextCalls() {
   // Nobody answered: the phone server has nothing to report, so it is closed here.
-  const stale = new Date(Date.now() - 3 * 60000).toISOString().slice(0, 19).replace('T', ' ');
+  const stale = minutesFromNow(-3);
   for (const c of rows('calls', "WHERE direction='out' AND say IS NOT NULL AND status='ringing' AND provider_id IS NULL AND started_at<?", stale)) finishCall(c.id, { status: 'no_answer', duration: 0 });
   if (!(live('ai') && setting('ai').voice !== 'off' && isOpen(null))) return [];
   const out = [];

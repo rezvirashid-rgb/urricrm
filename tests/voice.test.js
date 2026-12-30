@@ -117,7 +117,7 @@ test('a reminder nobody picks up is closed, not left ringing', async () => {
   const made = await admin.post('/voice/reminders', { customer_id: c.id, message: 'Payment is due.' });
   await line({ event: 'next', uid: 'poll' });
   const db = new DatabaseSync(path.join(s.dir, 'urri.db')); // pretend it was dialled long ago
-  db.prepare("UPDATE calls SET started_at='2020-01-01 00:00:00' WHERE id=?").run(made.id); db.close();
+  db.prepare('UPDATE calls SET started_at=? WHERE id=?').run(new Date(Date.now() - 10 * 60000).toISOString(), made.id); db.close();
   await line({ event: 'next', uid: 'poll' });
   assert.equal(s.one('SELECT status FROM calls WHERE id=?', made.id).status, 'no_answer');
 });

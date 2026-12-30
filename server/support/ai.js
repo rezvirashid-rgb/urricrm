@@ -2,7 +2,7 @@
 // The agency's Claude key is used. Nothing is sent to Claude until a key is saved.
 import express from 'express';
 import Anthropic from '@anthropic-ai/sdk';
-import { get, insert, update, row, rows, val, now, setting } from '../db.js';
+import { get, insert, update, row, rows, val, now, setting, minutesFromNow } from '../db.js';
 import { bad, forbidden, need, isAdmin, notify, fetchVisible, featureOn, broadcast, limit } from '../core.js';
 import { cfg, live } from '../integrations.js';
 import { stripHtml } from '../html.js';
@@ -133,7 +133,7 @@ export async function autoAnswer(conv, body) {
   if (busy.has(conv.id)) return;
   const fresh = get('conversations', conv.id);
   if (fresh.bot_state?.ai_off || fresh.bot_state?.step !== undefined) return;
-  const since = new Date(Date.now() - 864e5).toISOString().slice(0, 19).replace('T', ' ');
+  const since = minutesFromNow(-1440);
   // A person who is already talking with them is left to it.
   if (val("SELECT COUNT(*) FROM messages WHERE conversation_id=? AND direction='out' AND user_id IS NOT NULL AND created_at>?", conv.id, since)) return;
   busy.add(conv.id);
