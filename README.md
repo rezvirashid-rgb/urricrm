@@ -129,11 +129,21 @@ Add your keys under **Settings > Integrations**. Each service switches to live o
 | WhatsApp messages and calls | Meta WhatsApp Cloud API |
 | Email, both ways | Any SMTP and IMAP mailbox |
 | SMS | Twilio, or any HTTP gateway |
+| Office phone line with a phone in the browser | Your own Asterisk server and a local SIP line (see below) |
 | Phone calls, menu and recording | Twilio Voice |
 | Online payments | SSLCommerz (bKash, Nagad, Rocket, cards), Khalti or Stripe |
 | Leads | Facebook and Instagram Lead Ads, Google Ads forms, or your own site through the API key |
 | Flights | Duffel |
 | Hotel bed bank (search only) | Hotelbeds |
+
+### Office phone line
+
+For a local line without Twilio. You need a small server with a fixed address, a SIP line from a licensed phone company and a certificate for the phone server.
+
+1. **Settings > Integrations > Office phone line**: enter the server address (`wss://…:8089/ws`), a long shared key and the line details.
+2. **Settings > Support desk > Phone line**: download the server files and follow the `README.txt` inside. Download again after adding or removing staff.
+
+Staff then ring out and answer in the browser, with hold, mute and passing a call to a colleague. Waiting callers can press 1 to be called back; unanswered and after-hours calls go to voice mail. Recordings and call-back tasks appear in the CRM. This has been tested with a real Asterisk 20 server and a stand-in for the phone company, not with a real line.
 
 **The live connections have not been tested against real accounts.** They are written to each provider's documentation and the incoming events are checked for signatures, but try each one with test keys before you rely on it.
 

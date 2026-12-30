@@ -271,8 +271,8 @@ function runChatbot(conv, q, text, fresh) {
 export async function startCall({ channel = 'voice', user, number, links = {} }) {
   const cust = links.customer_id && get('customers', links.customer_id), to = normPhone(number || cust?.mobile);
   if (!to) throw bad('No mobile number for this contact');
-  let c = insert('calls', { channel, direction: 'out', number: to, ...links, customer_id: links.customer_id || findCustomer(to)?.id, user_id: user.id, status: 'ringing', started_at: now(), provider: live(channel) ? channel : 'sandbox' });
-  if (channel === 'voice' && live('voice')) {
+  let c = insert('calls', { channel, direction: 'out', number: to, ...links, customer_id: links.customer_id || findCustomer(to)?.id, user_id: user.id, status: 'ringing', started_at: now(), provider: channel === 'voice' && live('phone') ? 'phone' : live(channel) ? channel : 'sandbox' });
+  if (channel === 'voice' && !live('phone') && live('voice')) { // with our own phone line the browser dials by itself
     if (!user.mobile) throw bad('Add your own mobile number to your profile: the system rings you first, then the customer');
     try { c = update('calls', c.id, { provider_id: await placeCall({ staffNumber: normPhone(user.mobile), customerNumber: to, callId: c.id }) }); } catch (e) { update('calls', c.id, { status: 'failed', ended_at: now(), notes: e.message }); throw bad(e.message); }
   }
@@ -292,13 +292,15 @@ export function finishCall(id, { status = 'completed', duration, outcome, notes,
   broadcast('call', { id, status: u.status });
   return u;
 }
-export function incomingCall({ channel = 'voice', from, name, provider_id, ivr_choice, sdp }) {
+export function incomingCall({ channel = 'voice', from, name, provider_id, ivr_choice, sdp, provider }) {
   const number = normPhone(from), cust = findCustomer(number);
   const q = cust && row('queries', 'WHERE customer_id=? AND merged_into IS NULL ORDER BY closed_at IS NOT NULL, id DESC', cust.id);
-  const c = insert('calls', { channel, direction: 'in', number, customer_id: cust?.id, query_id: q?.id, status: 'ringing', started_at: now(), provider: live(channel) ? channel : 'sandbox', provider_id, ivr_choice });
-  const targets = callTargets(c, ivr_choice);
+  const c = insert('calls', { channel, direction: 'in', number, customer_id: cust?.id, query_id: q?.id, status: 'ringing', started_at: now(), provider: provider || (live(channel) ? channel : 'sandbox'), provider_id, ivr_choice });
+  // On the office line every phone rings, so everyone signed in is told who is calling.
+  const desk = provider === 'phone' ? all('SELECT user_id FROM sip_extensions').map(r => r.user_id).filter(isConnected) : [];
+  const targets = desk.length ? desk : callTargets(c, ivr_choice);
   const payload = { id: c.id, channel, number, name: cust?.name || name, customer_id: cust?.id, query_id: q?.id, query_ref: q?.ref, stage: q && get('pipeline_stages', q.stage_id)?.name, ivr_choice, sdp, trips: cust ? val("SELECT COUNT(*) FROM bookings WHERE customer_id=? AND status<>'cancelled'", cust.id) : 0 };
-  for (const id of targets) { sendTo(id, 'incoming_call', payload); notify(id, 'call', `Incoming ${channel === 'whatsapp' ? 'WhatsApp ' : ''}call`, `${payload.name || number}`, cust ? `/customers/${cust.id}` : '/calls'); }
+  for (const id of targets) { sendTo(id, 'incoming_call', payload); if (!desk.length || callTargets(c, ivr_choice).includes(id)) notify(id, 'call', `Incoming ${channel === 'whatsapp' ? 'WhatsApp ' : ''}call`, `${payload.name || number}`, cust ? `/customers/${cust.id}` : '/calls'); }
   return c;
 }
 // Assigned consultant first, then the department picked in the phone menu, then anyone online in sales.

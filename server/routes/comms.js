@@ -1,12 +1,13 @@
 // Team inbox, calls, templates and marketing.
 import express from 'express';
 import { get, insert, update, row, rows, val, run, now, setting, withLabels, minutesFromNow } from '../db.js';
-import { need, can, fetchVisible, bad, must, audit, forbidden, canSee, scopeSql, broadcast, notFound, isAdmin, boxMembers, mayReadBox } from '../core.js';
+import { need, can, fetchVisible, bad, must, audit, forbidden, canSee, scopeSql, broadcast, sendTo, notify, notFound, isAdmin, boxMembers, mayReadBox } from '../core.js';
 import { upload, storeFile } from '../files.js';
 import { sendMessage, mergeContext, startCall, finishCall, incomingCall, receiveMessage, normPhone, conversationFor, fill, ID_CHANNELS } from '../comms.js';
 import { live, waCall } from '../integrations.js';
 import { segmentCustomers, reachable, runCampaign, enrol } from '../marketing.js';
 import { integrationOf } from '../support/social.js';
+import { phoneRoutes } from '../support/phone.js';
 import { campaignStats } from '../reports.js';
 import { mailbox, addressList, replyTo, handleMail, shown, saveBox, disconnectBox, testBox, boxLive } from '../support/mail.js';
 
@@ -51,6 +52,15 @@ r.post('/calls/start', need('communication', 'create'), async (req, res) => {
 });
 const mine = req => { const c = must(get('calls', req.params.id), 'Call'); if (c.user_id && c.user_id !== req.user.id && !canSee(req.user, 'calls', c.id)) throw forbidden(); return c; };
 r.post('/calls/:id/answer', need('communication'), async (req, res) => { const c = mine(req); if (c.status !== 'ringing') throw bad('Someone else has taken this call'); if (c.channel === 'whatsapp' && live('whatsapp') && c.direction === 'in') { await waCall('pre_accept', { callId: c.provider_id, sdp: req.body.sdp, sdpType: 'answer' }); await waCall('accept', { callId: c.provider_id, sdp: req.body.sdp, sdpType: 'answer' }); } const u = update('calls', c.id, { status: 'in_progress', answered_at: now(), user_id: c.user_id || req.user.id }); broadcast('call', { id: c.id, status: 'in_progress', user_id: u.user_id }); res.json(u); });
+r.post('/calls/:id/transfer', need('communication'), (req, res) => {
+  const c = mine(req), to = must(get('users', Number(req.body.user_id)), 'Colleague');
+  if (c.ended_at) throw bad('This call has ended');
+  update('calls', c.id, { user_id: to.id });
+  const cust = c.customer_id && get('customers', c.customer_id);
+  sendTo(to.id, 'incoming_call', { id: c.id, channel: c.channel, number: c.number, name: cust?.name, customer_id: c.customer_id, query_id: c.query_id });
+  notify(to.id, 'call', `${req.user.name.split(' ')[0]} is passing you a call`, cust?.name || c.number, c.customer_id ? `/customers/${c.customer_id}` : '/calls');
+  res.json({ ok: true });
+});
 r.post('/calls/:id/finish', need('communication'), async (req, res) => { const c = mine(req); if (c.channel === 'whatsapp' && live('whatsapp') && c.provider_id && !c.ended_at) await waCall('terminate', { callId: c.provider_id }).catch(() => {}); const st = req.body.status || (c.answered_at ? 'completed' : c.direction === 'in' ? 'missed' : 'no_answer'); if (!['completed', 'missed', 'no_answer', 'busy', 'failed'].includes(st)) throw bad('Unknown call status'); res.json(finishCall(c.id, { ...req.body, duration: req.body.duration === undefined ? undefined : Math.max(0, Number(req.body.duration) || 0), status: st, user: req.user })); });
 r.post('/calls/:id/notes', need('communication'), (req, res) => { const c = mine(req); res.json(update('calls', c.id, { notes: req.body.notes, outcome: req.body.outcome })); if (req.body.follow_up_at) insert('tasks', { title: `Call back ${get('customers', c.customer_id)?.name || c.number}`, type: 'Call', query_id: c.query_id, customer_id: c.customer_id, due_at: new Date(req.body.follow_up_at).toISOString(), remind_before: 15, priority: 'normal', assigned_to: req.user.id, created_by: req.user.id, status: 'open' }); });
 r.post('/calls/:id/recording', need('communication'), upload.single('file'), (req, res) => { const c = mine(req); if (!req.file) throw bad('No recording'); const d = storeFile(req.file.buffer, `call-${c.id}.webm`, { entity_type: 'calls', entity_id: c.id, category: 'Voice note', uploaded_by: req.user.id }); res.json(update('calls', c.id, { recording_id: d.id })); });
@@ -58,9 +68,10 @@ r.post('/calls/log', need('communication', 'create'), (req, res) => { const d = 
 
 // ── Sandbox: act as the customer while no provider is connected ──
 r.post('/sandbox/message', need('communication', 'create'), async (req, res) => { const d = req.body; if (!['whatsapp', 'sms', 'email', 'messenger', 'instagram', 'viber'].includes(d.channel)) throw bad('Choose a channel'); if (live(ID_CHANNELS.includes(d.channel) ? integrationOf(d.channel) : d.channel)) throw bad('This channel is live. The simulator is only for the sandbox.'); if (!d.from || !d.body) throw bad('Enter who is writing and the message'); const m = await receiveMessage({ channel: d.channel, from: d.from, name: d.name, subject: d.subject, body: d.body }); audit(req, 'simulate', 'messages', m?.id, `Sandbox ${d.channel} message received`); res.json(m || {}); });
-r.post('/sandbox/call', need('communication', 'create'), (req, res) => { const ch = req.body.channel === 'whatsapp' ? 'whatsapp' : 'voice'; if (live(ch)) throw bad('Calling is live. The simulator is only for the sandbox.'); if (!req.body.from) throw bad('Enter a number'); const c = incomingCall({ channel: ch, from: req.body.from, name: req.body.name, ivr_choice: req.body.choice }); setTimeout(() => { if (get('calls', c.id)?.status === 'ringing') finishCall(c.id, { status: 'missed' }); }, 30000).unref(); res.json(c); });
+r.post('/sandbox/call', need('communication', 'create'), (req, res) => { const ch = req.body.channel === 'whatsapp' ? 'whatsapp' : 'voice'; if (live(ch) || (ch === 'voice' && live('phone'))) throw bad('Calling is live. The simulator is only for the sandbox.'); if (!req.body.from) throw bad('Enter a number'); const c = incomingCall({ channel: ch, from: req.body.from, name: req.body.name, ivr_choice: req.body.choice }); setTimeout(() => { if (get('calls', c.id)?.status === 'ringing') finishCall(c.id, { status: 'missed' }); }, 30000).unref(); res.json(c); });
 r.post('/sandbox/delivery/:id', need('communication', 'create'), (req, res) => { const m = must(get('messages', req.params.id), 'Message'); if (m.provider !== 'sandbox') throw bad('Only sandbox messages can be changed'); res.json(update('messages', m.id, { status: 'read', read_at: now() })); });
 
+r.use(phoneRoutes);
 // ── Mailboxes ───────────────────────────────────────────────────
 r.get('/mail/boxes', need('communication'), (req, res) => res.json(rows('mail_accounts').filter(b => mayReadBox(req.user.id, b.account_id)).map(b => ({ id: b.account_id, name: get('channel_accounts', b.account_id).name, address: get('channel_accounts', b.account_id).identifier, live: boxLive(b) }))));
 // Passwords and who reads what are for the Super Admin, like every other connection.

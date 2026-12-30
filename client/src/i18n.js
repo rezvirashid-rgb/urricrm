@@ -417,6 +417,17 @@ const MORE = {
   'Main mailbox': ['मुख्य मेलबॉक्स', 'প্রধান মেইলবক্স', 'Buzón principal', 'Boîte principale', 'मुख्य मेलबक्स'],
   'From mailbox': ['इस मेलबॉक्स से', 'যে মেইলবক্স থেকে', 'Desde el buzón', 'Depuis la boîte', 'यो मेलबक्सबाट'],
   'To': ['प्रति', 'প্রতি', 'Para', 'À', 'प्रति'],
+  'Phone line not connected': ['फ़ोन लाइन जुड़ी नहीं है', 'ফোন লাইন সংযুক্ত নেই', 'Línea telefónica sin conexión', 'Ligne téléphonique non connectée', 'फोन लाइन जडान भएको छैन'],
+  'Mute': ['म्यूट करें', 'মিউট', 'Silenciar', 'Couper le micro', 'म्युट'],
+  'Unmute': ['अनम्यूट करें', 'আনমিউট', 'Activar micrófono', 'Activer le micro', 'अनम्युट'],
+  'Hold': ['होल्ड', 'হোল্ড', 'En espera', 'Mettre en attente', 'होल्ड'],
+  'Pass to…': ['किसे दें…', 'কাকে দেবেন…', 'Pasar a…', 'Transférer à…', 'कसलाई दिने…'],
+  'Pass the call to': ['कॉल सौंपें', 'কল হস্তান্তর করুন', 'Pasar la llamada a', 'Transférer l’appel à', 'कल हस्तान्तरण गर्नुहोस्'],
+  'Call passed on': ['कॉल सौंप दी गई', 'কল হস্তান্তর হয়েছে', 'Llamada transferida', 'Appel transféré', 'कल हस्तान्तरण भयो'],
+  'Phone line': ['फ़ोन लाइन', 'ফোন লাইন', 'Línea telefónica', 'Ligne téléphonique', 'फोन लाइन'],
+  'Download server files': ['सर्वर फ़ाइलें डाउनलोड करें', 'সার্ভার ফাইল ডাউনলোড করুন', 'Descargar archivos del servidor', 'Télécharger les fichiers serveur', 'सर्भर फाइल डाउनलोड गर्नुहोस्'],
+  'Download the files for your phone server. Do this again after adding or removing staff.': ['अपने फ़ोन सर्वर की फ़ाइलें डाउनलोड करें। कर्मचारी जोड़ने या हटाने के बाद फिर करें।', 'আপনার ফোন সার্ভারের ফাইল ডাউনলোড করুন। কর্মী যোগ বা বাদ দিলে আবার করুন।', 'Descargue los archivos para su servidor telefónico. Repítalo al añadir o quitar personal.', 'Téléchargez les fichiers de votre serveur téléphonique. Recommencez après tout changement d’équipe.', 'आफ्नो फोन सर्भरका फाइल डाउनलोड गर्नुहोस्। कर्मचारी थपे वा हटाएपछि फेरि गर्नुहोस्।'],
+  'Your browser phone is not connected to the phone line yet': ['आपका ब्राउज़र फ़ोन अभी लाइन से जुड़ा नहीं है', 'আপনার ব্রাউজার ফোন এখনো লাইনে সংযুক্ত হয়নি', 'Su teléfono del navegador aún no está conectado a la línea', 'Le téléphone du navigateur n’est pas encore relié à la ligne', 'तपाईंको ब्राउजर फोन अझै लाइनमा जोडिएको छैन'],
 };
 for (const [k, [hi, bn, es, fr, ne]] of Object.entries(MORE)) { T[k] ||= [hi, bn, es, fr]; NE[k] ||= ne; }
 export const setLang = l => { lang = l || 'en'; document.documentElement.lang = lang; };

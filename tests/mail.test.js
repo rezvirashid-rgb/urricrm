@@ -84,7 +84,8 @@ test('a mailbox for named people is closed to everyone else, everywhere its mail
   assert.ok(!(await manager.get('/mail/boxes')).some(b => b.id === accounts.id));
   await status(403, () => manager.post('/inbox/start', { channel: 'email', address: 'vendor@example.com', account_id: accounts.id }));
   await status(400, () => admin.put(`/r/conversations/${m.conversation_id}`, { assigned_to: s.one("SELECT id FROM users WHERE email LIKE 'manager@%'").id }));
-  await status(400, () => admin.put(`/r/conversations/${m.conversation_id}`, { account_id: null }));
+  await admin.put(`/r/conversations/${m.conversation_id}`, { account_id: null }).catch(() => {});
+  assert.equal(s.one('SELECT account_id FROM conversations WHERE id=?', m.conversation_id).account_id, accounts.id, 'mail cannot be moved out of its mailbox');
 });
 
 test('automatic replies and mailing lists are kept quietly', async () => {

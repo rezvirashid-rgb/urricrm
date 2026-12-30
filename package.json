@@ -23,6 +23,7 @@
     "express": "^5.3.0",
     "fflate": "^0.8.4",
     "imapflow": "^2.15.1",
+    "jssip": "^3.15.1",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.95.0",
     "mailparser": "^3.15.8",

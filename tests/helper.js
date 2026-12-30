@@ -1,4 +1,5 @@
 // Starts the real server on a free port with its own temporary demo database.
+import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import dns from 'node:dns';
 import fs from 'node:fs';
@@ -54,6 +55,10 @@ export async function bootPlatform({ home = false } = {}) {
     join: async (slug, o = {}) => { const pub = client(url), plan = sql("SELECT id FROM plans WHERE name=?", o.plan || 'Growth')[0].id; const r = await pub.post('/signup', { name: slug.replace(/-/g, ' '), slug, country: 'BD', contact_name: 'Test Boss', email: `boss@${slug}.example`, password: PASSWORD, plan_id: plan, ...o }, { 'X-Forwarded-For': `203.0.113.${++visitor}` }); const c = client(at(slug), '/api'), w = new URL(r.url); const first = await fetch(r.url, { redirect: 'manual' }); for (const x of first.headers.getSetCookie()) { const [k, ...v] = x.split(';')[0].split('='); c.jar[k] = v.join('='); } return Object.assign(c, { welcome: w.href, web: client(at(slug)) }); },
     login: async (slug, email, password = PASSWORD) => { const c = client(at(slug), '/api'); await c.post('/auth/login', { email, password }); return c; } };
 }
-export const status = async p => { try { await p; return 200; } catch (e) { if (!e.status) throw e; return e.status; } };
+// status(promise) gives the answer's code; status(code, fn) also checks it.
+export const status = async (p, fn) => {
+  if (typeof p === 'number') { assert.equal(await status(fn()), p); return p; }
+  try { await p; return 200; } catch (e) { if (!e.status) throw e; return e.status; }
+};
 export const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export const until = async (fn, ms = 6000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) throw new Error('Timed out waiting'); await new Promise(r => setTimeout(r, 100)); } };

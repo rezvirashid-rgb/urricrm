@@ -96,6 +96,8 @@ Runs on `/console`. Needs `npm run saas`.
 - Chat with customers, agents, vendors and crew inside the product, open one chat for everyone on a trip, and turn a message into a case or a task.
 - Ask a colleague in a private note, and see when someone else is already replying.
 - Turn a message or a call into a case, and learn how the customer rated the answer.
+- Answer and make calls in the browser on the office line, hold a caller or pass the call to a colleague.
+- Get a call-back task for every missed call, with the voice message attached.
 - Set opening hours, and have the office answer by itself when it is closed.
 - Feedback after every trip, and ratings for suppliers.
 - Run a claim with an insurer, airline or embassy: papers, last day to send, answers and money. The customer is told at each step.

@@ -15,7 +15,7 @@ test('a website visitor chats without signing in, sees only their own chat, and 
   const page = String(await web.get('/site'));
   assert.match(page, /\/static\/webchat\.js/);
   await status(400, () => chat(null, '/start', { name: 'Nadia', body: 'Hello' }));
-  await status(403, () => web.post('/site/chat/start', { name: 'Nadia', email: 'n@example.com', body: 'Hello' }));
+  await status(403, () => web.post('/site/chat/start', { name: 'Nadia', email: 'n@example.com', body: 'Hello' }, { 'X-Requested-With': '' }));
   const a = await chat(null, '/start', { name: 'Nadia', email: 'nadia@example.com', body: 'Do you have a Bali package?' });
   const b = await chat(null, '/start', { name: 'Omar', mobile: '+8801700000123', body: 'Visa price?' });
   const c = s.one("SELECT * FROM conversations WHERE channel='web' AND name LIKE 'Nadia%'");

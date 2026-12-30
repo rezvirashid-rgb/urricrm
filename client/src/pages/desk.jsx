@@ -78,7 +78,7 @@ function Mailboxes() {
 const DAYS = [[0, 'Sunday'], [1, 'Monday'], [2, 'Tuesday'], [3, 'Wednesday'], [4, 'Thursday'], [5, 'Friday'], [6, 'Saturday']];
 export function DeskSettings({ Section }) {
   const me = useMe();
-  return <>{me.admin && <Mailboxes />}<Records e="queues" title="Queues" />
+  return <>{me.admin && <Mailboxes />}{me.admin && me.live.phone && <Card title="Phone line"><p className="mute">{t('Download the files for your phone server. Do this again after adding or removing staff.')}</p><a className="btn" href="/api/phone/files">{t('Download server files')}</a></Card>}<Records e="queues" title="Queues" />
     <Section k="support" title="Opening hours and reply times" about="Used for reply deadlines and for the answer sent when the office is closed. Add holidays under Attendance." fields={[
       f('hours', 'Opening hours', 'obj', { cols: [f('from', 'Opens', 'time'), f('to', 'Closes', 'time'), f('closed_days', 'Closed on', 'checks', { o: DAYS })] }),
       f('away', 'When the office is closed', 'obj', { cols: [f('enabled', 'Answer by itself', 'bool'), f('text', 'Message', 'area')] }),

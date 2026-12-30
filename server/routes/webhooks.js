@@ -11,6 +11,7 @@ import { safeEqual, token } from '../crypto.js';
 import { baseUrl, keepAgency } from '../tenant.js';
 import { esc } from '../html.js';
 import { pickLead } from './public.js';
+import { phoneHooks } from '../support/phone.js';
 import { metaEvent, viberEvent, viberSigned } from '../support/social.js';
 
 export const hooksIn = express.Router();
@@ -53,6 +54,8 @@ hooksIn.post('/viber', safe(async (req, res) => {
   res.sendStatus(200);
   if (featureOn('support')) await viberEvent(req.body, raw(req));
 }));
+
+hooksIn.use('/phone', phoneHooks);
 
 // ── Leads ───────────────────────────────────────────────────────
 hooksIn.get('/meta-leads', verify('meta_leads'));

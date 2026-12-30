@@ -43,9 +43,16 @@ import { portals } from './routes/portals.js';
 import { hooksIn } from './routes/webhooks.js';
 import './hooks.js';
 import { webChat } from './support/webchat.js';
+import { cfg, live } from './integrations.js';
 import './events.js';
 
 const CSP = ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob: https:", "font-src 'self' data:", "connect-src 'self'", "media-src 'self' blob:", "worker-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-src 'self' blob:", "frame-ancestors 'self'"].join('; ');
+
+// The browser phone connects to the office phone server, which is another address.
+function phoneSocket(res) {
+  const url = live('phone') && /^wss?:\/\/[\w.-]+(:\d+)?/.exec(cfg('phone').ws_url)?.[0];
+  if (url) res.setHeader('Content-Security-Policy', CSP.replace("connect-src 'self'", `connect-src 'self' ${url}`));
+}
 
 export function createApp() {
   const app = express();
@@ -87,6 +94,7 @@ export function createApp() {
     const f = path.join(dist, 'index.html');
     if (!fs.existsSync(f)) return res.status(503).type('text').send('The app has not been built yet. Run: npm run build');
     if (!req.accepts('html')) return next(); res.setHeader('Cache-Control', 'no-cache'); const b = brand();
+    phoneSocket(res);
     res.type('html').send(fs.readFileSync(f, 'utf8').replace(/<title>[^<]*<\/title>/, `<title>${esc(b.name)}</title>`).replace(/(name="theme-color" content=")[^"]*/, `$1${b.color}`).replace('<html lang="en">', `<html lang="en" data-name="${esc(b.name)}">`));
   });
   app.use((_req, res) => res.status(404).send(page('Page not found', '<section class="wrap narrow msg"><h1>Page not found</h1><p>Check the address, or go back to the <a href="/site">website</a>.</p></section>')));
