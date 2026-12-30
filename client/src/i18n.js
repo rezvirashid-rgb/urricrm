@@ -508,6 +508,9 @@ const MORE = {
   'Upload a price list': ['मूल्य सूची अपलोड करें', 'মূল্য তালিকা আপলোড করুন', 'Subir lista de precios', 'Importer une liste de prix', 'मूल्य सूची अपलोड गर्नुहोस्'],
   'Price list': ['मूल्य सूची', 'মূল্য তালিকা', 'Lista de precios', 'Liste de prix', 'मूल्य सूची'],
   'prices sent for approval': ['मूल्य अनुमोदन हेतु भेजे', 'টি মূল্য অনুমোদনের জন্য পাঠানো হয়েছে', 'precios enviados para aprobación', 'prix envoyés pour approbation', 'मूल्य स्वीकृतिका लागि पठाइयो'],
+  'Open bookings': ['खुली बुकिंग', 'চলমান বুকিং', 'Reservas abiertas', 'Réservations en cours', 'चालु बुकिङ'],
+  'Only trips that have not ended. Amounts already paid are kept on the booking and are not added to your cash or bank accounts.': ['केवल वे यात्राएँ जो समाप्त नहीं हुईं। पहले चुकाई गई राशि बुकिंग पर रहती है, नकद या बैंक खातों में नहीं जुड़ती।', 'শুধু যেসব ভ্রমণ শেষ হয়নি। আগে পরিশোধিত অর্থ বুকিংয়ে থাকে, নগদ বা ব্যাংক হিসাবে যোগ হয় না।', 'Solo viajes que no han terminado. Lo ya pagado queda en la reserva y no se suma a caja ni banco.', 'Uniquement les voyages non terminés. Les montants déjà payés restent sur la réservation et ne s’ajoutent ni à la caisse ni à la banque.', 'सकिएका नभएका यात्रा मात्र। पहिले तिरिएको रकम बुकिङमै रहन्छ, नगद वा बैंक खातामा थपिँदैन।'],
+  'already here': ['पहले से मौजूद', 'আগে থেকেই আছে', 'ya estaban', 'déjà présentes', 'पहिले नै छ'],
 };
 for (const [k, [hi, bn, es, fr, ne]] of Object.entries(MORE)) { T[k] ||= [hi, bn, es, fr]; NE[k] ||= ne; }
 export const setLang = l => { lang = l || 'en'; document.documentElement.lang = lang; };

@@ -90,6 +90,7 @@ r.post('/queries/bulk', need('queries', 'edit'), (req, res) => {
 
 // ── Import with field mapping (queries, customers and masters) ──
 const IMPORTS = {
+  bookings: ['reference', 'name', 'mobile', 'email', 'title', 'destinations', 'start_date', 'end_date', 'adults', 'children', 'currency', 'total', 'cost', 'paid', 'booked_on', 'notes'],
   vendor_rates: ['vendor', 'service', 'name', 'nationality', 'room_type', 'from_place', 'to_place', 'carrier', 'travel_class', 'trip', 'cost', 'child_cost', 'infant_cost', 'pass_through', 'currency', 'unit', 'meal_plan', 'city', 'processing_days', 'valid_from', 'valid_to', 'notes'],
   queries: ['name', 'mobile', 'email', 'destinations', 'travel_date', 'nights', 'adults', 'children', 'budget_max', 'trip_type', 'source', 'city', 'language', 'special_requests', 'tags', 'priority'],
   customers: ['name', 'type', 'mobile', 'email', 'city', 'country', 'address', 'dob', 'anniversary', 'language', 'tags', 'tax_no', 'notes', 'source'],
@@ -117,6 +118,7 @@ r.post('/import/:entity', upload.single('file'), (req, res) => {
       const d = {}; line.forEach((v, j) => { const k = map[j]; if (!k || v === '') return; if (k.startsWith('custom.')) { (d.custom ||= {})[k.slice(7)] = v; return; } if (!f.includes(k)) return; d[k] = cols[k] === 'j' ? String(v).split(/[,;|]/).map(s => s.trim()).filter(Boolean) : ['n', 'i'].includes(cols[k]) ? Number(String(v).replace(/[^\d.-]/g, '')) || 0 : /(_date|dob|anniversary|valid_|^date$)/.test(k) ? toDate(v) : String(v).trim(); });
       if (!Object.keys(d).length) return;
       if (table === 'queries') { const q = createQuery({ ...d, source: d.source || req.body.source || 'Bulk Upload', assigned_to: req.body.assigned_to || undefined }, { user: req.user, via: 'file upload' }); created++; if (q.duplicate_of) duplicates++; return; }
+      if (table === 'bookings') { if (importBooking(d, req.user) === 'duplicate') duplicates++; else created++; return; }
       if (table === 'vendor_rates') { if (importRate(d) === 'updated') duplicates++; else created++; return; }
       if (!(d.name || d.company || table === 'expenses')) throw bad('Name is missing');
       if (d.mobile) d.mobile = normPhone(d.mobile); if (d.email) d.email = normEmail(d.email);
@@ -129,6 +131,7 @@ r.post('/import/:entity', upload.single('file'), (req, res) => {
   audit(req, 'import', table, null, `Imported ${created} ${table.replace(/_/g, ' ')} from ${req.file.originalname}`); res.json({ created, duplicates, errors: errors.slice(0, 20), failed: errors.length });
 });
 import { nextNumber } from '../db.js';
+import { importBooking } from '../openbookings.js';
 import { newReferralCode } from '../sales.js';
 import { importRate } from '../orders.js';
 const importRef = (table, kind, id) => update(table, id, { ref: nextNumber(kind), ...(table === 'customers' ? { referral_code: newReferralCode(get('customers', id).name) } : {}) });

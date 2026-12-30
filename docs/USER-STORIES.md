@@ -103,6 +103,8 @@ Runs on `/console`. Needs `npm run saas`.
 - Have the phone answered by an AI when the office is closed, which passes the caller to a person or takes a call-back.
 - As a manager, see who is waiting right now, how fast the team answers, and score a call or chat.
 - As a team member, see my own quality scores.
+- Move to this system without retyping: upload my running bookings with what is already paid.
+- As a vendor, send my whole price list as one file.
 - Set opening hours, and have the office answer by itself when it is closed.
 - Feedback after every trip, and ratings for suppliers.
 - Run a claim with an insurer, airline or embassy: papers, last day to send, answers and money. The customer is told at each step.

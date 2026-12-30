@@ -5,7 +5,7 @@ import { get, insert, update, row, rows, val, run, all, tx, setting, setSetting,
 import { bad, must, audit, notify, usersWithRole } from './core.js';
 import { hook } from './crud.js';
 
-export const CREDIT_MODES = ['Gift voucher', 'Travel credit'], NO_CASH = ['Agent wallet', 'Loyalty points', ...CREDIT_MODES];
+export const CREDIT_MODES = ['Gift voucher', 'Travel credit'], NO_CASH = ['Agent wallet', 'Loyalty points', ...CREDIT_MODES, 'Brought forward'];
 const MOBILE = ['bKash', 'Nagad', 'Rocket', 'eSewa', 'Khalti', 'IME Pay'];
 const who = (t, id) => (id ? get(t, id)?.name || get(t, id)?.company : '');
 const bookingRef = id => (id ? get('bookings', id)?.ref : '');

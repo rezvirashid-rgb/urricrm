@@ -136,6 +136,10 @@ Add your keys under **Settings > Integrations**. Each service switches to live o
 | Flights | Duffel |
 | Hotel bed bank (search only) | Hotelbeds |
 
+### Moving from another system
+
+Settings > Import and export reads Excel or CSV. "Open bookings" brings trips that have not ended, with the amount already paid. Nothing is sent to the customer and no money is added to cash or bank accounts, so set opening balances there. Uploading the same file again adds nothing.
+
 ### Service desk
 
 Managers (anyone who may export reports) see who is waiting, live calls and who is free; a report of answer and solve times, calls, cases, ratings and AI use for any days; and score calls and chats on a five-line sheet. Each person sees only their own scores.
