@@ -3,7 +3,7 @@ import { KINDS as CLAIM_KINDS, forCustomer as claimForCustomer, startClaim, addP
 import { albumOf, ideas } from '../after.js';
 import { account } from '../companies.js';
 import { sendStatement } from '../statements.js';
-import { pricesOf, submitPrice, cancelPrice } from '../vendorprices.js';
+import { pricesOf, submitPrice, cancelPrice, submitFile, PRICE_COLUMNS } from '../vendorprices.js';
 import express from 'express';
 import { vendorAccount, listCredits, vendorBill } from '../vendorfinance.js';
 import { vendorRfqs, vendorAnswer } from '../rfq.js';
@@ -205,6 +205,8 @@ sp.get('/calendar/:hotel', (req, res) => { const h = sHotels(req.p).find(x => x.
 sp.post('/calendar/:hotel', (req, res) => { const h = sHotels(req.p).find(x => x.id === Number(req.params.hotel)); if (!h) throw forbidden(); const n = setAllotment(h.id, req.body); activity('supplier', `${req.p.name} changed availability at ${h.name}`, { supplier_id: req.p.id }, { body: `${req.body.from} to ${req.body.to}` }); audit({ user: { id: null, name: `Supplier ${req.p.name}` } }, 'update', 'hotels', h.id, `Availability changed by ${req.p.name}`); res.json({ days: n }); });
 sp.get('/prices', (req, res) => res.json(pricesOf(req.p)));
 sp.post('/prices', (req, res) => res.status(201).json(submitPrice(req.p, req.body)));
+sp.get('/prices/sample', (req, res) => res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="price-list.csv"' }).send(`${PRICE_COLUMNS.join(',')}\ntransfer,Airport to hotel,,,,2500,,${req.p.currency || 'BDT'},,,\n`));
+sp.post('/prices/file', upload.single('file'), (req, res) => { limit(`prices:${req.p.id}`, 20, 3600); res.json(submitFile(req.p, req.file)); });
 sp.post('/prices/:id/cancel', (req, res) => { cancelPrice(req.p, req.params.id); res.json({ ok: true }); });
 sp.get('/account', needFeature('vendor_finance'), (req, res) => res.json({ ...vendorAccount(req.p), credits: listCredits(req.p.id).map(c => ({ id: c.id, ref: c.ref, reason: c.reason, amount: c.amount, left: c.left, currency: c.currency, due_date: c.due_date })) }));
 sp.get('/account.pdf', needFeature('vendor_finance'), async (req, res) => sendBuffer(res, await renderPdf('table', null, accountTable(vendorAccount(req.p))), 'account.pdf', 'application/pdf', true));

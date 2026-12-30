@@ -504,6 +504,10 @@ const MORE = {
   'Agreed a clear next step': ['अगला कदम तय किया', 'পরবর্তী ধাপ ঠিক করেছেন', 'Acordó el siguiente paso', 'A convenu de la suite', 'अर्को कदम तय गर्नुभयो'],
   'Stayed polite and patient': ['विनम्र और धैर्यवान रहे', 'ভদ্র ও ধৈর্যশীল ছিলেন', 'Fue cortés y paciente', 'Est resté poli et patient', 'विनम्र र धैर्यवान रहनुभयो'],
   'Partly': ['आंशिक', 'আংশিক', 'En parte', 'En partie', 'आंशिक'],
+  'Sample file': ['नमूना फ़ाइल', 'নমুনা ফাইল', 'Archivo de ejemplo', 'Fichier exemple', 'नमुना फाइल'],
+  'Upload a price list': ['मूल्य सूची अपलोड करें', 'মূল্য তালিকা আপলোড করুন', 'Subir lista de precios', 'Importer une liste de prix', 'मूल्य सूची अपलोड गर्नुहोस्'],
+  'Price list': ['मूल्य सूची', 'মূল্য তালিকা', 'Lista de precios', 'Liste de prix', 'मूल्य सूची'],
+  'prices sent for approval': ['मूल्य अनुमोदन हेतु भेजे', 'টি মূল্য অনুমোদনের জন্য পাঠানো হয়েছে', 'precios enviados para aprobación', 'prix envoyés pour approbation', 'मूल्य स्वीकृतिका लागि पठाइयो'],
 };
 for (const [k, [hi, bn, es, fr, ne]] of Object.entries(MORE)) { T[k] ||= [hi, bn, es, fr]; NE[k] ||= ne; }
 export const setLang = l => { lang = l || 'en'; document.documentElement.lang = lang; };
