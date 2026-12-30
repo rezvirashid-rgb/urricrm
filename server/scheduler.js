@@ -7,6 +7,7 @@ import { watchTrips } from './packs/corporate.js';
 import { watchEvents } from './packs/events.js';
 import { heartbeat, runMoneyCheck, report } from './health.js';
 import { offsiteNow, alertAdmins } from './offsite.js';
+import { deliver } from './partner.js';
 import { watchClosing } from './tripclose.js';
 import { watchClaims } from './claims.js';
 import { watchComeback } from './after.js';
@@ -44,8 +45,14 @@ const hour = () => clock().getHours();
 export const steps = {
   heartbeat() { heartbeat(); },
   moneyCheck() { if (hour() >= 3 && onceOnly(`moneycheck:${localDate()}`)) runMoneyCheck(); },
+  async partners() {
+    for (const j of rows('jobs', "WHERE kind='partner' AND status='pending' AND run_at<=? ORDER BY run_at LIMIT 20", now())) {
+      const attempts = (j.attempts || 0) + 1; update('jobs', j.id, { status: 'running', attempts });
+      try { await deliver(j); update('jobs', j.id, { status: 'done' }); } catch (e) { update('jobs', j.id, attempts < 5 ? { status: 'pending', run_at: minutesFromNow(2 ** attempts), error: e.message } : { status: 'failed', error: e.message }); }
+    }
+  },
   jobs() {
-    for (const j of rows('jobs', "WHERE status='pending' AND run_at<=? ORDER BY run_at LIMIT 100", now())) {
+    for (const j of rows('jobs', "WHERE kind<>'partner' AND status='pending' AND run_at<=? ORDER BY run_at LIMIT 100", now())) {
       update('jobs', j.id, { status: 'running', attempts: (j.attempts || 0) + 1 });
       try { if (j.kind === 'trigger') runTrigger(j.payload.id, j.payload.ctx, j.payload.event); if (j.kind === 'workflow') runWorkflow(j.payload.id, j.payload.ctx); update('jobs', j.id, { status: 'done' }); } catch (e) { update('jobs', j.id, { status: 'failed', error: e.message }); }
     }

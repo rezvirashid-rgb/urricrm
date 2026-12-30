@@ -107,6 +107,7 @@ Runs on `/console`. Needs `npm run saas`.
 - As a vendor, send my whole price list as one file.
 - Add a traveller by reading the two code lines of their passport, with a mistyped digit caught.
 - As the owner, keep an encrypted copy of my data away from the office and be told when something fails.
+- As a partner, connect my own website with a key that can do only what I was allowed.
 - Set opening hours, and have the office answer by itself when it is closed.
 - Feedback after every trip, and ratings for suppliers.
 - Run a claim with an insurer, airline or embassy: papers, last day to send, answers and money. The customer is told at each step.

@@ -148,6 +148,10 @@ Customer > Travellers > Read passport takes the two code lines at the foot of th
 
 Settings > Integrations > Off-site backup takes any S3-compatible storage and a passphrase. After the nightly backup an encrypted copy is sent there. To restore, download the `.enc` file and run `BACKUP_PASSPHRASE=… node scripts/open-backup.mjs <file.enc> urri.db`. Keep the passphrase and the server's `DATA_KEY` somewhere else: both are needed for a full restore. Administrators are told once a day, in the app and by email, when a backup, a send or the money check fails.
 
+### Partner API
+
+Settings > Integrations > Partner API keys. A key may read bookings, read packages and departures, or send enquiries; it never returns costs, contact details or passports. Send it as `Authorization: Bearer …`. The description is at `/api/v1/openapi.json`. With an events address, new enquiries, bookings and payments are posted there, signed with HMAC-SHA256 in `X-Signature` and retried up to five times. Limit: 120 calls a minute per key.
+
 ### Service desk
 
 Managers (anyone who may export reports) see who is waiting, live calls and who is free; a report of answer and solve times, calls, cases, ratings and AI use for any days; and score calls and chats on a five-line sheet. Each person sees only their own scores.

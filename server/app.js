@@ -1,4 +1,5 @@
 // Builds the web application: security headers, API, portals, public pages and the client.
+import { partner } from './partner.js';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -69,6 +70,7 @@ export function createApp() {
   if (SAAS) app.use(gate, welcome); // from here on, everything happens inside one agency
   app.use('/webhooks', hooksIn);
   app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
+  app.use('/api/v1', partner);
   app.use('/api/auth', open);
   app.use('/api/portal', portals);
   app.use('/api', requireStaff, authed, plan, admin, sales, bookings, sale, money, desk, vendors, journey, liveTrips, growth, afterTrip, packs, comms, support);

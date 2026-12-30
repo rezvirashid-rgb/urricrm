@@ -106,6 +106,7 @@ export const tables = {
 
   // ── Bookings & operations ─────────────────────────────────────
   // What each vendor charges for a service, so several vendors can be compared for the same thing.
+  api_keys: internal('name prefix hash scopes:j events_url events_secret active:b last_used created_by:i'),
   rate_requests: internal('supplier_id:i rate_id:i data:j note status reason decided_by:i decided_at', { refs: { supplier_id: 'suppliers' } }),
   vendor_rates: T('suppliers', 'supplier_id:i type ref_id:i title city from_place to_place carrier travel_class trip room_type_id:i meal_plan unit cost:n child_cost:n infant_cost:n pass_through:n currency valid_from valid_to processing_days:i cancellation_policy:j notes active:b', { refs: { supplier_id: 'suppliers', room_type_id: 'room_types' }, search: ['title', 'city', 'from_place', 'to_place', 'carrier'], sort: 'type, title' }),
   bookings: T('bookings', 'ref kind price_view query_id:i quote_id:i itinerary_id:i package_id:i departure_id:i customer_id:i company_id:i cost_centre_id:i agent_id:i owner_id:i branch_id:i title destinations:j source status payment_status supplier_status start_date end_date adults:i children:i infants:i currency fx_rate:n sell_total:n discount:n taxes:j tax_total:n grand_total:n cost_total:n commission_total:n paid_total:n refunded_total:n payment_plan:j cancellation_policy:j cancellation_charge:n cancelled_at cancel_reason snapshot:j signup_id:i kit_token travel_kit_sent:b day_before_sent:b feedback_sent:b emergency_contact notes custom:j account_closed_at plan:j', {

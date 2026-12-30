@@ -1,4 +1,5 @@
 // Business events → automatic messages (triggers) and if-this-then-that workflows.
+import { tellPartners } from './partner.js';
 import { get, insert, update, row, rows, one, now, minutesFromNow } from './db.js';
 import { activity, notify, managersOf } from './core.js';
 import { sendMessage, mergeContext, fill } from './comms.js';
@@ -10,7 +11,7 @@ const ATTACH = {
   'payment.received': c => c.payment_id && get('payments', c.payment_id)
 };
 export function emit(event, ctx = {}) {
-  setImmediate(() => { try { handle(event, ctx); } catch (e) { console.error(`[event ${event}]`, e.message); } });
+  setImmediate(() => { try { tellPartners(event, ctx); handle(event, ctx); } catch (e) { console.error(`[event ${event}]`, e.message); } });
 }
 export function handle(event, ctx) {
   for (const t of rows('triggers', 'WHERE event=? AND active=1', event)) {
