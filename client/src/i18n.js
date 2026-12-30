@@ -511,6 +511,22 @@ const MORE = {
   'Open bookings': ['खुली बुकिंग', 'চলমান বুকিং', 'Reservas abiertas', 'Réservations en cours', 'चालु बुकिङ'],
   'Only trips that have not ended. Amounts already paid are kept on the booking and are not added to your cash or bank accounts.': ['केवल वे यात्राएँ जो समाप्त नहीं हुईं। पहले चुकाई गई राशि बुकिंग पर रहती है, नकद या बैंक खातों में नहीं जुड़ती।', 'শুধু যেসব ভ্রমণ শেষ হয়নি। আগে পরিশোধিত অর্থ বুকিংয়ে থাকে, নগদ বা ব্যাংক হিসাবে যোগ হয় না।', 'Solo viajes que no han terminado. Lo ya pagado queda en la reserva y no se suma a caja ni banco.', 'Uniquement les voyages non terminés. Les montants déjà payés restent sur la réservation et ne s’ajoutent ni à la caisse ni à la banque.', 'सकिएका नभएका यात्रा मात्र। पहिले तिरिएको रकम बुकिङमै रहन्छ, नगद वा बैंक खातामा थपिँदैन।'],
   'already here': ['पहले से मौजूद', 'আগে থেকেই আছে', 'ya estaban', 'déjà présentes', 'पहिले नै छ'],
+  'Help': ['सहायता', 'সাহায্য', 'Ayuda', 'Aide', 'सहायता'],
+  'Short guides to the everyday tasks.': ['रोज़ के कामों की छोटी गाइड।', 'দৈনন্দিন কাজের সংক্ষিপ্ত নির্দেশিকা।', 'Guías breves de las tareas diarias.', 'Guides courts des tâches quotidiennes.', 'दैनिक कामका छोटा मार्गदर्शिका।'],
+  'Search the guides': ['गाइड खोजें', 'নির্দেশিকা খুঁজুন', 'Buscar en las guías', 'Rechercher dans les guides', 'मार्गदर्शिका खोज्नुहोस्'],
+  'No guide matches.': ['कोई गाइड नहीं मिली।', 'কোনো নির্দেশিকা মেলেনি।', 'Ninguna guía coincide.', 'Aucun guide trouvé.', 'कुनै मार्गदर्शिका भेटिएन।'],
+  'Open the screen': ['स्क्रीन खोलें', 'স্ক্রিন খুলুন', 'Abrir la pantalla', 'Ouvrir l’écran', 'स्क्रिन खोल्नुहोस्'],
+  'A new enquiry': ['नई पूछताछ', 'নতুন অনুসন্ধান', 'Una nueva consulta', 'Une nouvelle demande', 'नयाँ सोधपुछ'],
+  'Sell a single service': ['एक सेवा बेचें', 'একটি সেবা বিক্রি', 'Vender un servicio', 'Vendre un service', 'एउटा सेवा बेच्नुहोस्'],
+  'Quote and book a trip': ['यात्रा का कोटेशन और बुकिंग', 'ভ্রমণের কোটেশন ও বুকিং', 'Cotizar y reservar un viaje', 'Devis et réservation d’un voyage', 'यात्राको कोटेशन र बुकिङ'],
+  'Take a payment': ['भुगतान लें', 'পেমেন্ট নিন', 'Cobrar un pago', 'Encaisser un paiement', 'भुक्तानी लिनुहोस्'],
+  'Get a trip ready': ['यात्रा तैयार करें', 'ভ্রমণ প্রস্তুত করুন', 'Preparar un viaje', 'Préparer un voyage', 'यात्रा तयार गर्नुहोस्'],
+  'Vendors and their prices': ['विक्रेता और उनके मूल्य', 'ভেন্ডর ও তাদের মূল্য', 'Proveedores y precios', 'Fournisseurs et tarifs', 'विक्रेता र तिनका मूल्य'],
+  'Answer messages': ['संदेशों का उत्तर दें', 'বার্তার উত্তর দিন', 'Responder mensajes', 'Répondre aux messages', 'सन्देशको जवाफ'],
+  'Help from AI': ['एआई से सहायता', 'এআই থেকে সাহায্য', 'Ayuda de la IA', 'Aide de l’IA', 'एआईबाट सहयोग'],
+  'Bring your data across': ['अपना डेटा लाएँ', 'আপনার তথ্য আনুন', 'Traer sus datos', 'Importer vos données', 'आफ्नो डेटा ल्याउनुहोस्'],
+  'Staff and what they see': ['कर्मचारी और वे क्या देखते हैं', 'কর্মী ও তাঁরা কী দেখেন', 'El personal y lo que ve', 'L’équipe et ses accès', 'कर्मचारी र उनले देख्ने कुरा'],
+  'Keep your data safe': ['अपना डेटा सुरक्षित रखें', 'তথ্য নিরাপদ রাখুন', 'Proteger sus datos', 'Protéger vos données', 'डेटा सुरक्षित राख्नुहोस्'],
 };
 for (const [k, [hi, bn, es, fr, ne]] of Object.entries(MORE)) { T[k] ||= [hi, bn, es, fr]; NE[k] ||= ne; }
 export const setLang = l => { lang = l || 'en'; document.documentElement.lang = lang; };
