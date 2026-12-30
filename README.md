@@ -144,6 +144,10 @@ Settings > Import and export reads Excel or CSV. "Open bookings" brings trips th
 
 Customer > Travellers > Read passport takes the two code lines at the foot of the photo page (typed, or from a passport scanner that types them), checks the digits and fills the form. It does not read pictures, and nothing is sent outside.
 
+### Off-site backup and alerts
+
+Settings > Integrations > Off-site backup takes any S3-compatible storage and a passphrase. After the nightly backup an encrypted copy is sent there. To restore, download the `.enc` file and run `BACKUP_PASSPHRASE=… node scripts/open-backup.mjs <file.enc> urri.db`. Keep the passphrase and the server's `DATA_KEY` somewhere else: both are needed for a full restore. Administrators are told once a day, in the app and by email, when a backup, a send or the money check fails.
+
 ### Service desk
 
 Managers (anyone who may export reports) see who is waiting, live calls and who is free; a report of answer and solve times, calls, cases, ratings and AI use for any days; and score calls and chats on a five-line sheet. Each person sees only their own scores.

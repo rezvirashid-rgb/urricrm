@@ -14,6 +14,7 @@ import { runReport, customReport, REPORTS, REPORTABLE, fieldsOf, exportTable, da
 import { decide, canDecide, linkFor, requestApproval } from '../approvals.js';
 import { describeIntegrations, saveIntegration, INTEGRATIONS, live, mailer, cfg, fetchRates, sendEmail } from '../integrations.js';
 import { backupNow, steps, sendReport } from '../scheduler.js';
+import { offsiteNow } from '../offsite.js';
 import { assignQuery, autoAssign } from '../sales.js';
 import { sendMessage, normPhone } from '../comms.js';
 import { runTrigger, test, workflowContext, emit } from '../events.js';
@@ -188,6 +189,7 @@ r.post('/currencies/refresh', need('settings', 'edit'), async (req, res) => {
 });
 const backups = () => fs.readdirSync(backupDir()).filter(f => f.endsWith('.zip') || f.endsWith('.db') || f.endsWith('.enc')).sort().reverse().map(f => ({ name: f, size: fs.statSync(path.join(backupDir(), f)).size, created_at: fs.statSync(path.join(backupDir(), f)).mtime.toISOString() }));
 const admin = (req, _res, next) => { if (!isAdmin(req.user)) throw forbidden(); next(); };
+r.post('/backups/offsite', admin, async (req, res) => { const x = await offsiteNow().catch(e => { throw e.status ? e : bad(e.message); }); audit(req, 'backup', 'settings', null, 'Off-site copy sent'); res.json(x); });
 r.post('/backups', admin, async (req, res) => { await backupNow(); audit(req, 'backup', 'settings', null, 'Backup made'); res.json(backups()); });
 r.get('/backups/:name', admin, (req, res) => { const n = path.basename(req.params.name); if (!backups().some(b => b.name === n)) throw bad('Backup not found'); audit(req, 'export', 'settings', null, `Downloaded backup ${n}`); res.download(path.join(backupDir(), n)); });
 r.get('/health-report', admin, (_req, res) => res.json(Health.report()));

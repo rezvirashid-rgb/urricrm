@@ -5,7 +5,8 @@ import { watchGroups } from './packs/group.js';
 import { watchTreks } from './packs/trek.js';
 import { watchTrips } from './packs/corporate.js';
 import { watchEvents } from './packs/events.js';
-import { heartbeat, runMoneyCheck } from './health.js';
+import { heartbeat, runMoneyCheck, report } from './health.js';
+import { offsiteNow, alertAdmins } from './offsite.js';
 import { watchClosing } from './tripclose.js';
 import { watchClaims } from './claims.js';
 import { watchComeback } from './after.js';
@@ -175,6 +176,8 @@ export const steps = {
     }
   },
   async backup() { const s = setting('security'); if (hour() >= (s.backup_hour ?? 2) && !fs.existsSync(path.join(backupDir(), `urri-${localDate()}.db`))) { backupNow(); audit(null, 'backup', 'settings', null, 'Daily backup made'); } },
+  async offsite() { if (live('offsite') && setting('offsite')?.day !== localDate() && onceOnly(`offsite:${localDate()}:${hour()}`)) await offsiteNow(); },
+  alerts() { if (hour() >= 8) alertAdmins(report().warnings, (u, w) => sendMessage({ channel: 'email', to: u.email, name: u.name, subject: `${setting('company').name}: the system needs attention`, body: w.join('\n'), ctx: { company: setting('company').name } })); },
   support() { sweep(); },
   async inbox() { await pollMail(); },
   cleanup() { if (!onceOnly(`cleanup:${localDate()}`)) return; run("DELETE FROM jobs WHERE status='done' AND created_at<?", ago(30 * 1440)); run('DELETE FROM otps WHERE expires_at<?', now()); run('DELETE FROM notifications WHERE created_at<?', ago(120 * 1440)); run('DELETE FROM sessions WHERE ended_at<?', ago(180 * 1440)); run('DELETE FROM daily_flags WHERE created_at<?', ago(400 * 1440)); }

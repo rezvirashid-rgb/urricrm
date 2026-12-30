@@ -5,6 +5,7 @@ import { get, update, rows, all, now, setting, setSetting, localDate, daysBetwee
 import { ctx, backupDir, uploadDir } from './tenant.js';
 import { bad, must, audit, notify, usersWithRole } from './core.js';
 import { dispatch } from './comms.js';
+import { live } from './integrations.js';
 import { wanted } from './money.js';
 
 const since = d => minutesFromNow(-d * 1440);
@@ -39,8 +40,10 @@ export function report() {
   if (!last || daysBetween(last, localDate()) > 1) warnings.push('The last backup is older than one day');
   if (disk.bavail * disk.bsize < 1073741824) warnings.push('Less than 1 GB of disk space is free');
   if (money?.count) warnings.push('The money check found a difference');
+  const away = setting('offsite');
+  if (live('offsite')) { if (away?.error) warnings.push(`The off-site copy failed: ${away.error}`); else if (away?.day && daysBetween(away.day, localDate()) > 1) warnings.push('The off-site copy is older than one day'); }
   if (m.length || j.length) warnings.push('Some messages or jobs failed');
-  return { ran, warnings, money, database: db.size, files: files.n, files_size: files.size, files_backed_up: kept.n, backups: dbs.length, last_backup: last, free: disk.bavail * disk.bsize,
+  return { ran, warnings, money, database: db.size, files: files.n, files_size: files.size, files_backed_up: kept.n, backups: dbs.length, last_backup: last, offsite: live('offsite') ? away || {} : null, free: disk.bavail * disk.bsize,
     messages: m.map(x => ({ id: x.id, channel: x.channel, to: x.address, subject: x.subject || String(x.body || '').slice(0, 60), error: x.error, at: x.created_at })), jobs: j.map(x => ({ id: x.id, kind: x.kind, error: x.error, at: x.created_at })) };
 }
 export const heartbeat = () => setSetting('health_ran', now());

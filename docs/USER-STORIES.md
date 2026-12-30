@@ -106,6 +106,7 @@ Runs on `/console`. Needs `npm run saas`.
 - Move to this system without retyping: upload my running bookings with what is already paid.
 - As a vendor, send my whole price list as one file.
 - Add a traveller by reading the two code lines of their passport, with a mistyped digit caught.
+- As the owner, keep an encrypted copy of my data away from the office and be told when something fails.
 - Set opening hours, and have the office answer by itself when it is closed.
 - Feedback after every trip, and ratings for suppliers.
 - Run a claim with an insurer, airline or embassy: papers, last day to send, answers and money. The customer is told at each step.
