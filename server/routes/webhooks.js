@@ -11,6 +11,7 @@ import { safeEqual, token } from '../crypto.js';
 import { baseUrl, keepAgency } from '../tenant.js';
 import { esc } from '../html.js';
 import { pickLead } from './public.js';
+import { metaEvent, viberEvent, viberSigned } from '../support/social.js';
 
 export const hooksIn = express.Router();
 const raw = req => req.rawBody || Buffer.from('');
@@ -38,6 +39,19 @@ hooksIn.post('/whatsapp', safe(async (req, res) => {
       else if (k.event === 'terminate') { const x = row('calls', 'WHERE provider_id=?', k.id); if (x && !x.ended_at) { finishCall(x.id, { status: x.answered_at || Number(k.duration) ? 'completed' : x.direction === 'in' ? 'missed' : 'no_answer', duration: Number(k.duration) || undefined }); if (x.user_id) sendTo(x.user_id, 'call_ended', { id: x.id }); } }
     }
   }
+}));
+
+// ── Messenger, Instagram and Viber ──────────────────────────────
+hooksIn.get('/meta', verify('meta_inbox'));
+hooksIn.post('/meta', safe(async (req, res) => {
+  const c = cfg('meta_inbox'); if (!c.app_secret || !hmacOk(raw(req), req.headers['x-hub-signature-256'], c.app_secret, 'sha256=')) return fail(res);
+  res.sendStatus(200);
+  if (featureOn('support')) await metaEvent(req.body);
+}));
+hooksIn.post('/viber', safe(async (req, res) => {
+  const c = cfg('viber'); if (!c.auth_token || !viberSigned(raw(req), req.headers['x-viber-content-signature'], c.auth_token)) return fail(res);
+  res.sendStatus(200);
+  if (featureOn('support')) await viberEvent(req.body, raw(req));
 }));
 
 // ── Leads ───────────────────────────────────────────────────────

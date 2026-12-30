@@ -3,9 +3,10 @@ import express from 'express';
 import { get, insert, update, row, rows, val, run, now, setting, withLabels, minutesFromNow } from '../db.js';
 import { need, can, fetchVisible, bad, must, audit, forbidden, canSee, scopeSql, broadcast, notFound, isAdmin, boxMembers, mayReadBox } from '../core.js';
 import { upload, storeFile } from '../files.js';
-import { sendMessage, mergeContext, startCall, finishCall, incomingCall, receiveMessage, normPhone, conversationFor, fill } from '../comms.js';
+import { sendMessage, mergeContext, startCall, finishCall, incomingCall, receiveMessage, normPhone, conversationFor, fill, ID_CHANNELS } from '../comms.js';
 import { live, waCall } from '../integrations.js';
 import { segmentCustomers, reachable, runCampaign, enrol } from '../marketing.js';
+import { integrationOf } from '../support/social.js';
 import { campaignStats } from '../reports.js';
 import { mailbox, addressList, replyTo, handleMail, shown, saveBox, disconnectBox, testBox, boxLive } from '../support/mail.js';
 
@@ -15,7 +16,7 @@ const conv = req => fetchVisible(req.user, 'conversations', req.params.id, 'Conv
 r.get('/inbox/:id', need('communication'), (req, res) => {
   const c = withLabels('conversations', conv(req)); if (c.unread) update('conversations', c.id, { unread: 0 });
   const q = c.query_id && canSee(req.user, 'queries', c.query_id) ? withLabels('queries', get('queries', c.query_id)) : null;
-  res.json({ conversation: c, messages: withLabels('messages', rows('messages', 'WHERE conversation_id=? ORDER BY id DESC LIMIT 200', c.id).reverse()).map(m => ({ ...m, token: undefined, media: (m.media || []).map(x => (x.type === 'doc' ? { ...x, ...(({ name, mime }) => ({ name, mime }))(get('documents', x.id) || {}) } : x)) })), reply: c.channel === 'email' ? replyTo(c) : null, customer: c.customer_id ? get('customers', c.customer_id) : null, query: q, bookings: c.customer_id ? rows('bookings', 'WHERE customer_id=? ORDER BY id DESC LIMIT 5', c.customer_id).map(b => ({ id: b.id, ref: b.ref, title: b.title, status: b.status, start_date: b.start_date })) : [], window_open: c.channel !== 'whatsapp' || !live('whatsapp') || (c.last_inbound_at && Date.now() - new Date(c.last_inbound_at) < 864e5) });
+  res.json({ conversation: c, messages: withLabels('messages', rows('messages', 'WHERE conversation_id=? ORDER BY id DESC LIMIT 200', c.id).reverse()).map(m => ({ ...m, token: undefined, media: (m.media || []).map(x => (x.type === 'doc' ? { ...x, ...(({ name, mime }) => ({ name, mime }))(get('documents', x.id) || {}) } : x)) })), reply: c.channel === 'email' ? replyTo(c) : null, customer: c.customer_id ? get('customers', c.customer_id) : null, query: q, bookings: c.customer_id ? rows('bookings', 'WHERE customer_id=? ORDER BY id DESC LIMIT 5', c.customer_id).map(b => ({ id: b.id, ref: b.ref, title: b.title, status: b.status, start_date: b.start_date })) : [], window_open: !(['messenger', 'instagram'].includes(c.channel) || (c.channel === 'whatsapp' && live('whatsapp'))) || (c.last_inbound_at && Date.now() - new Date(c.last_inbound_at) < 864e5) });
 });
 r.post('/messages', need('communication', 'create'), upload.array('files', 5), (req, res) => {
   const d = { ...req.body }; for (const k of ['links', 'attach']) if (typeof d[k] === 'string') d[k] = JSON.parse(d[k]);
@@ -24,7 +25,8 @@ r.post('/messages', need('communication', 'create'), upload.array('files', 5), (
   if (d.conversation_id) { const c = conv = fetchVisible(req.user, 'conversations', d.conversation_id, 'Conversation'); d.channel = c.channel; to = c.address; if (c.channel === 'email') to = addressList(d.to)[0] || replyTo(c).to; for (const k of ['customer_id', 'query_id', 'supplier_id']) if (c[k]) links[k] = c[k]; }
   for (const [k, t] of [['query_id', 'queries'], ['customer_id', 'customers'], ['booking_id', 'bookings']]) if (d[k]) { const x = fetchVisible(req.user, t, d[k]); links[k] = x.id; if (t !== 'customers' && x.customer_id) links.customer_id ||= x.customer_id; if (t === 'queries' && !to) to = d.channel === 'email' ? x.email : x.mobile; }
   if (d.supplier_id) { const s = must(get('suppliers', d.supplier_id), 'Supplier'); links.supplier_id = s.id; to ||= d.channel === 'email' ? s.email : s.mobile; }
-  if (!['whatsapp', 'sms', 'email'].includes(d.channel)) throw bad('Choose a channel');
+  if (!(['whatsapp', 'sms', 'email'].includes(d.channel) || (conv && ID_CHANNELS.includes(d.channel)))) throw bad('Choose a channel');
+  if (ID_CHANNELS.includes(d.channel) && d.channel !== 'web' && req.files?.length) throw bad('Files cannot be sent on this channel yet. Send a link instead.');
   const cc = d.channel === 'email' ? addressList(d.cc).filter(x => x !== to).join(', ') : '';
   // Files of a private mailbox are kept with its conversation, not with the customer, where others could open them.
   const shut = conv && boxMembers(conv.account_id).length > 0;
@@ -55,7 +57,7 @@ r.post('/calls/:id/recording', need('communication'), upload.single('file'), (re
 r.post('/calls/log', need('communication', 'create'), (req, res) => { const d = req.body; const c = insert('calls', { channel: 'voice', direction: d.direction || 'out', number: normPhone(d.number || get('customers', d.customer_id)?.mobile), customer_id: d.customer_id, query_id: d.query_id, user_id: req.user.id, status: 'ringing', started_at: now(), answered_at: now(), provider: 'manual' }); res.status(201).json(finishCall(c.id, { status: d.status || 'completed', duration: (Number(d.minutes) || 0) * 60, outcome: d.outcome, notes: d.notes, user: req.user })); });
 
 // ── Sandbox: act as the customer while no provider is connected ──
-r.post('/sandbox/message', need('communication', 'create'), async (req, res) => { const d = req.body; if (!['whatsapp', 'sms', 'email'].includes(d.channel) || live(d.channel)) throw bad('This channel is live. The simulator is only for the sandbox.'); if (!d.from || !d.body) throw bad('Enter who is writing and the message'); const m = await receiveMessage({ channel: d.channel, from: d.from, name: d.name, subject: d.subject, body: d.body }); audit(req, 'simulate', 'messages', m?.id, `Sandbox ${d.channel} message received`); res.json(m || {}); });
+r.post('/sandbox/message', need('communication', 'create'), async (req, res) => { const d = req.body; if (!['whatsapp', 'sms', 'email', 'messenger', 'instagram', 'viber'].includes(d.channel)) throw bad('Choose a channel'); if (live(ID_CHANNELS.includes(d.channel) ? integrationOf(d.channel) : d.channel)) throw bad('This channel is live. The simulator is only for the sandbox.'); if (!d.from || !d.body) throw bad('Enter who is writing and the message'); const m = await receiveMessage({ channel: d.channel, from: d.from, name: d.name, subject: d.subject, body: d.body }); audit(req, 'simulate', 'messages', m?.id, `Sandbox ${d.channel} message received`); res.json(m || {}); });
 r.post('/sandbox/call', need('communication', 'create'), (req, res) => { const ch = req.body.channel === 'whatsapp' ? 'whatsapp' : 'voice'; if (live(ch)) throw bad('Calling is live. The simulator is only for the sandbox.'); if (!req.body.from) throw bad('Enter a number'); const c = incomingCall({ channel: ch, from: req.body.from, name: req.body.name, ivr_choice: req.body.choice }); setTimeout(() => { if (get('calls', c.id)?.status === 'ringing') finishCall(c.id, { status: 'missed' }); }, 30000).unref(); res.json(c); });
 r.post('/sandbox/delivery/:id', need('communication', 'create'), (req, res) => { const m = must(get('messages', req.params.id), 'Message'); if (m.provider !== 'sandbox') throw bad('Only sandbox messages can be changed'); res.json(update('messages', m.id, { status: 'read', read_at: now() })); });
 

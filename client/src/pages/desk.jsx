@@ -9,7 +9,7 @@ import { Records, E } from '../entities.jsx';
 
 export const PRIO = [['urgent', 'Urgent'], ['high', 'High'], ['normal', 'Normal'], ['low', 'Low']];
 const KIND = { customer: 'Customer', company: 'Company', supplier: 'Vendor', agent: 'B2B agent', driver: 'Driver', guide: 'Guide', unknown: 'Not known yet' };
-const CHAN = [['whatsapp', 'WhatsApp'], ['email', 'Email'], ['sms', 'SMS'], ['chat', 'Chat']];
+const CHAN = [['whatsapp', 'WhatsApp'], ['email', 'Email'], ['sms', 'SMS'], ['web', 'Website chat'], ['messenger', 'Messenger'], ['instagram', 'Instagram'], ['viber', 'Viber'], ['chat', 'Chat']];
 
 // The story of the person behind a conversation. It reloads when a message or call arrives.
 export function useThread(id, on) {

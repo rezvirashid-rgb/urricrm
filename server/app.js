@@ -42,6 +42,7 @@ import { r as vendors } from './routes/vendors.js';
 import { portals } from './routes/portals.js';
 import { hooksIn } from './routes/webhooks.js';
 import './hooks.js';
+import { webChat } from './support/webchat.js';
 import './events.js';
 
 const CSP = ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob: https:", "font-src 'self' data:", "connect-src 'self'", "media-src 'self' blob:", "worker-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-src 'self' blob:", "frame-ancestors 'self'"].join('; ');
@@ -71,6 +72,7 @@ export function createApp() {
   app.use('/img', st('server/assets/img')); app.use('/static', st('server/assets/static', 0));
   app.use('/vendor/leaflet', st('node_modules/leaflet/dist')); app.use('/vendor/poppins', st('node_modules/@fontsource/poppins/files')); app.use('/vendor/hind-siliguri', st('node_modules/@fontsource/hind-siliguri/files'));
   app.use(crew); app.use(ask); app.use(share); app.use(signing); app.use(kit); app.use(lead); app.use(grow); app.use(after); app.use(care); app.use(corp); app.use(door);
+  app.use('/site/chat', webChat);
   app.use(pub);
 
   const dist = path.join(ROOT, 'dist');

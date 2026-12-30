@@ -140,6 +140,7 @@ Uses the website, and signs in at `/portal`.
 - Ask for a new date, more or fewer people, or to cancel, and see the price first. Nothing changes until staff confirm.
 - Read and sign the booking terms online.
 - See today and tomorrow, the driver, maps and vouchers on one page that also opens without internet.
+- Ask a question on the website without signing up, send a file, and get the answer by email after leaving.
 - Chat with the office from the portal or the trip page, with text, photos, files and voice notes.
 - Write to the office, ask for help or send an SOS, with the location only if the traveller agrees.
 - Keep a packing list and note who paid for what.

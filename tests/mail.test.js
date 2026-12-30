@@ -80,7 +80,7 @@ test('a mailbox for named people is closed to everyone else, everywhere its mail
     assert.ok(!String(Buffer.isBuffer(seen) ? seen : JSON.stringify(seen)).toLowerCase().includes('zebra'), path);
   }
   assert.equal(await codeOf(manager, `/documents/${file}/file`), 403);
-  await status(404, () => manager.get(`/support/conversations/${m.conversation_id}`));
+  await status(404, () => manager.get(`/support/thread/${m.conversation_id}`));
   assert.ok(!(await manager.get('/mail/boxes')).some(b => b.id === accounts.id));
   await status(403, () => manager.post('/inbox/start', { channel: 'email', address: 'vendor@example.com', account_id: accounts.id }));
   await status(400, () => admin.put(`/r/conversations/${m.conversation_id}`, { assigned_to: s.one("SELECT id FROM users WHERE email LIKE 'manager@%'").id }));

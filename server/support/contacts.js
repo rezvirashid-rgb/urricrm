@@ -1,10 +1,11 @@
 // Who is writing: a customer (or company), vendor, B2B agent, driver or guide, and everything said with them.
 import { get, row, rows, localDate } from '../db.js';
-import { findCustomer, normPhone, normEmail } from '../comms.js';
+import { findCustomer, normPhone, normEmail, ID_CHANNELS } from '../comms.js';
 
 const PEOPLE = { supplier: ['suppliers', 'supplier_id'], agent: ['agents', 'agent_id'], driver: ['drivers', 'driver_id'], guide: ['guides', 'guide_id'] };
 
 export function identify(channel, address) {
+  if (ID_CHANNELS.includes(channel)) return { kind: 'unknown' };
   const mail = channel === 'email' ? normEmail(address) : null, phone = channel === 'email' ? null : normPhone(address);
   const c = findCustomer(phone, mail);
   if (c) return { kind: c.type === 'corporate' ? 'company' : 'customer', id: c.id, name: c.name, customer_id: c.id };
@@ -21,8 +22,9 @@ export function personOf(conv) {
     if (p || !conv[col]) continue;
     const x = get(table, conv[col]); if (x) p = { kind, id: x.id, name: x.company || x.name, mobile: x.mobile, email: x.email };
   }
-  p ||= { kind: 'unknown', id: null, name: conv.name || conv.address, [conv.channel === 'email' ? 'email' : 'mobile']: conv.address };
-  p.mobiles = [...new Set([p.mobile, p.alt, conv.channel !== 'email' && conv.address].filter(Boolean).map(normPhone))];
+  const byId = ID_CHANNELS.includes(conv.channel);
+  p ||= { kind: 'unknown', id: null, name: conv.name || conv.address, ...(byId ? {} : { [conv.channel === 'email' ? 'email' : 'mobile']: conv.address }) };
+  p.mobiles = [...new Set([p.mobile, p.alt, conv.channel !== 'email' && !byId && conv.address].filter(Boolean).map(normPhone))];
   p.emails = [...new Set([p.email, conv.channel === 'email' && conv.address].filter(Boolean).map(normEmail))];
   return p;
 }

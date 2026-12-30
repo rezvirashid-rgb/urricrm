@@ -220,6 +220,7 @@ export function anonymise(c) {
     run('DELETE FROM group_people WHERE booking_id IN (SELECT id FROM bookings WHERE customer_id=?)', c.id);
     run('DELETE FROM booking_travellers WHERE traveller_id IN (SELECT id FROM travellers WHERE customer_id=?)', c.id); run('DELETE FROM travellers WHERE customer_id=?', c.id);
     run('UPDATE queries SET name=?, mobile=NULL, email=NULL, special_requests=NULL, custom=NULL WHERE customer_id=?', name, c.id);
+    run('DELETE FROM web_visitors WHERE conversation_id IN (SELECT id FROM conversations WHERE customer_id=?)', c.id);
     for (const d of rows('documents', "WHERE entity_type='mail' AND entity_id IN (SELECT id FROM conversations WHERE customer_id=?)", c.id)) { deleteFile(d); run('DELETE FROM documents WHERE id=?', d.id); }
     run("UPDATE messages SET address='', name='', subject=NULL, body='(removed)', media=NULL, cc=NULL, html=NULL WHERE customer_id=?", c.id); run("UPDATE conversations SET address='removed-'||id, name=?, last_message='' WHERE customer_id=?", name, c.id);
     run("UPDATE calls SET number='', notes=NULL WHERE customer_id=?", c.id); run('UPDATE departure_seats SET name=?, mobile=NULL, rooming=NULL WHERE customer_id=?', name, c.id); run("UPDATE feedback SET comment=NULL, public_name=NULL, review_status=CASE WHEN review_status='shown' THEN 'hidden' ELSE review_status END WHERE customer_id=?", c.id);
