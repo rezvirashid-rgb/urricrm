@@ -9,7 +9,7 @@ import { encrypt, decrypt, safeEqual, token } from '../crypto.js';
 import { upload, storeFile } from '../files.js';
 import { incomingCall, finishCall } from '../comms.js';
 import { isOpen } from './queues.js';
-import { answeredByAi } from './voice.js';
+import { answeredByAi, nextCalls } from './voice.js';
 import { baseUrl, keepAgency } from '../tenant.js';
 
 // ── Extensions ──────────────────────────────────────────────────
@@ -27,6 +27,7 @@ const callbackTask = c => row('tasks', "WHERE type='Call' AND status='open' AND 
 export function phoneEvent(d) {
   const uid = String(d.uid || '').slice(0, 60);
   if (!uid) return '';
+  if (d.event === 'next') return nextCalls().map(x => `${x}\n`).join('');
   if (d.event === 'start') {
     const from = String(d.from || '').replace(/[^\d+]/g, '') || 'unknown';
     if (!callOf(d)) incomingCall({ channel: 'voice', from: from === 'unknown' ? '+0000000000' : from, provider_id: uid, ivr_choice: d.digit, provider: 'phone' });
@@ -231,6 +232,16 @@ exten => s,1,Set(PJSIP_HEADER(add,X-Call-Id)=\${CALLUID})
 exten => people,1,Queue(office,t,,,${wait},,,answered)
  same => n,Goto(voicemail,s,1)
 
+; A reminder call, once the customer picks up
+[reminder]
+exten => _X.,1,Set(__CALLUID=\${UNIQUEID})
+ same => n,Set(X=\${CURL(\${CRM},key=\${KEY}&event=outbound&uid=\${CALLUID}&call_id=\${EXTEN})})
+ same => n,Set(X=\${CURL(\${CRM},key=\${KEY}&event=answered&uid=\${CALLUID})})
+ same => n,Set(CHANNEL(hangup_handler_push)=ended,s,1)
+ same => n,MixMonitor(\${SPOOL}/\${CALLUID}.wav,b)
+ same => n,Dial(PJSIP/voice,20,tb(assistant-id^s^1))
+ same => n,Hangup()
+
 ` : ''}; Runs on the phone of whoever picks up
 [answered]
 exten => s,1,Set(X=\${CURL(\${CRM},key=\${KEY}&event=answered&uid=\${CALLUID}&ext=\${CHANNEL(endpoint)})})
@@ -301,7 +312,14 @@ bindport=8088
 
 These files hold passwords. Keep them on the phone server only.
 `;
-  return { 'pjsip.conf': pjsip, 'extensions.conf': extensions, 'queues.conf': queues, 'http.conf': http, 'README.txt': readme };
+  const reminders = voice && trunk ? { 'reminders.sh': `#!/bin/sh
+# Makes the reminder calls the CRM has waiting. Run every minute: * * * * * sh /etc/asterisk/reminders.sh
+curl -s -m 20 --data-urlencode "key=${clean(c.shared_key)}" -d event=next -d uid=poll "${baseUrl()}/webhooks/phone" | while read -r id number; do
+  case "$id$number" in *[!0-9+]*|'') continue ;; esac
+  asterisk -rx "channel originate PJSIP/$number@line extension $id@reminder" </dev/null
+done
+` } : {};
+  return { ...reminders, 'pjsip.conf': pjsip, 'extensions.conf': extensions, 'queues.conf': queues, 'http.conf': http, 'README.txt': readme };
 }
 
 // ── For the staff screens ───────────────────────────────────────

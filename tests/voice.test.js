@@ -1,6 +1,8 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { unzipSync, strFromU8 } from 'fflate';
 import { boot, PASSWORD } from './helper.js';
 
@@ -85,4 +87,37 @@ test('the files for the phone server send calls to the speech service and back',
   assert.match(f['pjsip.conf'], /context=from-voice/);
   assert.match(f['extensions.conf'], /GotoIf\(\$\["\$\{STATE:0:3\}" = "ai-"\]\?assistant,s,1\)/);
   assert.match(f['extensions.conf'], /\[from-voice\]\nexten => people,1,Queue\(office/);
+});
+
+test('reminder calls go only to people who agreed, in opening hours, and they can say stop', async () => {
+  await hours(false);
+  const c = await admin.post('/r/customers', { name: 'Rima Reminder', mobile: '01811000099' });
+  const ask = () => admin.post('/voice/reminders', { customer_id: c.id, message: 'Your flight is on Sunday.' });
+  await assert.rejects(ask(), /has not agreed/);
+  await admin.put(`/r/customers/${c.id}`, { opt_voice: true });
+  const made = await ask();
+  await assert.rejects(ask(), /already waiting/);
+  await hours(true);
+  assert.equal(await line({ event: 'next', uid: 'poll' }), '');
+  await hours(false);
+  assert.match(await line({ event: 'next', uid: 'poll' }), new RegExp(`^${made.id} \\+?\\d+\\n$`));
+  assert.equal(await line({ event: 'next', uid: 'poll' }), '', 'not dialled twice');
+  await line({ event: 'outbound', uid: 'o1', call_id: made.id });
+  await line({ event: 'answered', uid: 'o1' });
+  const first = await say({ uid: 'o1' });
+  assert.match(first.say, /AI assistant/); assert.match(first.say, /flight is on Sunday/);
+  assert.equal((await say({ uid: 'o1', text: 'Please stop calling me' })).action, 'end');
+  await line({ event: 'ended', uid: 'o1' });
+  assert.equal(call('o1').status, 'completed');
+  await assert.rejects(ask(), /has not agreed/);
+});
+
+test('a reminder nobody picks up is closed, not left ringing', async () => {
+  const c = await admin.post('/r/customers', { name: 'Sami Silent', mobile: '01811000098', opt_voice: true });
+  const made = await admin.post('/voice/reminders', { customer_id: c.id, message: 'Payment is due.' });
+  await line({ event: 'next', uid: 'poll' });
+  const db = new DatabaseSync(path.join(s.dir, 'urri.db')); // pretend it was dialled long ago
+  db.prepare("UPDATE calls SET started_at='2020-01-01 00:00:00' WHERE id=?").run(made.id); db.close();
+  await line({ event: 'next', uid: 'poll' });
+  assert.equal(s.one('SELECT status FROM calls WHERE id=?', made.id).status, 'no_answer');
 });

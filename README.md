@@ -149,7 +149,7 @@ The CRM decides what the AI says; a **speech service** of your choice turns voic
 - speaks the `say` it gets back, and acts on `action`: `listen`, `transfer` (SIP transfer to `people` on your phone server) or `end`,
 - posts `{"uid": "<id>", "done": true}` when the caller is finished.
 
-If it cannot be reached, the call rings your team as usual. Tested with a second Asterisk standing in for the speech service; no real service is connected yet.
+If it cannot be reached, the call rings your team as usual. **Reminder calls** (a button on the customer page) go only to customers who ticked automated calls, during opening hours; add the line in `reminders.sh` to the phone server's timer (cron). Tested with a second Asterisk standing in for the speech service; no real service is connected yet.
 
 ### Office phone line
 

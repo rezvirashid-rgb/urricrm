@@ -63,10 +63,10 @@ test('a late reply is flagged and reported', async () => {
 test('a private note reaches the colleague named and never the customer', async () => {
   const k = s.one("SELECT mobile FROM customers WHERE mobile IS NOT NULL LIMIT 1 OFFSET 2"); await say('whatsapp', k.mobile, 'About my visa');
   const c = convOf(k.mobile), name = s.one("SELECT name FROM users WHERE email='manager@urritravels.example'").name;
-  const before = s.one('SELECT COUNT(*) n FROM messages').n;
   const r = await admin.post(`/support/conversations/${c.id}/notes`, { body: `@${name} please check the SECRET-MARGIN` });
   assert.deepEqual(r.mentioned, [name]);
-  assert.equal(s.one('SELECT COUNT(*) n FROM messages').n, before);
+  // Counting all messages would race the automatic replies; what matters is that the note is in none.
+  assert.equal(s.one("SELECT COUNT(*) n FROM messages WHERE body LIKE '%SECRET-MARGIN%'").n, 0);
   assert.ok((await admin.get(`/support/thread/${c.id}`)).notes.some(n => n.body.includes('SECRET-MARGIN')));
   assert.ok(!JSON.stringify(await admin.get(`/inbox/${c.id}`)).includes('SECRET-MARGIN'));
   assert.equal(await status(web.post(`/api/support/conversations/${c.id}/notes`, { body: 'x' })), 401);

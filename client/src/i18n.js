@@ -452,6 +452,11 @@ const MORE = {
   'AI on the phone': ['फ़ोन पर एआई', 'ফোনে এআই', 'IA al teléfono', 'IA au téléphone', 'फोनमा एआई'],
   'Answers every call first': ['हर कॉल पहले उठाता है', 'প্রতিটি কল আগে ধরে', 'Contesta primero todas las llamadas', 'Répond d’abord à tous les appels', 'हरेक कल पहिले उठाउँछ'],
   'Needs the phone line and the address of a speech service under Integrations': ['फ़ोन लाइन और इंटीग्रेशन में स्पीच सेवा का पता चाहिए', 'ফোন লাইন ও ইন্টিগ্রেশনে স্পিচ সেবার ঠিকানা দরকার', 'Requiere la línea telefónica y la dirección de un servicio de voz en Integraciones', 'Nécessite la ligne téléphonique et l’adresse d’un service vocal dans Intégrations', 'फोन लाइन र एकीकरणमा स्पिच सेवाको ठेगाना चाहिन्छ'],
+  'Automated reminder calls': ['स्वचालित रिमाइंडर कॉल', 'স্বয়ংক্রিয় স্মরণ কল', 'Llamadas automáticas de recordatorio', 'Appels de rappel automatiques', 'स्वचालित सम्झना कल'],
+  'AI reminder call': ['एआई रिमाइंडर कॉल', 'এআই স্মরণ কল', 'Llamada de recordatorio con IA', 'Appel de rappel IA', 'एआई सम्झना कल'],
+  'Call': ['कॉल करें', 'কল করুন', 'Llamar', 'Appeler', 'कल गर्नुहोस्'],
+  'What it should say': ['कॉल में क्या कहना है', 'কলে কী বলবে', 'Qué debe decir', 'Ce qu’il doit dire', 'के भन्ने'],
+  'The assistant says this, answers simple questions and passes the rest to your team. Calls are made during opening hours.': ['सहायक यह कहता है, सरल प्रश्नों के उत्तर देता है और बाकी आपकी टीम को देता है। कॉल कार्यालय समय में होती हैं।', 'সহকারী এটি বলে, সহজ প্রশ্নের উত্তর দেয় এবং বাকিটা আপনার দলকে দেয়। অফিস সময়ে কল করা হয়।', 'El asistente lo dice, responde preguntas sencillas y pasa el resto a su equipo. Las llamadas se hacen en horario de oficina.', 'L’assistant le dit, répond aux questions simples et transmet le reste à votre équipe. Les appels ont lieu aux heures d’ouverture.', 'सहायकले यो भन्छ, सरल प्रश्नको जवाफ दिन्छ र बाँकी तपाईंको टोलीलाई दिन्छ। कल कार्यालय समयमा गरिन्छ।'],
 };
 for (const [k, [hi, bn, es, fr, ne]] of Object.entries(MORE)) { T[k] ||= [hi, bn, es, fr]; NE[k] ||= ne; }
 export const setLang = l => { lang = l || 'en'; document.documentElement.lang = lang; };
