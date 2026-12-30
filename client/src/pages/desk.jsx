@@ -76,9 +76,23 @@ function Mailboxes() {
 }
 
 const DAYS = [[0, 'Sunday'], [1, 'Monday'], [2, 'Tuesday'], [3, 'Wednesday'], [4, 'Thursday'], [5, 'Friday'], [6, 'Saturday']];
+function Assistant({ Section }) {
+  const s = useApi('/ai/status'), arts = useApi('/r/help_articles?limit=200');
+  const edit = a => ask({ title: 'Help article', wide: true, yes: 'Save', intro: 'The assistant answers only from these. Write them as you would tell a customer.',
+    fields: [f('title', 'Title', 'text', { req: 1, full: true }), f('body', 'Answer', 'area', { req: 1 }), f('keywords', 'Other words customers use', 'text', { full: true }), f('active', 'In use', 'bool')],
+    value: a || { active: true }, submit: v => (a ? put(`/r/help_articles/${a.id}`, v) : post('/r/help_articles', v)) }).then(r => r && arts.reload());
+  const tryIt = async () => { const r = await ask({ title: 'Try a question', yes: 'Ask', intro: 'Nothing is sent to anyone.', fields: [f('question', 'Question', 'area', { req: 1 })], submit: v => post('/ai/test', v) }); if (r) await ask({ title: r.action === 'answer' ? 'It would answer' : 'It would pass to a person', yes: 'Close', intro: `${r.answer}${r.practice ? ` (${t('practice mode: connect the AI for real answers')})` : ''}`, fields: [], submit: () => true }); };
+  return <>
+    <Card title="Help articles" action={<span className="acts"><Btn sm onClick={tryIt}>Try a question</Btn><Btn sm icon={Plus} onClick={() => edit()}>Add article</Btn></span>}>
+      <Load s={arts}>{d => (d.rows.length ? <ul className="simple">{d.rows.map(a => <li key={a.id}><span><b>{a.title}</b> {!a.active && <Badge>{t('Not in use')}</Badge>}<small>{a.body.slice(0, 120)}</small></span><span className="acts"><Btn sm onClick={() => edit(a)}>Change</Btn><Btn sm onClick={async () => { if (await confirm('Delete this article?')) { await run(() => del(`/r/help_articles/${a.id}`)); arts.reload(); } }}>Delete</Btn></span></li>)}</ul> : <Empty>No help articles yet</Empty>)}</Load></Card>
+    <Section k="ai" title="Automatic answers by AI" about="Works once the AI is connected under Integrations. It says it is an AI, answers only from the help articles and passes everything else to a person." fields={[
+      f('auto', 'Answer customers automatically', 'bool'), f('channels', 'On these channels', 'checks', { o: [['web', 'Website chat'], ['whatsapp', 'WhatsApp'], ['messenger', 'Messenger'], ['instagram', 'Instagram'], ['viber', 'Viber']] }), f('per_chat', 'Most answers in one chat each day', 'number', { min: 1 })]} />
+    <Card title="AI use this month"><Load s={s}>{d => <><p>{d.connected ? `${d.model} · $${d.spent} / $${d.budget}` : t('Not connected. Staff buttons run in practice mode and nothing is answered automatically.')}</p>{d.log?.length > 0 && <ul className="simple">{d.log.map(l => <li key={l.id}><span><b>{t(l.outcome || l.kind)}</b> · {l.kind}<small>{l.question || l.answer?.slice(0, 140)}</small></span><small>{dateTime(l.created_at)}</small></li>)}</ul>}</>}</Load></Card>
+  </>;
+}
 export function DeskSettings({ Section }) {
   const me = useMe();
-  return <>{me.admin && <Mailboxes />}{me.admin && me.live.phone && <Card title="Phone line"><p className="mute">{t('Download the files for your phone server. Do this again after adding or removing staff.')}</p><a className="btn" href="/api/phone/files">{t('Download server files')}</a></Card>}<Records e="queues" title="Queues" />
+  return <>{me.admin && <Mailboxes />}{me.admin && <Assistant Section={Section} />}{me.admin && me.live.phone && <Card title="Phone line"><p className="mute">{t('Download the files for your phone server. Do this again after adding or removing staff.')}</p><a className="btn" href="/api/phone/files">{t('Download server files')}</a></Card>}<Records e="queues" title="Queues" />
     <Section k="support" title="Opening hours and reply times" about="Used for reply deadlines and for the answer sent when the office is closed. Add holidays under Attendance." fields={[
       f('hours', 'Opening hours', 'obj', { cols: [f('from', 'Opens', 'time'), f('to', 'Closes', 'time'), f('closed_days', 'Closed on', 'checks', { o: DAYS })] }),
       f('away', 'When the office is closed', 'obj', { cols: [f('enabled', 'Answer by itself', 'bool'), f('text', 'Message', 'area')] }),

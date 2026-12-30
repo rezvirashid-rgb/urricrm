@@ -136,6 +136,10 @@ Add your keys under **Settings > Integrations**. Each service switches to live o
 | Flights | Duffel |
 | Hotel bed bank (search only) | Hotelbeds |
 
+### AI assistant
+
+Add your own Claude API key under **Settings > Integrations > AI assistant** and write **help articles** under Settings > Support desk. Staff get a draft, a summary, a translation and a topic for any chat; nothing is sent until a person sends it. Automatic answers are off until you turn them on: the assistant says it is AI, answers only from your articles, never states a price or promise that is not in them, and passes everything else to a person. Card, passport and ID numbers and email addresses are removed before text is sent. A monthly limit in US dollars stops all use. Tested against a stand-in for the service, not with a real key; try your own questions in **Try a question** before turning it on.
+
 ### Office phone line
 
 For a local line without Twilio. You need a small server with a fixed address, a SIP line from a licensed phone company and a certificate for the phone server.

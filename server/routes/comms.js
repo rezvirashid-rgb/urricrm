@@ -7,6 +7,7 @@ import { sendMessage, mergeContext, startCall, finishCall, incomingCall, receive
 import { live, waCall } from '../integrations.js';
 import { segmentCustomers, reachable, runCampaign, enrol } from '../marketing.js';
 import { integrationOf } from '../support/social.js';
+import { aiRoutes } from '../support/ai.js';
 import { phoneRoutes } from '../support/phone.js';
 import { campaignStats } from '../reports.js';
 import { mailbox, addressList, replyTo, handleMail, shown, saveBox, disconnectBox, testBox, boxLive } from '../support/mail.js';
@@ -72,6 +73,7 @@ r.post('/sandbox/call', need('communication', 'create'), (req, res) => { const c
 r.post('/sandbox/delivery/:id', need('communication', 'create'), (req, res) => { const m = must(get('messages', req.params.id), 'Message'); if (m.provider !== 'sandbox') throw bad('Only sandbox messages can be changed'); res.json(update('messages', m.id, { status: 'read', read_at: now() })); });
 
 r.use(phoneRoutes);
+r.use(aiRoutes);
 // ── Mailboxes ───────────────────────────────────────────────────
 r.get('/mail/boxes', need('communication'), (req, res) => res.json(rows('mail_accounts').filter(b => mayReadBox(req.user.id, b.account_id)).map(b => ({ id: b.account_id, name: get('channel_accounts', b.account_id).name, address: get('channel_accounts', b.account_id).identifier, live: boxLive(b) }))));
 // Passwords and who reads what are for the Super Admin, like every other connection.

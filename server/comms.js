@@ -1,4 +1,5 @@
 // One message pipeline for WhatsApp, SMS and email: render → store → send → track → timeline.
+import { autoAnswer } from './support/ai.js';
 import crypto from 'node:crypto';
 import * as webpushNs from 'web-push';
 const webpush = webpushNs.default || webpushNs['module.exports'] || webpushNs;
@@ -55,7 +56,7 @@ export function mergeContext({ query_id, booking_id, customer_id, quote_id, itin
   const fb = b && row('feedback', 'WHERE booking_id=?', b.id);
   const inv = b && row('invoices', "WHERE booking_id=? AND type<>'credit_note' ORDER BY id DESC", b.id);
   return {
-    name, first_name: name.split(' ')[0], company: c.name, company_phone: c.phone, consultant: owner?.name || c.name, consultant_phone: owner?.mobile || c.phone, query_ref: qr?.ref, destination: (b?.destinations || it?.destinations || qr?.destinations || []).join(', '),
+    name, first_name: name.split(' ')[0], company: c.name, company_phone: c.phone, consultant: owner?.name || c.name, consultant_phone: owner?.mobile || c.phone, query_ref: qr?.ref, destination: (b?.destinations || it?.destinations || qr?.destinations || []).join(', ') || 'your trip',
     itinerary_title: it?.title, itinerary_link: it?.share_token ? `${baseUrl()}/i/${it.share_token}` : '', quote_ref: q?.ref, valid_until: fmtDate(q?.valid_until), booking_ref: b?.ref, trip: b?.title || it?.title, start_date: fmtDate(b?.start_date || it?.start_date || qr?.travel_date),
     amount: b ? money(due ? due.amount - (due.paid || 0) : b.grand_total, b.currency) : q ? money(q.grand_total, q.currency) : '', balance: b ? money(b.grand_total - (b.paid_total || 0), b.currency) : '', due_date: fmtDate(due?.due_date || b?.start_date), payment_link: link ? `${baseUrl()}/pay/${link.token}` : `${baseUrl()}/portal`,
     invoice_ref: inv?.ref, kit_link: b?.kit_token ? `${baseUrl()}/kit/${b.kit_token}` : '', feedback_link: fb ? `${baseUrl()}/f/${fb.token}` : '', review_link: c.google_review_url || c.social_review_url || '', portal_link: `${baseUrl()}/portal`, website: `${baseUrl()}/site`, ...extra
@@ -229,6 +230,7 @@ export async function receiveMessage({ channel, from, name, body, subject, media
   if (q && !created) rescore(q.id);
   if (q) for (const e of rows('enrolments', "WHERE query_id=? AND status='active'", q.id)) update('enrolments', e.id, { status: 'replied' });
   if (channel === 'whatsapp') runChatbot(conv, q, text, isNew && created);
+  if (!shut) autoAnswer(conv, text).catch(e => console.error('AI answer', e.message)); // not waited for
   return m;
 }
 function parseEnquiry(t) {

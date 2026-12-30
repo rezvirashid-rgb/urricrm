@@ -172,6 +172,9 @@ export const tables = {
   queues: T('settings', 'name stakeholder channel language keywords branch_id:i department members:j position:i active:b', { search: ['name', 'keywords'], refs: { branch_id: 'branches' }, readAll: true, sort: 'position' }),
   conversation_notes: internal('conversation_id:i chat_room_id:i user_id:i body mentions:j'),
   // The chat inside the product. Kept apart from conversations, so nothing here can be sent out or listed by mistake.
+  // What the agency wants the assistant to know, and a record of every use of the AI.
+  help_articles: T('settings', 'title body keywords active:b', { search: ['title', 'keywords'], sort: 'title' }),
+  ai_log: internal('kind conversation_id:i user_id:i question answer outcome model tokens_in:i tokens_out:i cost:n'),
   // Each person's number on the office phone server.
   sip_extensions: internal('user_id:i ext secret'),
   // Someone chatting on the website. Only a hash of their key is kept.
@@ -223,5 +226,5 @@ export const indexes = {
   treks: ['booking_id', 'departure_id'], health_forms: ['token', 'trek_id', 'booking_id'], crew_pay: ['trek_id'], gear_loans: ['gear_id, status', 'booking_id'], gear_cash: ['loan_id'],
   group_people: ['departure_id', 'booking_id'], group_stays: ['departure_id'], visa_batches: ['departure_id'], visa_applications: ['booking_id', 'batch_id'],
   tasks: ['assigned_to', 'due_at', 'status'], notifications: ['user_id, read'], jobs: ['status, run_at', 'dedupe_key'], sessions: ['token_hash'], documents: ['entity_type, entity_id'],
-  itineraries: ['share_token', 'query_id'], quotes: ['query_id', 'itinerary_id'], link_views: ['itinerary_id'], invoices: ['booking_id'], payment_links: ['token'], conversations: ['channel, address', 'status, waiting_since'], conversation_notes: ['conversation_id', 'chat_room_id'], chat_rooms: ['booking_id', 'status, waiting_since'], chat_members: ['room_id', 'kind, ref_id'], chat_messages: ['room_id'], mail_accounts: ['account_id'], web_visitors: ['token_hash', 'conversation_id'], sip_extensions: ['user_id'], audit_log: ['entity, entity_id'], hotel_rates: ['hotel_id']
+  itineraries: ['share_token', 'query_id'], quotes: ['query_id', 'itinerary_id'], link_views: ['itinerary_id'], invoices: ['booking_id'], payment_links: ['token'], conversations: ['channel, address', 'status, waiting_since'], conversation_notes: ['conversation_id', 'chat_room_id'], chat_rooms: ['booking_id', 'status, waiting_since'], chat_members: ['room_id', 'kind, ref_id'], chat_messages: ['room_id'], mail_accounts: ['account_id'], web_visitors: ['token_hash', 'conversation_id'], sip_extensions: ['user_id'], ai_log: ['conversation_id, kind'], audit_log: ['entity, entity_id'], hotel_rates: ['hotel_id']
 };

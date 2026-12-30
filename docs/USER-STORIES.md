@@ -98,6 +98,8 @@ Runs on `/console`. Needs `npm run saas`.
 - Turn a message or a call into a case, and learn how the customer rated the answer.
 - Answer and make calls in the browser on the office line, hold a caller or pass the call to a colleague.
 - Get a call-back task for every missed call, with the voice message attached.
+- Get an AI draft, summary or translation of a chat and decide what to send.
+- Let simple questions be answered at any hour from the agency's own help articles, with everything else passed to a person.
 - Set opening hours, and have the office answer by itself when it is closed.
 - Feedback after every trip, and ratings for suppliers.
 - Run a claim with an insurer, airline or embassy: papers, last day to send, answers and money. The customer is told at each step.
