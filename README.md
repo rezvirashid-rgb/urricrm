@@ -140,6 +140,10 @@ Add your keys under **Settings > Integrations**. Each service switches to live o
 
 Settings > Import and export reads Excel or CSV. "Open bookings" brings trips that have not ended, with the amount already paid. Nothing is sent to the customer and no money is added to cash or bank accounts, so set opening balances there. Uploading the same file again adds nothing.
 
+### Passport reader
+
+Customer > Travellers > Read passport takes the two code lines at the foot of the photo page (typed, or from a passport scanner that types them), checks the digits and fills the form. It does not read pictures, and nothing is sent outside.
+
 ### Service desk
 
 Managers (anyone who may export reports) see who is waiting, live calls and who is free; a report of answer and solve times, calls, cases, ratings and AI use for any days; and score calls and chats on a five-line sheet. Each person sees only their own scores.

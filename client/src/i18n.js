@@ -527,6 +527,12 @@ const MORE = {
   'Bring your data across': ['अपना डेटा लाएँ', 'আপনার তথ্য আনুন', 'Traer sus datos', 'Importer vos données', 'आफ्नो डेटा ल्याउनुहोस्'],
   'Staff and what they see': ['कर्मचारी और वे क्या देखते हैं', 'কর্মী ও তাঁরা কী দেখেন', 'El personal y lo que ve', 'L’équipe et ses accès', 'कर्मचारी र उनले देख्ने कुरा'],
   'Keep your data safe': ['अपना डेटा सुरक्षित रखें', 'তথ্য নিরাপদ রাখুন', 'Proteger sus datos', 'Protéger vos données', 'डेटा सुरक्षित राख्नुहोस्'],
+  'Read passport': ['पासपोर्ट पढ़ें', 'পাসপোর্ট পড়ুন', 'Leer pasaporte', 'Lire le passeport', 'राहदानी पढ्नुहोस्'],
+  'Read a passport': ['पासपोर्ट पढ़ें', 'পাসপোর্ট পড়ুন', 'Leer un pasaporte', 'Lire un passeport', 'राहदानी पढ्नुहोस्'],
+  'Read': ['पढ़ें', 'পড়ুন', 'Leer', 'Lire', 'पढ्नुहोस्'],
+  'The two lines': ['दो पंक्तियाँ', 'দুটি লাইন', 'Las dos líneas', 'Les deux lignes', 'दुई लाइन'],
+  'Type or scan the two lines of letters, numbers and < at the foot of the photo page. They stay in your system.': ['फ़ोटो पृष्ठ के नीचे की अक्षरों, अंकों और < वाली दो पंक्तियाँ लिखें या स्कैन करें। वे आपके सिस्टम में ही रहती हैं।', 'ছবির পাতার নিচের অক্ষর, সংখ্যা ও < চিহ্নের দুটি লাইন লিখুন বা স্ক্যান করুন। এগুলো আপনার সিস্টেমেই থাকে।', 'Escriba o escanee las dos líneas de letras, números y < al pie de la página de la foto. Quedan en su sistema.', 'Saisissez ou scannez les deux lignes de lettres, chiffres et < au bas de la page photo. Elles restent dans votre système.', 'फोटो पृष्ठको तल अक्षर, अङ्क र < भएका दुई लाइन टाइप वा स्क्यान गर्नुहोस्। ती तपाईंकै प्रणालीमा रहन्छन्।'],
+  'Type or scan both lines at the foot of the photo page. The second line has 44 characters.': ['फ़ोटो पृष्ठ के नीचे की दोनों पंक्तियाँ लिखें या स्कैन करें। दूसरी पंक्ति में 44 अक्षर होते हैं।', 'ছবির পাতার নিচের দুটি লাইনই দিন। দ্বিতীয় লাইনে ৪৪টি অক্ষর থাকে।', 'Escriba o escanee ambas líneas. La segunda tiene 44 caracteres.', 'Saisissez ou scannez les deux lignes. La seconde compte 44 caractères.', 'दुवै लाइन टाइप वा स्क्यान गर्नुहोस्। दोस्रो लाइनमा ४४ अक्षर हुन्छ।'],
 };
 for (const [k, [hi, bn, es, fr, ne]] of Object.entries(MORE)) { T[k] ||= [hi, bn, es, fr]; NE[k] ||= ne; }
 export const setLang = l => { lang = l || 'en'; document.documentElement.lang = lang; };

@@ -10,6 +10,13 @@ import { newQuery, newTask, doneTask, newCustomer, compose, queryFields, packCus
 import { Timeline, Docs, importFile, FileView } from './parts.jsx';
 import { call } from '../phone.jsx';
 import { score } from './desk.jsx';
+import { readMrz } from '../../../shared/mrz.js';
+
+// Fills a new traveller from the passport's code lines. The person checks the form before it is saved.
+const readPassport = async customer_id => {
+  const found = await ask({ title: 'Read a passport', wide: true, yes: 'Read', intro: t('Type or scan the two lines of letters, numbers and < at the foot of the photo page. They stay in your system.'), fields: [f('lines', 'The two lines', 'area', { req: 1, rows: 3, full: true })], submit: v => { const r = readMrz(v.lines); if (r.error) throw new Error(t(r.error)); return r; } });
+  return found && editRecord('travellers', found, { fixed: { customer_id } });
+};
 
 export const when = q => (q.travel_date ? date(q.travel_date) : q.travel_month || t('Date open'));
 const pax = q => [q.adults && `${q.adults} ${t(q.adults === 1 ? 'adult' : 'adults')}`, q.children && `${q.children} ${t(q.children === 1 ? 'child' : 'children')}`, q.infants && `${q.infants} ${t(q.infants === 1 ? 'infant' : 'infants')}`].filter(Boolean).join(', ');
@@ -129,7 +136,7 @@ export function Customer() {
     <div className="kpis"><Kpi label="Trips" value={num(d.stats.trips)} /><Kpi label="Total value" value={money(d.stats.value, d.stats.currency, 0)} /><Kpi label="Outstanding" value={money(d.stats.outstanding, d.stats.currency, 0)} tone={d.stats.outstanding > 0 ? 'bad' : ''} /><Kpi label="Points" value={num(c.loyalty_points || 0)} /></div>
     <div className="cols"><div><Tabs items={T} />
       {tab === 'timeline' && <Card><Timeline items={d.timeline} entity="customers" id={c.id} reload={s.reload} /></Card>}
-      {tab === 'travellers' && <Records key={c.id} e="travellers" filter={{ customer_id: c.id }} onChange={s.reload} title="Travellers and family" noSearch />}
+      {tab === 'travellers' && <Records key={c.id} e="travellers" filter={{ customer_id: c.id }} onChange={s.reload} title="Travellers and family" noSearch tools={me.can('customers', 'edit') && (changed => <Btn sm onClick={() => readPassport(c.id).then(r => { if (r) { changed(); s.reload(); } })}>Read passport</Btn>)} />}
       {tab === 'trips' && <><Card title="Bookings" flush><Table rows={d.bookings} empty="No bookings yet" link={r => `/bookings/${r.id}`} cols={[['ref', 'Booking'], ['title', 'Trip'], ['start_date', 'Dates', r => range(r.start_date, r.end_date)], ['status', 'Status', r => <Badge v={r.status} />], ['grand_total', 'Total', r => money(r.grand_total, r.currency), { num: 1 }]]} /></Card><Card title="Queries" flush><Table rows={d.queries} link={r => `/queries/${r.id}`} cols={[['ref', 'Query'], ['destinations', 'Destinations', r => list(r.destinations)], ['_stage_id', 'Stage'], ['_assigned_to', 'Consultant'], ['created_at', 'Received', r => date(r.created_at)]]} /></Card><Card title="Quotations" flush><Table rows={d.quotes} empty="No quotations yet" link={r => `/quotes/${r.id}`} cols={[['ref', 'Quotation'], ['title', 'Trip'], ['status', 'Status', r => <Badge v={r.status} />], ['grand_total', 'Total', r => money(r.grand_total, r.currency), { num: 1 }]]} /></Card></>}
       {tab === 'payments' && <Card flush><Table rows={d.payments} empty="No payments yet" cols={[['date', 'Date', r => date(r.date)], ['ref', 'Receipt', r => <a href={`/api/pdf/receipt/${r.id}`} target="_blank" rel="noreferrer">{r.ref}</a>], ['mode', 'Method'], ['reference', 'Reference'], ['amount', 'Amount', r => money(r.direction === 'out' ? -r.amount : r.amount, r.currency), { num: 1 }]]} /></Card>}
       {tab === 'account' && c.type === 'corporate' && <CompanyAccount id={c.id} />}
