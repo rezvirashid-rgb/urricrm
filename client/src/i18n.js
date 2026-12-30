@@ -554,6 +554,9 @@ const MORE = {
   'Last used': ['अंतिम उपयोग', 'সর্বশেষ ব্যবহার', 'Último uso', 'Dernière utilisation', 'अन्तिम प्रयोग'],
   'Remove this key?': ['यह कुंजी हटाएँ?', 'এই কী সরাবেন?', '¿Quitar esta clave?', 'Supprimer cette clé ?', 'यो साँचो हटाउने?'],
   'Programs using it stop working at once.': ['इसे उपयोग करने वाले प्रोग्राम तुरंत रुक जाएँगे।', 'এটি ব্যবহারকারী প্রোগ্রাম সঙ্গে সঙ্গে বন্ধ হবে।', 'Los programas que la usan dejan de funcionar.', 'Les programmes qui l’utilisent cessent aussitôt de fonctionner.', 'यो प्रयोग गर्ने प्रोग्राम तुरुन्त रोकिन्छन्।'],
+  'Issue by (held fare)': ['जारी करने की सीमा (होल्ड किराया)', 'ইস্যুর শেষ সময় (হোল্ড ভাড়া)', 'Emitir antes de (tarifa retenida)', 'Émettre avant (tarif bloqué)', 'जारी गर्ने म्याद (होल्ड भाडा)'],
+  'Refund owed by the airline': ['एयरलाइन से देय रिफंड', 'এয়ারলাইনের কাছে পাওনা রিফান্ড', 'Reembolso debido por la aerolínea', 'Remboursement dû par la compagnie', 'एयरलाइनबाट पाउनुपर्ने फिर्ता'],
+  'Refund received': ['प्राप्त रिफंड', 'প্রাপ্ত রিফান্ড', 'Reembolso recibido', 'Remboursement reçu', 'प्राप्त फिर्ता'],
 };
 for (const [k, [hi, bn, es, fr, ne]] of Object.entries(MORE)) { T[k] ||= [hi, bn, es, fr]; NE[k] ||= ne; }
 export const setLang = l => { lang = l || 'en'; document.documentElement.lang = lang; };

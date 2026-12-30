@@ -18,6 +18,7 @@ import { watchPayers } from './payers.js';
 import { watchSelfService } from './selfservice.js';
 import { watchReady } from './readiness.js';
 import { watchPassports } from './passports.js';
+import { watchTickets } from './ticketing.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pollMail } from './support/mail.js';
@@ -111,6 +112,7 @@ export const steps = {
   sos() { if (featureOn('traveller_app')) watchSos(); },
   recheck() { if (featureOn('trip_desk') && hour() >= 9 && hour() < 20) watchAgain(); },
   passports() { watchPassports(onceOnly); },
+  tickets() { watchTickets(onceOnly); },
   seatHolds() { for (const s of rows('departure_seats', "WHERE status='hold' AND hold_until<=?", now())) { update('departure_seats', s.id, { status: 'released' }); audit(null, 'release', 'departures', s.departure_id, `Seat hold expired: ${s.name || ''} (${s.seats})`); promoteWaitlist(s.departure_id); } },
   payments() {
     const t = localDate(), days = setting('payment').reminder_days || [];
