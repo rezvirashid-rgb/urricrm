@@ -2,13 +2,14 @@
 // The phone server tells us what happens to each call; we tell it whether the office is open.
 import express from 'express';
 import { zipSync, strToU8 } from 'fflate';
-import { get, insert, update, row, rows, now, minutesFromNow } from '../db.js';
+import { get, insert, update, row, rows, now, minutesFromNow, setting } from '../db.js';
 import { bad, forbidden, notify, broadcast, need, isAdmin, limit, clientIp, featureOn, audit } from '../core.js';
 import { cfg, live } from '../integrations.js';
 import { encrypt, decrypt, safeEqual, token } from '../crypto.js';
 import { upload, storeFile } from '../files.js';
 import { incomingCall, finishCall } from '../comms.js';
 import { isOpen } from './queues.js';
+import { answeredByAi } from './voice.js';
 import { baseUrl, keepAgency } from '../tenant.js';
 
 // ── Extensions ──────────────────────────────────────────────────
@@ -29,7 +30,9 @@ export function phoneEvent(d) {
   if (d.event === 'start') {
     const from = String(d.from || '').replace(/[^\d+]/g, '') || 'unknown';
     if (!callOf(d)) incomingCall({ channel: 'voice', from: from === 'unknown' ? '+0000000000' : from, provider_id: uid, ivr_choice: d.digit, provider: 'phone' });
-    return isOpen(null) ? 'open' : 'closed';
+    const open = isOpen(null), mode = setting('ai').voice;
+    const ai = clean(cfg('phone').voice_sip) && live('ai') && (mode === 'always' || (mode === 'closed' && !open));
+    return `${ai ? 'ai-' : ''}${open ? 'open' : 'closed'}`;
   }
   const c = callOf(d);
   if (!c) return '';
@@ -46,7 +49,7 @@ export function phoneEvent(d) {
     if (t) update('tasks', t.id, { title: `${t.title} (they asked for it)`, due_at: minutesFromNow(15) });
   }
   if (d.event === 'ended') {
-    if (!c.ended_at) finishCall(c.id, { status: c.answered_at ? 'completed' : c.direction === 'in' ? 'missed' : 'no_answer', duration: c.answered_at ? Number(d.duration) || undefined : 0 });
+    if (!c.ended_at) finishCall(c.id, { status: c.answered_at || answeredByAi(c.id) ? 'completed' : c.direction === 'in' ? 'missed' : 'no_answer', duration: c.answered_at ? Number(d.duration) || undefined : 0 });
     else if (c.answered_at && Number(d.duration)) update('calls', c.id, { duration: Number(d.duration) });
   }
   return 'ok';
@@ -82,6 +85,7 @@ const clean = v => String(v ?? '').replace(/[\r\n;[\]${}()"'`\\,]/g, '').trim();
 export function serverFiles() {
   const c = cfg('phone'), domain = clean(c.sip_domain), trunk = clean(c.trunk_host), user = clean(c.trunk_user), number = clean(c.number) || user;
   const notice = clean(c.notice_sound) || 'priv-recordintro', offer = clean(c.callback_sound) || 'queue-periodic-announce', wait = Math.min(600, Math.max(20, Number(c.wait_seconds) || 90)), menu = clean(c.menu_sound);
+  const voice = clean(c.voice_sip).replace(/^sips?:/, '');
   const people = staff().map(u => ({ u, ...extensionOf(u.id) }));
   const pjsip = `; Made by the CRM. Download again after adding or removing staff.
 [transport-ws]
@@ -128,6 +132,25 @@ contact_user=s
 line=yes
 endpoint=line
 ` : ''}` : ''}
+${voice ? `
+; The AI speech service
+[voice]
+type=endpoint
+context=from-voice
+disallow=all
+allow=ulaw,alaw
+aors=voice
+allow_transfer=yes
+
+[voice]
+type=aor
+contact=sip:${voice}
+
+[voice]
+type=identify
+endpoint=voice
+match=${voice.split('@').pop().split(':')[0]}
+` : ''}
 ${people.map(p => `[${p.ext}]
 type=endpoint
 context=from-staff
@@ -179,7 +202,8 @@ exten => s,1,Answer()
  same => n,Set(FROM=\${FILTER(0-9+,\${CALLERID(num)})})
  same => n,Set(CHANNEL(hangup_handler_push)=ended,s,1)
  same => n,Set(STATE=\${CURL(\${CRM},key=\${KEY}&event=start&uid=\${CALLUID}&from=\${URIENCODE(\${FROM})})})
- same => n,GotoIf($["\${STATE}" = "closed"]?voicemail,s,1)
+${voice ? ` same => n,GotoIf($["\${STATE:0:3}" = "ai-"]?assistant,s,1)
+` : ''} same => n,GotoIf($["\${STATE}" = "closed"]?voicemail,s,1)
  same => n,Playback(${notice})
 ${menu ? ` same => n,Read(DIGIT,${menu},1,,2,6)
  same => n,Set(X=\${CURL(\${CRM},key=\${KEY}&event=choice&uid=\${CALLUID}&digit=\${FILTER(0-9,\${DIGIT})})})
@@ -187,7 +211,27 @@ ${menu ? ` same => n,Read(DIGIT,${menu},1,,2,6)
  same => n,Queue(office,t,,,${wait},,,answered)
  same => n,Goto(voicemail,s,1)
 
-; Runs on the phone of whoever picks up
+${voice ? `; The AI answers first. If it cannot be reached, the call goes on as usual.
+[assistant]
+exten => s,1,Playback(${notice})
+ same => n,MixMonitor(\${SPOOL}/\${CALLUID}.wav,b)
+ same => n,Dial(PJSIP/voice,20,tb(assistant-id^s^1))
+ same => n,GotoIf($["\${DIALSTATUS}" = "ANSWER"]?done)
+ same => n,GotoIf($["\${STATE}" = "ai-closed"]?voicemail,s,1)
+ same => n,Queue(office,t,,,${wait},,,answered)
+ same => n,Goto(voicemail,s,1)
+ same => n(done),Hangup()
+
+[assistant-id]
+exten => s,1,Set(PJSIP_HEADER(add,X-Call-Id)=\${CALLUID})
+ same => n,Return()
+
+; The AI transfers a caller to "people"
+[from-voice]
+exten => people,1,Queue(office,t,,,${wait},,,answered)
+ same => n,Goto(voicemail,s,1)
+
+` : ''}; Runs on the phone of whoever picks up
 [answered]
 exten => s,1,Set(X=\${CURL(\${CRM},key=\${KEY}&event=answered&uid=\${CALLUID}&ext=\${CHANNEL(endpoint)})})
  same => n,Return()

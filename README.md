@@ -140,6 +140,17 @@ Add your keys under **Settings > Integrations**. Each service switches to live o
 
 Add your own Claude API key under **Settings > Integrations > AI assistant** and write **help articles** under Settings > Support desk. Staff get a draft, a summary, a translation and a topic for any chat; nothing is sent until a person sends it. Automatic answers are off until you turn them on: the assistant says it is AI, answers only from your articles, never states a price or promise that is not in them, and passes everything else to a person. Card, passport and ID numbers and email addresses are removed before text is sent. A monthly limit in US dollars stops all use. Tested against a stand-in for the service, not with a real key; try your own questions in **Try a question** before turning it on.
 
+#### AI on the phone
+
+The CRM decides what the AI says; a **speech service** of your choice turns voice into text and back. Put its SIP address in **Settings > Integrations > Office phone line**, choose when it answers under Settings > Support desk, and download the server files again. The service then:
+
+- receives the call with the header `X-Call-Id`,
+- posts `{"uid": "<that id>", "text": "<what the caller said>"}` to `/webhooks/voice` with the header `X-Phone-Key` (the phone line's shared key); an empty text returns the greeting,
+- speaks the `say` it gets back, and acts on `action`: `listen`, `transfer` (SIP transfer to `people` on your phone server) or `end`,
+- posts `{"uid": "<id>", "done": true}` when the caller is finished.
+
+If it cannot be reached, the call rings your team as usual. Tested with a second Asterisk standing in for the speech service; no real service is connected yet.
+
 ### Office phone line
 
 For a local line without Twilio. You need a small server with a fixed address, a SIP line from a licensed phone company and a certificate for the phone server.

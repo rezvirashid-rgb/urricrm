@@ -174,7 +174,7 @@ export const tables = {
   // The chat inside the product. Kept apart from conversations, so nothing here can be sent out or listed by mistake.
   // What the agency wants the assistant to know, and a record of every use of the AI.
   help_articles: T('settings', 'title body keywords active:b', { search: ['title', 'keywords'], sort: 'title' }),
-  ai_log: internal('kind conversation_id:i user_id:i question answer outcome model tokens_in:i tokens_out:i cost:n'),
+  ai_log: internal('kind call_id:i conversation_id:i user_id:i question answer outcome model tokens_in:i tokens_out:i cost:n'),
   // Each person's number on the office phone server.
   sip_extensions: internal('user_id:i ext secret'),
   // Someone chatting on the website. Only a hash of their key is kept.

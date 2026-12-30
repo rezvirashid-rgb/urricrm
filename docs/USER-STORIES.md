@@ -100,6 +100,7 @@ Runs on `/console`. Needs `npm run saas`.
 - Get a call-back task for every missed call, with the voice message attached.
 - Get an AI draft, summary or translation of a chat and decide what to send.
 - Let simple questions be answered at any hour from the agency's own help articles, with everything else passed to a person.
+- Have the phone answered by an AI when the office is closed, which passes the caller to a person or takes a call-back.
 - Set opening hours, and have the office answer by itself when it is closed.
 - Feedback after every trip, and ratings for suppliers.
 - Run a claim with an insurer, airline or embassy: papers, last day to send, answers and money. The customer is told at each step.

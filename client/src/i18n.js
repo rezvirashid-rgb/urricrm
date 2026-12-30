@@ -449,6 +449,9 @@ const MORE = {
   'On these channels': ['इन चैनलों पर', 'এই চ্যানেলগুলোতে', 'En estos canales', 'Sur ces canaux', 'यी च्यानलहरूमा'],
   'AI use this month': ['इस महीने एआई उपयोग', 'এই মাসে এআই ব্যবহার', 'Uso de IA este mes', 'Utilisation de l’IA ce mois-ci', 'यस महिना एआई प्रयोग'],
   'Not connected. Staff buttons run in practice mode and nothing is answered automatically.': ['जुड़ा नहीं। कर्मचारी बटन अभ्यास मोड में चलते हैं और कुछ भी स्वतः नहीं भेजा जाता।', 'সংযুক্ত নয়। কর্মীদের বোতাম অনুশীলন মোডে চলে এবং কিছুই স্বয়ংক্রিয়ভাবে পাঠানো হয় না।', 'Sin conexión. Los botones funcionan en modo de práctica y nada se responde automáticamente.', 'Non connecté. Les boutons sont en mode d’essai et rien n’est envoyé automatiquement.', 'जोडिएको छैन। कर्मचारी बटन अभ्यास मोडमा चल्छन् र केही पनि स्वतः पठाइँदैन।'],
+  'AI on the phone': ['फ़ोन पर एआई', 'ফোনে এআই', 'IA al teléfono', 'IA au téléphone', 'फोनमा एआई'],
+  'Answers every call first': ['हर कॉल पहले उठाता है', 'প্রতিটি কল আগে ধরে', 'Contesta primero todas las llamadas', 'Répond d’abord à tous les appels', 'हरेक कल पहिले उठाउँछ'],
+  'Needs the phone line and the address of a speech service under Integrations': ['फ़ोन लाइन और इंटीग्रेशन में स्पीच सेवा का पता चाहिए', 'ফোন লাইন ও ইন্টিগ্রেশনে স্পিচ সেবার ঠিকানা দরকার', 'Requiere la línea telefónica y la dirección de un servicio de voz en Integraciones', 'Nécessite la ligne téléphonique et l’adresse d’un service vocal dans Intégrations', 'फोन लाइन र एकीकरणमा स्पिच सेवाको ठेगाना चाहिन्छ'],
 };
 for (const [k, [hi, bn, es, fr, ne]] of Object.entries(MORE)) { T[k] ||= [hi, bn, es, fr]; NE[k] ||= ne; }
 export const setLang = l => { lang = l || 'en'; document.documentElement.lang = lang; };

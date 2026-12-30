@@ -12,6 +12,7 @@ import { baseUrl, keepAgency } from '../tenant.js';
 import { esc } from '../html.js';
 import { pickLead } from './public.js';
 import { phoneHooks } from '../support/phone.js';
+import { voiceHooks } from '../support/voice.js';
 import { metaEvent, viberEvent, viberSigned } from '../support/social.js';
 
 export const hooksIn = express.Router();
@@ -56,6 +57,7 @@ hooksIn.post('/viber', safe(async (req, res) => {
 }));
 
 hooksIn.use('/phone', phoneHooks);
+hooksIn.use('/voice', keepAgency(express.json({ limit: '20kb' })), voiceHooks);
 
 // ── Leads ───────────────────────────────────────────────────────
 hooksIn.get('/meta-leads', verify('meta_leads'));

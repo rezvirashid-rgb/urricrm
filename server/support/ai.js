@@ -58,11 +58,13 @@ async function claude(task, content, schema) {
   try { data = r.stop_reason === 'end_turn' ? JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join('')) : null; } catch { data = null; }
   return { data, spend };
 }
-const log = (spend, o) => insert('ai_log', { ...spend, ...o });
+export const logAi = (spend, o) => insert('ai_log', { ...spend, ...o });
+const log = logAi;
 
 const object = props => ({ type: 'object', properties: props, required: Object.keys(props), additionalProperties: false });
 const text = { type: 'string' };
-const chat = id => `<chat>\n${rows('messages', 'WHERE conversation_id=? ORDER BY id DESC LIMIT 30', id).reverse().map(m => `${m.direction === 'in' ? 'Customer' : 'Agency'}: ${mask(stripHtml(m.subject ? `${m.subject}. ${m.body}` : m.body)).slice(0, 2000)}`).join('\n')}\n</chat>`;
+const chatLines = id => rows('messages', 'WHERE conversation_id=? ORDER BY id DESC LIMIT 30', id).reverse().map(m => `${m.direction === 'in' ? 'Customer' : 'Agency'}: ${mask(stripHtml(m.subject ? `${m.subject}. ${m.body}` : m.body)).slice(0, 2000)}`).join('\n');
+const chat = id => `<chat>\n${chatLines(id)}\n</chat>`;
 
 // ── Without a key: a clearly marked practice mode ───────────────
 const words = s => new Set(String(s).toLowerCase().match(/[\p{L}\p{M}]{4,}/gu) || []);
@@ -99,11 +101,16 @@ async function assist(kind, conv, body, user) {
 
 // ── Automatic answers ───────────────────────────────────────────
 const ANSWER = object({ action: { type: 'string', enum: ['answer', 'handover'] }, answer: text, article_ids: { type: 'array', items: { type: 'integer' } } });
-const WANTS_PERSON = /\b(human|real person|agent|staff|manager|complain|complaint|call me)\b|মানুষ|অভিযোগ|मान्छे|गुनासो/i;
+export const WANTS_PERSON = /\b(human|real person|agent|staff|manager|complain|complaint|call me)\b|মানুষ|অভিযোগ|मान्छे|गुनासो/i;
 const PROMISE = /\b(guarantee[ds]?|you will (get|receive) (a )?(full )?refund|visa (will|is going to) be (approved|granted|issued))\b/i;
 const amounts = s => (String(s).match(/(?:৳|\$|USD|BDT|NPR|Tk\.?|Rs\.?)\s?[\d,]+|[\d,]{3,}\s?(?:taka|rupees|BDT|NPR|USD)/gi) || []).map(x => x.replace(/\D/g, ''));
 export const HANDOVER = 'A colleague will answer you here.';
 
+const RULES = 'Answer the last customer message, only if the help articles answer it fully. Give the ids of the articles you used. Choose "handover" if they do not, if it is about their own booking, payment, refund or visa decision, if they are upset, or if you are unsure. Never promise a price, refund, visa or change to a booking. For their own booking details, tell them to sign in to their customer page.';
+export async function answerFromArticles(lines, extra = '') {
+  const { data, spend } = await claude(`${RULES} ${extra}`.trim(), `<chat>\n${lines}\n</chat>`, ANSWER);
+  return { good: checkAnswer(data), answer: data?.answer?.trim(), spend };
+}
 // The answer goes out only if it rests on an article and states no price or promise of its own.
 export function checkAnswer(d) {
   if (!d || d.action !== 'answer' || !d.answer.trim()) return false;
@@ -136,12 +143,11 @@ export async function autoAnswer(conv, body) {
       log({ cost: 0 }, { kind: 'auto', conversation_id: conv.id, question: mask(body).slice(0, 1000), outcome: 'handed over' });
       return handover(fresh, 'They need a person');
     }
-    const { data, spend } = await claude('Answer the last customer message, only if the help articles answer it fully. Give the ids of the articles you used. Choose "handover" if they do not, if it is about their own booking, payment, refund or visa decision, if they are upset, or if you are unsure. Never promise a price, refund, visa or change to a booking. For their own booking details, tell them to sign in to their customer page.', chat(conv.id), ANSWER);
+    const r = await answerFromArticles(chatLines(conv.id));
     // Someone may have answered while we waited.
     if (val("SELECT COUNT(*) FROM messages WHERE conversation_id=? AND direction='out' AND user_id IS NOT NULL AND created_at>?", conv.id, since)) return;
-    const good = checkAnswer(data);
-    log(spend, { kind: 'auto', conversation_id: conv.id, question: mask(body).slice(0, 1000), answer: data?.answer?.slice(0, 2000), outcome: good ? 'answered' : 'handed over' });
-    if (good) reply(fresh, data.answer.trim()); else handover(fresh, 'The help articles do not answer this');
+    log(r.spend, { kind: 'auto', conversation_id: conv.id, question: mask(body).slice(0, 1000), answer: r.answer?.slice(0, 2000), outcome: r.good ? 'answered' : 'handed over' });
+    if (r.good) reply(fresh, r.answer); else handover(fresh, 'The help articles do not answer this');
   } catch (e) {
     log({ cost: 0 }, { kind: 'auto', conversation_id: conv.id, question: mask(body).slice(0, 1000), outcome: 'failed', answer: e.message });
     handover(get('conversations', conv.id), e.message);
@@ -164,7 +170,7 @@ aiRoutes.post('/ai/test', need('settings', 'edit'), async (req, res) => {
   if (!q) throw bad('Write a question');
   if (WANTS_PERSON.test(q)) return res.json({ action: 'handover', answer: HANDOVER });
   if (!live('ai')) { const a = closest(q); return res.json({ practice: true, action: a ? 'answer' : 'handover', answer: a ? a.body : HANDOVER }); }
-  const { data, spend } = await claude('Answer the customer message only if the help articles answer it fully. Give the ids of the articles you used. Otherwise choose "handover". Never promise a price, refund, visa or change to a booking.', `<chat>\nCustomer: ${mask(q)}\n</chat>`, ANSWER);
-  log(spend, { kind: 'test', user_id: req.user.id, question: mask(q), answer: data?.answer?.slice(0, 2000), outcome: checkAnswer(data) ? 'answered' : 'handed over' });
-  res.json(checkAnswer(data) ? { action: 'answer', answer: data.answer } : { action: 'handover', answer: HANDOVER });
+  const r = await answerFromArticles(`Customer: ${mask(q)}`);
+  log(r.spend, { kind: 'test', user_id: req.user.id, question: mask(q), answer: r.answer?.slice(0, 2000), outcome: r.good ? 'answered' : 'handed over' });
+  res.json(r.good ? { action: 'answer', answer: r.answer } : { action: 'handover', answer: HANDOVER });
 });

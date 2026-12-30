@@ -69,7 +69,7 @@ export const DEFAULT_SETTINGS = {
   automation: { drip_enabled: true, digest_hour: 9, digest_enabled: true, performance_report: 'weekly' },
   exports: { audit: true },
   // Automatic answers stay off until a Super Admin turns them on.
-  ai: { auto: false, channels: ['web'], per_chat: 5 },
+  ai: { auto: false, channels: ['web'], per_chat: 5, voice: 'off' },
   // Support desk. Opening days count from Sunday = 0; Friday is closed in Bangladesh.
   support: {
     hours: { from: '09:30', to: '18:30', closed_days: [5] },
