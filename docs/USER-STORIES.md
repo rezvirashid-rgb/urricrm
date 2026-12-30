@@ -92,6 +92,7 @@ Runs on `/console`. Needs `npm run saas`.
 - Questions, complaints and requests with owners, due times and escalation.
 - See who is writing and everything they sent us on any channel, with their calls, trips and open cases.
 - Get new messages shared out by queue, see which replies are late, and help travellers on a trip first.
+- Run several mailboxes from one inbox, keep some for named people only, and reply in the same thread with CC and attachments, without automatic replies piling up as new work.
 - Chat with customers, agents, vendors and crew inside the product, open one chat for everyone on a trip, and turn a message into a case or a task.
 - Ask a colleague in a private note, and see when someone else is already replying.
 - Turn a message or a call into a case, and learn how the customer rated the answer.

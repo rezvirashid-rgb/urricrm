@@ -4,7 +4,7 @@ import * as webpushNs from 'web-push';
 const webpush = webpushNs.default || webpushNs['module.exports'] || webpushNs;
 import { logoFor } from '../shared/brand.js';
 import { get, insert, update, row, rows, val, run, one, all, now, setting, setSetting, minutesFromNow, addDays, localDate, ymd } from './db.js';
-import { activity, notify, onNotify, broadcast, sendTo, isConnected, managersOf, usersWithRole, bad } from './core.js';
+import { activity, notify, onNotify, broadcast, sendTo, isConnected, managersOf, usersWithRole, bad, boxMembers, mayReadBox } from './core.js';
 import { live, sendEmail, sendWhatsApp, sendSms, placeCall, cfg } from './integrations.js';
 import { esc, nl2br, linkify, money, fmtDate, stripHtml, color } from './html.js';
 import { token } from './crypto.js';
@@ -14,6 +14,7 @@ import { renderPdf } from './pdf.js';
 import { createQuery, markContacted, rescore } from './sales.js';
 import { emit } from './events.js';
 import { onInbound, onReply } from './support/queues.js';
+import { mailbox, smtpFor, threadFor } from './support/mail.js';
 
 // ── Addresses ───────────────────────────────────────────────────
 export function normPhone(p) {
@@ -68,7 +69,9 @@ function trackLinks(html, t) {
 
 // ── Conversations ───────────────────────────────────────────────
 export function conversationFor(channel, address, link = {}) {
-  let c = row('conversations', 'WHERE channel=? AND address=? ORDER BY id DESC', channel, address);
+  // One email conversation for each mailbox, so that mail to one is never shown under another.
+  const box = channel === 'email' ? [link.account_id || null] : [];
+  let c = row('conversations', `WHERE channel=? AND address=?${box.length ? ' AND account_id IS ?' : ''} ORDER BY id DESC`, channel, address, ...box);
   const patch = {};
   for (const k of ['customer_id', 'query_id', 'supplier_id', 'assigned_to', 'name', 'account_id']) if (link[k] && (!c?.[k] || k === 'query_id')) patch[k] = link[k];
   if (!c) return insert('conversations', { channel, address, unread: 0, status: 'open', last_at: now(), ...patch });
@@ -89,15 +92,18 @@ export function sendMessage(o) {
   const raw = template ? template.body : o.body || '';
   const html = channel === 'email' && isHtml(raw);
   const subject = channel === 'email' ? fill(template?.subject || o.subject || `Message from ${ctx.company}`, ctx) : null;
-  const body = fill(raw, ctx, html);
+  let body = fill(raw, ctx, html);
   if (!body.trim() && !o.media?.length) { if (o.quiet) return null; throw bad('Write a message first'); }
-  const conv = conversationFor(channel, to, { ...links, name: o.name || cust?.name || ctx.name, assigned_to: user?.id });
+  const conv = o.conversation_id ? get('conversations', o.conversation_id) : conversationFor(channel, to, { ...links, account_id: o.account_id, name: o.name || cust?.name || ctx.name, assigned_to: user?.id });
+  const mail = channel === 'email' ? threadFor(conv) : {}, shut = boxMembers(conv.account_id).length > 0;
+  const signature = user && channel === 'email' && mailbox(conv.account_id)?.signature;
+  if (signature) body += html ? `<br><br>${nl2br(esc(signature))}` : `\n\n${signature}`;
   const m = insert('messages', {
     conversation_id: conv.id, channel, direction: 'out', address: to, name: o.name || cust?.name, subject, body, media: [...(o.media || []), ...(template?.provider_name ? [{ type: 'template', name: template.provider_name, language: template.language, params: [...raw.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(x => String(ctx[x[1]] ?? '')) }] : [])],
-    status: o.send_at ? 'scheduled' : 'queued', query_id: links.query_id || conv.query_id, customer_id: links.customer_id || conv.customer_id, booking_id: links.booking_id, supplier_id: links.supplier_id, user_id: user?.id, template_id: template?.id, campaign_id: o.campaign_id, trigger_id: o.trigger_id, token: token(12), send_at: o.send_at
+    status: o.send_at ? 'scheduled' : 'queued', ...mail, cc: channel === 'email' && o.cc ? o.cc : undefined, query_id: links.query_id || conv.query_id, customer_id: links.customer_id || conv.customer_id, booking_id: links.booking_id, supplier_id: links.supplier_id, user_id: user?.id, template_id: template?.id, campaign_id: o.campaign_id, trigger_id: o.trigger_id, token: token(12), send_at: o.send_at
   });
   update('conversations', conv.id, { last_message: (subject ? subject + ': ' : '') + stripHtml(body).slice(0, 140), last_at: now(), ...(user ? { bot_state: null, unread: 0 } : {}) });
-  if (!links.supplier_id) activity(channel, `${{ whatsapp: 'WhatsApp', sms: 'SMS', email: 'Email' }[channel]} ${o.send_at ? 'scheduled' : 'sent'}${subject ? ': ' + subject : ''}`, { query_id: m.query_id, customer_id: m.customer_id, booking_id: m.booking_id }, { body: stripHtml(body).slice(0, 1500), user_id: user?.id, meta: { message_id: m.id, auto: !user } });
+  if (!links.supplier_id) activity(channel, `${{ whatsapp: 'WhatsApp', sms: 'SMS', email: 'Email' }[channel]} ${o.send_at ? 'scheduled' : 'sent'}${subject ? ': ' + subject : ''}`, { query_id: m.query_id, customer_id: m.customer_id, booking_id: m.booking_id }, { body: shut ? '' : stripHtml(body).slice(0, 1500), user_id: user?.id, meta: { message_id: m.id, auto: !user } });
   if (user && m.query_id) markContacted(m.query_id, user);
   if (user && !o.campaign_id) onReply(conv);
   broadcast('message', { conversation_id: conv.id });
@@ -123,13 +129,16 @@ async function doDispatch(id) {
   const m = get('messages', id);
   const integration = m.channel === 'whatsapp' ? 'whatsapp' : m.channel;
   const sender = m.user_id && get('users', m.user_id);
-  if (!live(integration)) {
+  const account = m.channel === 'email' ? smtpFor(get('conversations', m.conversation_id)?.account_id) : null;
+  // On a real installation a mailbox without a password must say so, not pretend the mail went.
+  if (account && !(account.smtp_host && account.smtp_pass) && live('email')) throw new Error('This mailbox is not connected. Check it under Settings, Support desk.');
+  if (!(account ? account.smtp_host && account.smtp_pass : live(integration))) {
     await mediaFiles(m.media); // still build attachments, so problems show up in the sandbox too
     update('messages', id, { status: 'delivered', provider: 'sandbox', delivered_at: now() });
   } else if (m.channel === 'email') {
     const files = await mediaFiles(m.media);
     const inner = isHtml(m.body) ? m.body : linkify(nl2br(m.body));
-    const pid = await sendEmail({ to: m.address, subject: m.subject, html: trackLinks(emailLayout(inner + (m.campaign_id ? `<p style="margin-top:24px;font-size:12px;color:#6b7b8c">You receive this because you agreed to hear from us. <a href="${baseUrl()}/t/u/${m.token}?s=${signUrl(m.token, 'unsubscribe')}">Unsubscribe</a></p>` : ''), sender), m.token), text: stripHtml(m.body), attachments: files.map(f => ({ filename: f.name, content: f.buffer, contentType: f.mime })), fromName: sender ? `${sender.name}, ${setting('company').name}` : undefined });
+    const pid = await sendEmail({ account, to: m.address, cc: m.cc || undefined, messageId: m.message_id, inReplyTo: m.in_reply_to, references: m.refs || undefined, headers: m.user_id ? undefined : { 'Auto-Submitted': 'auto-generated' }, subject: m.subject, html: trackLinks(emailLayout(inner + (m.campaign_id ? `<p style="margin-top:24px;font-size:12px;color:#6b7b8c">You receive this because you agreed to hear from us. <a href="${baseUrl()}/t/u/${m.token}?s=${signUrl(m.token, 'unsubscribe')}">Unsubscribe</a></p>` : ''), sender), m.token), text: stripHtml(m.body), attachments: files.map(f => ({ filename: f.name, content: f.buffer, contentType: f.mime })), fromName: sender ? `${sender.name}, ${account?.from_name || setting('company').name}` : undefined });
     update('messages', id, { status: 'sent', provider: 'smtp', provider_id: pid });
   } else if (m.channel === 'whatsapp') {
     const conv = get('conversations', m.conversation_id), tpl = (m.media || []).find(x => x.type === 'template'), files = await mediaFiles(m.media);
@@ -156,34 +165,43 @@ export function deliveryStatus(providerId, status, error) {
 
 // ── Receiving ───────────────────────────────────────────────────
 const NOT_ENQUIRY = /^(re:.*)?(out of office|automatic reply|undeliverable|delivery status|mail delivery)/i;
-export async function receiveMessage({ channel, from, name, body, subject, media, accountIdentifier, provider_id }) {
+// `quiet` is mail that wrote itself (auto replies, lists): it is kept, but nothing is done about it.
+export async function receiveMessage({ channel, from, name, body, subject, media, accountIdentifier, provider_id, accountId, conversationId, quiet, extra }) {
   if (provider_id && one('SELECT id FROM messages WHERE provider_id=?', provider_id)) return null;
   const address = channel === 'email' ? normEmail(from) : normPhone(from);
   const text = String(body || '').slice(0, 20000);
-  const account = accountIdentifier && row('channel_accounts', 'WHERE channel=? AND (phone_number_id=? OR identifier=?)', channel, accountIdentifier, accountIdentifier);
+  const account = accountId ? get('channel_accounts', accountId) : accountIdentifier && row('channel_accounts', 'WHERE channel=? AND (phone_number_id=? OR identifier=?)', channel, accountIdentifier, accountIdentifier);
+  const box = mailbox(account?.id), shut = boxMembers(account?.id).length > 0;
   let cust = channel === 'email' ? findCustomer(null, address) : findCustomer(address);
   const supplier = !cust && (channel === 'email' ? row('suppliers', 'WHERE lower(email)=?', address) : row('suppliers', 'WHERE mobile=?', address));
   const isNew = !row('conversations', 'WHERE channel=? AND address=?', channel, address);
-  let conv = conversationFor(channel, address, { customer_id: cust?.id, supplier_id: supplier?.id, name: cust?.name || supplier?.name || name, account_id: account?.id });
+  let conv = conversationId ? get('conversations', conversationId) : conversationFor(channel, address, { customer_id: cust?.id, supplier_id: supplier?.id, name: cust?.name || supplier?.name || name, account_id: account?.id });
 
   if (/^\s*(stop|unsubscribe)\s*[.!]?\s*$/i.test(text) && cust) { update('customers', cust.id, { [OPT[channel]]: false }); activity('note', `Customer opted out of ${channel}`, { customer_id: cust.id }); }
 
   let q = cust && row('queries', "WHERE customer_id=? AND merged_into IS NULL AND closed_at IS NULL AND (spam IS NULL OR spam=0) ORDER BY id DESC", cust.id);
   const hasBooking = cust && one("SELECT id FROM bookings WHERE customer_id=? AND status NOT IN ('completed','cancelled')", cust.id);
   let created = false;
-  if (!q && !hasBooking && !supplier && !(channel === 'email' && NOT_ENQUIRY.test(subject || '')) && !/^\s*(stop|unsubscribe)/i.test(text)) {
+  // A private mailbox (accounts, for one) never turns its mail into sales enquiries that everyone reads.
+  if (!quiet && !shut && (!box || box.enquiries) && !q && !hasBooking && !supplier && !(channel === 'email' && NOT_ENQUIRY.test(subject || '')) && !/^\s*(stop|unsubscribe)/i.test(text)) {
     q = createQuery({ name: cust?.name || name || address, [channel === 'email' ? 'email' : 'mobile']: address, source: channel === 'email' ? 'Email' : channel === 'whatsapp' ? 'WhatsApp' : 'Phone', special_requests: [subject, text].filter(Boolean).join('\n').slice(0, 2000), branch_id: account?.branch_id, ...parseEnquiry(text) }, { via: channel });
     created = true; cust = get('customers', q.customer_id);
   }
   const last = row('messages', "WHERE conversation_id=? AND direction='out' ORDER BY id DESC", conv.id);
-  if (last && !last.replied_at) update('messages', last.id, { replied_at: now() });
-  const m = insert('messages', { conversation_id: conv.id, channel, direction: 'in', address, name: cust?.name || name, subject, body: text, media, status: 'received', provider_id, query_id: q?.id, customer_id: cust?.id, supplier_id: supplier?.id });
-  const assignee = conv.assigned_to || q?.assigned_to || cust?.owner_id;
+  if (!quiet && last && !last.replied_at) update('messages', last.id, { replied_at: now() });
+  const m = insert('messages', { conversation_id: conv.id, channel, direction: 'in', address, name: cust?.name || name, subject, body: text, media, status: 'received', provider_id, query_id: q?.id, customer_id: cust?.id, supplier_id: supplier?.id, ...extra });
+  if (quiet) {
+    update('conversations', conv.id, { last_message: (subject ? subject + ': ' : '') + text.slice(0, 140), last_at: now() });
+    broadcast('message', { conversation_id: conv.id });
+    return m;
+  }
+  if (box?.queue_id && !conv.queue_id) conv = update('conversations', conv.id, { queue_id: box.queue_id });
+  const owner = conv.assigned_to || q?.assigned_to || cust?.owner_id, assignee = owner && mayReadBox(owner, conv.account_id) ? owner : null;
   conv = update('conversations', conv.id, { last_message: (subject ? subject + ': ' : '') + text.slice(0, 140), last_at: now(), last_inbound_at: now(), unread: (conv.unread || 0) + 1, customer_id: cust?.id ?? conv.customer_id, query_id: q?.id ?? conv.query_id, assigned_to: assignee, status: 'open' });
-  activity(channel, `${{ whatsapp: 'WhatsApp', sms: 'SMS', email: 'Email' }[channel]} received${subject ? ': ' + subject : ''}`, { query_id: q?.id, customer_id: cust?.id, supplier_id: supplier?.id }, { body: text.slice(0, 1500), meta: { message_id: m.id, inbound: true } });
+  activity(channel, `${{ whatsapp: 'WhatsApp', sms: 'SMS', email: 'Email' }[channel]} received${subject ? ': ' + subject : ''}`, { query_id: q?.id, customer_id: cust?.id, supplier_id: supplier?.id }, { body: shut ? '' : text.slice(0, 1500), meta: { message_id: m.id, inbound: true } });
   conv = onInbound(conv, [subject, text].filter(Boolean).join('\n'));
   broadcast('message', { conversation_id: conv.id });
-  if (assignee) notify(assignee, 'message', `New ${channel === 'email' ? 'email' : channel === 'sms' ? 'SMS' : 'WhatsApp message'} from ${conv.name || address}`, text.slice(0, 120), `/inbox?c=${conv.id}`);
+  if (assignee) notify(assignee, 'message', `New ${channel === 'email' ? 'email' : channel === 'sms' ? 'SMS' : 'WhatsApp message'} from ${conv.name || address}`, shut ? '' : text.slice(0, 120), `/inbox?c=${conv.id}`);
   if (q && !created) rescore(q.id);
   if (q) for (const e of rows('enrolments', "WHERE query_id=? AND status='active'", q.id)) update('enrolments', e.id, { status: 'replied' });
   if (channel === 'whatsapp') runChatbot(conv, q, text, isNew && created);

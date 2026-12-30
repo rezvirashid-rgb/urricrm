@@ -107,8 +107,21 @@ export function teamUserIds(u) {
   }
   return [...ids];
 }
+// A mailbox with named people is read by them (and admins) only, wherever its mail shows up.
+export const boxMembers = id => (id ? JSON.parse(one('SELECT members FROM mail_accounts WHERE account_id=?', id)?.members || '[]') : []);
+export const mayReadBox = (userId, id) => { const m = boxMembers(id); return !m.length || m.includes(userId) || isAdmin(loadUser(userId)); };
+export const closedMailboxes = u => (!u || isAdmin(u) ? [] : all('SELECT account_id FROM mail_accounts').map(x => x.account_id).filter(id => { const m = boxMembers(id); return m.length && !m.includes(u.id); }));
+
 // SQL condition limiting a table to the records this person may see.
 export function scopeSql(u, table, alias = table) {
+  const s = roleScope(u, table, alias);
+  if (table !== 'conversations' && table !== 'messages') return s;
+  const shut = closedMailboxes(u).map(Number).join(',');
+  if (!shut) return s;
+  const also = table === 'conversations' ? `(${alias}.account_id IS NULL OR ${alias}.account_id NOT IN (${shut}))` : `${alias}.conversation_id NOT IN (SELECT id FROM conversations WHERE account_id IN (${shut}))`;
+  return { sql: `${s.sql} AND ${also}`, params: s.params };
+}
+function roleScope(u, table, alias) {
   const m = meta[table];
   const vis = isAdmin(u) ? 'all' : u.role.visibility || 'own';
   if (vis === 'all') return { sql: '1=1', params: [] };

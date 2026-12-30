@@ -1,12 +1,13 @@
 // Team inbox, calls, templates and marketing.
 import express from 'express';
 import { get, insert, update, row, rows, val, run, now, setting, withLabels, minutesFromNow } from '../db.js';
-import { need, can, fetchVisible, bad, must, audit, forbidden, canSee, scopeSql, broadcast } from '../core.js';
+import { need, can, fetchVisible, bad, must, audit, forbidden, canSee, scopeSql, broadcast, notFound, isAdmin, boxMembers, mayReadBox } from '../core.js';
 import { upload, storeFile } from '../files.js';
 import { sendMessage, mergeContext, startCall, finishCall, incomingCall, receiveMessage, normPhone, conversationFor, fill } from '../comms.js';
 import { live, waCall } from '../integrations.js';
 import { segmentCustomers, reachable, runCampaign, enrol } from '../marketing.js';
 import { campaignStats } from '../reports.js';
+import { mailbox, addressList, replyTo, handleMail, shown, saveBox, disconnectBox, testBox, boxLive } from '../support/mail.js';
 
 export const r = express.Router();
 const conv = req => fetchVisible(req.user, 'conversations', req.params.id, 'Conversation');
@@ -14,25 +15,29 @@ const conv = req => fetchVisible(req.user, 'conversations', req.params.id, 'Conv
 r.get('/inbox/:id', need('communication'), (req, res) => {
   const c = withLabels('conversations', conv(req)); if (c.unread) update('conversations', c.id, { unread: 0 });
   const q = c.query_id && canSee(req.user, 'queries', c.query_id) ? withLabels('queries', get('queries', c.query_id)) : null;
-  res.json({ conversation: c, messages: withLabels('messages', rows('messages', 'WHERE conversation_id=? ORDER BY id DESC LIMIT 200', c.id).reverse()).map(m => ({ ...m, token: undefined, media: (m.media || []).map(x => (x.type === 'doc' ? { ...x, ...(({ name, mime }) => ({ name, mime }))(get('documents', x.id) || {}) } : x)) })), customer: c.customer_id ? get('customers', c.customer_id) : null, query: q, bookings: c.customer_id ? rows('bookings', 'WHERE customer_id=? ORDER BY id DESC LIMIT 5', c.customer_id).map(b => ({ id: b.id, ref: b.ref, title: b.title, status: b.status, start_date: b.start_date })) : [], window_open: c.channel !== 'whatsapp' || !live('whatsapp') || (c.last_inbound_at && Date.now() - new Date(c.last_inbound_at) < 864e5) });
+  res.json({ conversation: c, messages: withLabels('messages', rows('messages', 'WHERE conversation_id=? ORDER BY id DESC LIMIT 200', c.id).reverse()).map(m => ({ ...m, token: undefined, media: (m.media || []).map(x => (x.type === 'doc' ? { ...x, ...(({ name, mime }) => ({ name, mime }))(get('documents', x.id) || {}) } : x)) })), reply: c.channel === 'email' ? replyTo(c) : null, customer: c.customer_id ? get('customers', c.customer_id) : null, query: q, bookings: c.customer_id ? rows('bookings', 'WHERE customer_id=? ORDER BY id DESC LIMIT 5', c.customer_id).map(b => ({ id: b.id, ref: b.ref, title: b.title, status: b.status, start_date: b.start_date })) : [], window_open: c.channel !== 'whatsapp' || !live('whatsapp') || (c.last_inbound_at && Date.now() - new Date(c.last_inbound_at) < 864e5) });
 });
 r.post('/messages', need('communication', 'create'), upload.array('files', 5), (req, res) => {
   const d = { ...req.body }; for (const k of ['links', 'attach']) if (typeof d[k] === 'string') d[k] = JSON.parse(d[k]);
   const links = {}; let to = d.to;
-  if (d.conversation_id) { const c = fetchVisible(req.user, 'conversations', d.conversation_id, 'Conversation'); d.channel = c.channel; to = c.address; for (const k of ['customer_id', 'query_id', 'supplier_id']) if (c[k]) links[k] = c[k]; }
+  let conv;
+  if (d.conversation_id) { const c = conv = fetchVisible(req.user, 'conversations', d.conversation_id, 'Conversation'); d.channel = c.channel; to = c.address; if (c.channel === 'email') to = addressList(d.to)[0] || replyTo(c).to; for (const k of ['customer_id', 'query_id', 'supplier_id']) if (c[k]) links[k] = c[k]; }
   for (const [k, t] of [['query_id', 'queries'], ['customer_id', 'customers'], ['booking_id', 'bookings']]) if (d[k]) { const x = fetchVisible(req.user, t, d[k]); links[k] = x.id; if (t !== 'customers' && x.customer_id) links.customer_id ||= x.customer_id; if (t === 'queries' && !to) to = d.channel === 'email' ? x.email : x.mobile; }
   if (d.supplier_id) { const s = must(get('suppliers', d.supplier_id), 'Supplier'); links.supplier_id = s.id; to ||= d.channel === 'email' ? s.email : s.mobile; }
   if (!['whatsapp', 'sms', 'email'].includes(d.channel)) throw bad('Choose a channel');
-  const media = (req.files || []).map(f => ({ type: 'doc', id: storeFile(f.buffer, Buffer.from(f.originalname, 'latin1').toString('utf8'), { entity_type: links.query_id ? 'queries' : links.customer_id ? 'customers' : 'messages', entity_id: links.query_id || links.customer_id, category: 'Attachment', uploaded_by: req.user.id }).id }));
+  const cc = d.channel === 'email' ? addressList(d.cc).filter(x => x !== to).join(', ') : '';
+  // Files of a private mailbox are kept with its conversation, not with the customer, where others could open them.
+  const shut = conv && boxMembers(conv.account_id).length > 0;
+  const media = (req.files || []).map(f => ({ type: 'doc', id: storeFile(f.buffer, Buffer.from(f.originalname, 'latin1').toString('utf8'), { entity_type: shut ? 'mail' : links.query_id ? 'queries' : links.customer_id ? 'customers' : 'messages', entity_id: shut ? conv.id : links.query_id || links.customer_id, category: 'Attachment', uploaded_by: req.user.id }).id }));
   const PDFS = { itinerary: 'itineraries', quote: 'quotes', invoice: 'invoices', receipt: 'payments', kit: 'bookings' };
   for (const a of d.attach || []) { if (!PDFS[a.kind]) throw bad('Unknown attachment'); const x = fetchVisible(req.user, PDFS[a.kind], a.id); media.push({ type: 'pdf', kind: a.kind, id: x.id, name: `${String(x.ref || a.kind).replace(/\W+/g, '-')}.pdf` }); }
   if (d.send_at && new Date(d.send_at) < new Date()) throw bad('Choose a time in the future');
-  const m = sendMessage({ channel: d.channel, to, subject: d.subject, body: d.body, template: d.template_id ? must(get('templates', d.template_id), 'Template') : null, media, links, user: req.user, send_at: d.send_at ? new Date(d.send_at).toISOString() : undefined });
+  const m = sendMessage({ channel: d.channel, to, cc, conversation_id: conv?.id, subject: d.subject, body: d.body, template: d.template_id ? must(get('templates', d.template_id), 'Template') : null, media, links, user: req.user, send_at: d.send_at ? new Date(d.send_at).toISOString() : undefined });
   res.status(201).json(m);
 });
 r.post('/messages/preview', (req, res) => { const d = req.body; for (const [k, t] of [['query_id', 'queries'], ['customer_id', 'customers'], ['booking_id', 'bookings']]) if (d[k]) fetchVisible(req.user, t, d[k]); const c = mergeContext(d), t = d.template_id && get('templates', d.template_id); res.json({ subject: fill(t?.subject || d.subject, c), body: fill(t?.body || d.body, c) }); });
-r.post('/messages/:id/cancel', need('communication', 'edit'), (req, res) => { const m = must(get('messages', req.params.id), 'Message'); if (m.status !== 'scheduled') throw bad('This message has already gone out'); if (m.user_id !== req.user.id && !can(req.user, 'communication', 'delete')) throw forbidden(); res.json(update('messages', m.id, { status: 'cancelled' })); });
-r.post('/inbox/start', need('communication', 'create'), (req, res) => { const { channel, address, name } = req.body, a = channel === 'email' ? String(address || '').toLowerCase().trim() : normPhone(address); if (!a) throw bad('Enter a number or address'); res.json(conversationFor(channel, a, { name, assigned_to: req.user.id })); });
+r.post('/messages/:id/cancel', need('communication', 'edit'), (req, res) => { const m = must(get('messages', req.params.id), 'Message'); if (!canSee(req.user, 'messages', m.id)) throw notFound('Message'); if (m.status !== 'scheduled') throw bad('This message has already gone out'); if (m.user_id !== req.user.id && !can(req.user, 'communication', 'delete')) throw forbidden(); res.json(update('messages', m.id, { status: 'cancelled' })); });
+r.post('/inbox/start', need('communication', 'create'), (req, res) => { const { channel, address, name } = req.body, a = channel === 'email' ? String(address || '').toLowerCase().trim() : normPhone(address); if (!a) throw bad('Enter a number or address'); const box = (channel === 'email' && Number(req.body.account_id)) || undefined; if (box && !(mailbox(box) && mayReadBox(req.user.id, box))) throw forbidden('You do not use this mailbox'); res.json(conversationFor(channel, a, { name, account_id: box, assigned_to: req.user.id })); });
 
 // ── Calls ───────────────────────────────────────────────────────
 r.post('/calls/start', need('communication', 'create'), async (req, res) => {
@@ -53,6 +58,23 @@ r.post('/calls/log', need('communication', 'create'), (req, res) => { const d = 
 r.post('/sandbox/message', need('communication', 'create'), async (req, res) => { const d = req.body; if (!['whatsapp', 'sms', 'email'].includes(d.channel) || live(d.channel)) throw bad('This channel is live. The simulator is only for the sandbox.'); if (!d.from || !d.body) throw bad('Enter who is writing and the message'); const m = await receiveMessage({ channel: d.channel, from: d.from, name: d.name, subject: d.subject, body: d.body }); audit(req, 'simulate', 'messages', m?.id, `Sandbox ${d.channel} message received`); res.json(m || {}); });
 r.post('/sandbox/call', need('communication', 'create'), (req, res) => { const ch = req.body.channel === 'whatsapp' ? 'whatsapp' : 'voice'; if (live(ch)) throw bad('Calling is live. The simulator is only for the sandbox.'); if (!req.body.from) throw bad('Enter a number'); const c = incomingCall({ channel: ch, from: req.body.from, name: req.body.name, ivr_choice: req.body.choice }); setTimeout(() => { if (get('calls', c.id)?.status === 'ringing') finishCall(c.id, { status: 'missed' }); }, 30000).unref(); res.json(c); });
 r.post('/sandbox/delivery/:id', need('communication', 'create'), (req, res) => { const m = must(get('messages', req.params.id), 'Message'); if (m.provider !== 'sandbox') throw bad('Only sandbox messages can be changed'); res.json(update('messages', m.id, { status: 'read', read_at: now() })); });
+
+// ── Mailboxes ───────────────────────────────────────────────────
+r.get('/mail/boxes', need('communication'), (req, res) => res.json(rows('mail_accounts').filter(b => mayReadBox(req.user.id, b.account_id)).map(b => ({ id: b.account_id, name: get('channel_accounts', b.account_id).name, address: get('channel_accounts', b.account_id).identifier, live: boxLive(b) }))));
+// Passwords and who reads what are for the Super Admin, like every other connection.
+const boss = [need('settings', 'edit'), (req, _res, next) => { if (!isAdmin(req.user)) throw forbidden('Only a Super Admin can connect mailboxes'); next(); }];
+r.get('/mail/accounts', ...boss, (_req, res) => res.json(rows('mail_accounts', 'ORDER BY id').map(shown)));
+r.post('/mail/accounts', ...boss, (req, res) => { const b = saveBox(req.body); audit(req, 'create', 'mail_accounts', b.id, `Connected the mailbox ${req.body.address}`); res.status(201).json(shown(b)); });
+r.put('/mail/accounts/:id', ...boss, (req, res) => { const b = saveBox(req.body, req.params.id); audit(req, 'update', 'mail_accounts', b.id, `Changed the mailbox ${req.body.address}`); res.json(shown(b)); });
+r.delete('/mail/accounts/:id', ...boss, (req, res) => { disconnectBox(req.params.id); audit(req, 'update', 'mail_accounts', Number(req.params.id), 'Disconnected a mailbox'); res.json({ ok: true }); });
+r.post('/mail/accounts/:id/test', ...boss, async (req, res) => { await testBox(req.params.id); res.json({ ok: true }); });
+r.post('/sandbox/mail', need('communication', 'create'), async (req, res) => {
+  const box = Number(req.body.account_id) || null;
+  if (box && !(mailbox(box) && mayReadBox(req.user.id, box))) throw notFound('Mailbox');
+  if (box ? boxLive(mailbox(box)) : live('email')) throw bad('This mailbox is live. The simulator is only for the sandbox.');
+  const m = await handleMail(Buffer.from(String(req.body.raw || '')), box);
+  res.json({ id: m?.id || null, conversation_id: m?.conversation_id || null });
+});
 
 // ── Marketing ───────────────────────────────────────────────────
 r.post('/segments/preview', need('marketing'), (req, res) => { const l = segmentCustomers(req.body.filters || {}); res.json({ total: l.length, whatsapp: reachable(l, 'whatsapp').length, sms: reachable(l, 'sms').length, email: reachable(l, 'email').length, sample: l.slice(0, 8).map(c => ({ id: c.id, name: c.name, city: c.city, mobile: c.mobile })) }); });

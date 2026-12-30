@@ -13,10 +13,11 @@ import { upload, storeFile, sendFile, sendBuffer, deleteFile } from '../files.js
 import { runReport, customReport, REPORTS, REPORTABLE, fieldsOf, exportTable, dashboard, staffStats, targetRows } from '../reports.js';
 import { decide, canDecide, linkFor, requestApproval } from '../approvals.js';
 import { describeIntegrations, saveIntegration, INTEGRATIONS, live, mailer, cfg, fetchRates, sendEmail } from '../integrations.js';
-import { backupNow, pollInbox, steps, sendReport } from '../scheduler.js';
+import { backupNow, steps, sendReport } from '../scheduler.js';
 import { assignQuery, autoAssign } from '../sales.js';
 import { sendMessage, normPhone } from '../comms.js';
 import { runTrigger, test, workflowContext, emit } from '../events.js';
+import { pollMain } from '../support/mail.js';
 import { forget } from '../support/chat.js';
 import { canOpen, tempPassword } from '../hooks.js';
 import { hashPassword } from '../crypto.js';
@@ -167,7 +168,7 @@ r.post('/integrations/:name/test', need('settings', 'edit'), async (req, res) =>
   const J = async (url, o = {}) => { const x = await fetch(url, { ...o, signal: AbortSignal.timeout(15000) }); if (!x.ok) throw bad(`The service answered ${x.status}: ${(await x.text()).slice(0, 200)}`); return x.json().catch(() => ({})); };
   const basic = c => ({ headers: { Authorization: `Basic ${Buffer.from(`${c.account_sid}:${c.auth_token}`).toString('base64')}` } }), c = cfg(n);
   try {
-    if (n === 'email') { await mailer().verify(); await sendEmail({ to: req.user.email, subject: 'Test email from your CRM', text: 'Email is connected.', html: '<p>Email is connected.</p>' }); msg = `Connected. A test email went to ${req.user.email}.`; if (c.imap_host) { await pollInbox(); msg += ' The inbox was read as well.'; } }
+    if (n === 'email') { await mailer().verify(); await sendEmail({ to: req.user.email, subject: 'Test email from your CRM', text: 'Email is connected.', html: '<p>Email is connected.</p>' }); msg = `Connected. A test email went to ${req.user.email}.`; if (c.imap_host) { await pollMain(); msg += ' The inbox was read as well.'; } }
     else if (n === 'whatsapp') { const x = await J(`https://graph.facebook.com/${c.graph_version || 'v21.0'}/${c.phone_number_id}?fields=display_phone_number,verified_name`, { headers: { Authorization: `Bearer ${c.access_token}` } }); msg = `Connected to ${x.verified_name || ''} ${x.display_phone_number || ''}`; }
     else if (['sms', 'voice'].includes(n) && c.account_sid) { const x = await J(`https://api.twilio.com/2010-04-01/Accounts/${c.account_sid}.json`, basic(c)); msg = `Connected to ${x.friendly_name}`; }
     else if (n === 'payments') { if (c.stripe_secret) await J('https://api.stripe.com/v1/balance', { headers: { Authorization: `Bearer ${c.stripe_secret}` } }); const said = c.stripe_secret ? ['Stripe'] : [], on = v => /^(y|true|1)/i.test(v || '');
@@ -219,7 +220,8 @@ export function anonymise(c) {
     run('DELETE FROM group_people WHERE booking_id IN (SELECT id FROM bookings WHERE customer_id=?)', c.id);
     run('DELETE FROM booking_travellers WHERE traveller_id IN (SELECT id FROM travellers WHERE customer_id=?)', c.id); run('DELETE FROM travellers WHERE customer_id=?', c.id);
     run('UPDATE queries SET name=?, mobile=NULL, email=NULL, special_requests=NULL, custom=NULL WHERE customer_id=?', name, c.id);
-    run("UPDATE messages SET address='', name='', subject=NULL, body='(removed)', media=NULL WHERE customer_id=?", c.id); run("UPDATE conversations SET address='removed-'||id, name=?, last_message='' WHERE customer_id=?", name, c.id);
+    for (const d of rows('documents', "WHERE entity_type='mail' AND entity_id IN (SELECT id FROM conversations WHERE customer_id=?)", c.id)) { deleteFile(d); run('DELETE FROM documents WHERE id=?', d.id); }
+    run("UPDATE messages SET address='', name='', subject=NULL, body='(removed)', media=NULL, cc=NULL, html=NULL WHERE customer_id=?", c.id); run("UPDATE conversations SET address='removed-'||id, name=?, last_message='' WHERE customer_id=?", name, c.id);
     run("UPDATE calls SET number='', notes=NULL WHERE customer_id=?", c.id); run('UPDATE departure_seats SET name=?, mobile=NULL, rooming=NULL WHERE customer_id=?', name, c.id); run("UPDATE feedback SET comment=NULL, public_name=NULL, review_status=CASE WHEN review_status='shown' THEN 'hidden' ELSE review_status END WHERE customer_id=?", c.id);
     run('DELETE FROM carts WHERE mobile=? OR email=?', ...at); run('DELETE FROM price_alerts WHERE mobile=? OR email=?', ...at); run('UPDATE credits SET to_name=NULL, to_email=NULL, to_mobile=NULL, message=NULL WHERE customer_id=?', c.id);
     for (const x of rows('claims', 'WHERE customer_id=?', c.id)) { for (const d of rows('documents', "WHERE entity_type='claims' AND entity_id=?", x.id)) { deleteFile(d); run('DELETE FROM documents WHERE id=?', d.id); } run("UPDATE claims SET description=NULL, title='(removed)', their_ref=NULL, traveller_id=NULL WHERE id=?", x.id); } run('UPDATE offers SET answer=NULL WHERE customer_id=?', c.id);

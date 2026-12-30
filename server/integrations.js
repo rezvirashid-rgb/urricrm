@@ -60,10 +60,11 @@ export function mailer(c = cfg('email')) {
   const port = Number(c.smtp_port) || 587;
   return nodemailer.createTransport({ host: c.smtp_host, port, secure: port === 465, auth: c.smtp_user ? { user: c.smtp_user, pass: c.smtp_pass } : undefined, connectionTimeout: 15000 });
 }
-export async function sendEmail({ to, subject, html, text, attachments, replyTo, fromName }) {
-  if (cfg('email').smtp_host) await outside(cfg('email').smtp_host);
-  const c = cfg('email');
-  const r = await mailer(c).sendMail({ from: { name: fromName || c.from_name || setting('company').name, address: c.from_email || c.smtp_user }, to, subject, html, text, attachments, replyTo });
+// `account` is a mailbox of the email desk; without one the main email connection is used.
+export async function sendEmail({ account, to, cc, subject, html, text, attachments, replyTo, fromName, messageId, inReplyTo, references, headers }) {
+  const c = account || cfg('email');
+  if (c.smtp_host) await outside(c.smtp_host);
+  const r = await mailer(c).sendMail({ from: { name: fromName || c.from_name || setting('company').name, address: c.from_email || c.smtp_user }, to, cc, subject, html, text, attachments, replyTo, messageId, inReplyTo, references, headers });
   return r.messageId;
 }
 

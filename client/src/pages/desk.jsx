@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Phone, FolderPlus, StickyNote } from 'lucide-react';
-import { useApi, useMe, useEvent, post, run, t, dateTime, duration } from '../lib.jsx';
-import { Btn, Badge, Card, ask, f } from '../ui.jsx';
+import { useApi, useMe, useEvent, post, put, del, run, t, dateTime, duration } from '../lib.jsx';
+import { Plus } from 'lucide-react';
+import { Btn, Badge, Card, Load, Empty, ask, confirm, f } from '../ui.jsx';
 import { Records, E } from '../entities.jsx';
 
 export const PRIO = [['urgent', 'Urgent'], ['high', 'High'], ['normal', 'Normal'], ['low', 'Low']];
@@ -56,9 +57,28 @@ E.queues = {
   fields: [f('name', 'Name', 'text', { req: 1 }), f('position', 'Order', 'number', { min: 1, hint: 'The first queue that fits is used' }), f('stakeholder', 'Who writes', 'select', { o: Object.entries(KIND), none: 'Anyone' }), f('channel', 'Channel', 'select', { o: CHAN, none: 'All channels' }), f('language', 'Language', 'select', { o: [['en', 'English'], ['bn', 'Bangla'], ['ne', 'Nepali or Hindi']], none: 'Any language' }), f('branch_id', 'Branch', 'ref', { ref: 'branches' }), f('keywords', 'Words in the message', 'text', { full: true, hint: 'Separate with commas, for example visa, passport. Empty takes every message.' }), f('members', 'People in this queue', 'checks', { o: 'users' }), f('department', 'Or everyone in this department', 'text'), f('active', 'Queue is on', 'bool')]
 };
 
+function Mailboxes() {
+  const me = useMe(), s = useApi('/mail/accounts'), queues = useApi('/r/queues?limit=100');
+  const edit = b => ask({ title: b ? 'Mailbox' : 'Connect a mailbox', wide: true, yes: 'Save', intro: 'Use the server names and password your web host gives for this address.',
+    fields: [f('name', 'Name', 'text', { req: 1, hint: 'Shown as the sender, for example Bookings' }), f('address', 'Email address', 'text', { req: 1 }),
+      f('smtp_host', 'Outgoing server (SMTP)'), f('smtp_port', 'Outgoing port', 'number'), f('imap_host', 'Incoming server (IMAP)'), f('imap_port', 'Incoming port', 'number'),
+      f('user', 'User name', 'text', { hint: 'Leave empty to use the email address' }), f('password', 'Password', 'password', { hint: b?.has_password ? 'Leave empty to keep the saved one' : undefined }),
+      f('signature', 'Signature', 'area'), f('queue_id', 'Queue', 'select', { none: 'By the queue rules', o: (queues.data?.rows || []).map(q => [q.id, q.name]) }),
+      f('enquiries', 'Open an enquiry when a new person writes', 'bool', { hint: 'Never for a mailbox that only named people read' }),
+      f('members', 'Only these people may read it', 'checks', { o: me.users.filter(u => u.active).map(u => [u.id, u.name]), hint: 'Nobody ticked: everyone with inbox access' })],
+    value: b || { smtp_port: 587, imap_port: 993, members: [], enquiries: true },
+    submit: v => (b ? put(`/mail/accounts/${b.id}`, v) : post('/mail/accounts', v)) }).then(r => r && s.reload());
+  return <Card title="Mailboxes" action={<Btn sm icon={Plus} onClick={() => edit()}>Connect a mailbox</Btn>}>
+    <p className="mute">{t('Your main email connection stays under Settings, Integrations. Add other addresses here.')}</p>
+    <Load s={s}>{l => (l.length ? <ul className="simple">{l.map(b => <li key={b.id}><span><b>{b.name}</b> <Badge tone={b.last_error ? 'bad' : b.live ? 'good' : 'warn'}>{t(b.last_error ? 'Problem' : b.live ? 'Connected' : 'Not connected')}</Badge><small>{b.address} · {b.members.length ? `${t('Only')} ${b.members.map(id => me.users.find(u => u.id === id)?.name).filter(Boolean).join(', ')}` : t('Everyone with inbox access')}{b.last_error ? ` · ${b.last_error}` : ''}</small></span>
+      <span className="acts"><Btn sm onClick={() => edit(b)}>Change</Btn>{b.live && <Btn sm onClick={() => run(() => post(`/mail/accounts/${b.id}/test`), 'The mailbox answers').then(s.reload)}>Test connection</Btn>}{b.live && <Btn sm onClick={async () => { if (await confirm(`${t('Disconnect')} ${b.address}?`, 'Mail already here stays, readable by the same people.', 'Disconnect') && await run(() => del(`/mail/accounts/${b.id}`))) s.reload(); }}>Disconnect</Btn>}</span></li>)}</ul> : <Empty>No other mailboxes yet</Empty>)}</Load>
+  </Card>;
+}
+
 const DAYS = [[0, 'Sunday'], [1, 'Monday'], [2, 'Tuesday'], [3, 'Wednesday'], [4, 'Thursday'], [5, 'Friday'], [6, 'Saturday']];
 export function DeskSettings({ Section }) {
-  return <><Records e="queues" title="Queues" />
+  const me = useMe();
+  return <>{me.admin && <Mailboxes />}<Records e="queues" title="Queues" />
     <Section k="support" title="Opening hours and reply times" about="Used for reply deadlines and for the answer sent when the office is closed. Add holidays under Attendance." fields={[
       f('hours', 'Opening hours', 'obj', { cols: [f('from', 'Opens', 'time'), f('to', 'Closes', 'time'), f('closed_days', 'Closed on', 'checks', { o: DAYS })] }),
       f('away', 'When the office is closed', 'obj', { cols: [f('enabled', 'Answer by itself', 'bool'), f('text', 'Message', 'area')] }),

@@ -409,6 +409,14 @@ const MORE = {
   'you': ['आप', 'আপনি', 'usted', 'vous', 'तपाईं'],
   'Write a message': ['संदेश लिखें', 'বার্তা লিখুন', 'Escriba un mensaje', 'Écrivez un message', 'सन्देश लेख्नुहोस्'],
   'Messages': ['संदेश', 'বার্তা', 'Mensajes', 'Messages', 'सन्देशहरू'],
+  'Show formatting': ['फ़ॉर्मेटिंग दिखाएँ', 'ফরম্যাটিং দেখুন', 'Ver formato', 'Afficher la mise en forme', 'ढाँचा देखाउनुहोस्'],
+  'Hide formatting': ['फ़ॉर्मेटिंग छिपाएँ', 'ফরম্যাটিং লুকান', 'Ocultar formato', 'Masquer la mise en forme', 'ढाँचा लुकाउनुहोस्'],
+  'Original email': ['मूल ईमेल', 'মূল ইমেইল', 'Correo original', 'E-mail d’origine', 'मूल इमेल'],
+  'Mailbox': ['मेलबॉक्स', 'মেইলবক্স', 'Buzón', 'Boîte mail', 'मेलबक्स'],
+  'All mailboxes': ['सभी मेलबॉक्स', 'সব মেইলবক্স', 'Todos los buzones', 'Toutes les boîtes mail', 'सबै मेलबक्स'],
+  'Main mailbox': ['मुख्य मेलबॉक्स', 'প্রধান মেইলবক্স', 'Buzón principal', 'Boîte principale', 'मुख्य मेलबक्स'],
+  'From mailbox': ['इस मेलबॉक्स से', 'যে মেইলবক্স থেকে', 'Desde el buzón', 'Depuis la boîte', 'यो मेलबक्सबाट'],
+  'To': ['प्रति', 'প্রতি', 'Para', 'À', 'प्रति'],
 };
 for (const [k, [hi, bn, es, fr, ne]] of Object.entries(MORE)) { T[k] ||= [hi, bn, es, fr]; NE[k] ||= ne; }
 export const setLang = l => { lang = l || 'en'; document.documentElement.lang = lang; };

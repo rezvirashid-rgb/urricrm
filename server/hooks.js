@@ -1,7 +1,7 @@
 // Rules for records that go through the generic endpoints and are not covered by a business module.
 import { get, insert, update, row, rows, val, run, now, setting, localDate, addDays, nextNumber, minutesFromNow } from './db.js';
 import { hook } from './crud.js';
-import { activity, audit, notify, bad, forbidden, isAdmin, can, endAllSessions, usersWithRole, canSee, withinLimit } from './core.js';
+import { activity, audit, notify, bad, forbidden, isAdmin, can, endAllSessions, usersWithRole, canSee, withinLimit, mayReadBox } from './core.js';
 import { hashPassword, token, digits } from './crypto.js';
 import { requestApproval, onDecision } from './approvals.js';
 import { emit } from './events.js';
@@ -118,6 +118,7 @@ export function canOpen(u, d) {
   if (d.restricted_roles?.length && !d.restricted_roles.includes(u.role_id)) return false;
   if (['queries', 'customers', 'bookings', 'itineraries', 'quotes', 'agents'].includes(d.entity_type)) return canSee(u, d.entity_type, d.entity_id);
   if (d.entity_type === 'chat_rooms') return fileOfRoom(u, d.entity_id);
+  if (d.entity_type === 'mail') return canSee(u, 'conversations', d.entity_id);
   if (d.entity_type === 'albums') { const a = get('albums', d.entity_id); return !!a && (a.departure_id ? can(u, 'departures') || can(u, 'bookings') : canSee(u, 'bookings', a.booking_id)); }
   if (d.entity_type === 'claims') { const c = get('claims', d.entity_id); return !!c && can(u, 'feedback') && canSee(u, 'bookings', c.booking_id); }
   if (d.entity_type === 'travellers') { const t = get('travellers', d.entity_id); return !!t && canSee(u, 'customers', t.customer_id); }
@@ -139,7 +140,10 @@ hook('triggers', { beforeDelete(t) { if (t.system) throw bad('Built-in messages 
 hook('workflows', { beforeCreate: d => ({ conditions: [], actions: [], delay_minutes: 0, ...d, runs: 0 }) });
 hook('report_defs', { beforeCreate: (d, req) => ({ ...d, user_id: req.user.id }), afterList(list, req) { const ok = list.filter(r => r.shared || r.user_id === req.user.id || isAdmin(req.user)); list.splice(0, list.length, ...ok); } });
 hook('report_schedules', { beforeCreate: (d, req) => ({ hour: 8, frequency: 'weekly', format: 'xlsx', recipients: [], params: {}, ...d, user_id: req.user.id }), beforeUpdate(d) { delete d.user_id; return d; } });
-hook('conversations', { beforeUpdate(d, old) { if (d.priority && !['urgent', 'high', 'normal', 'low'].includes(d.priority)) throw bad('Choose a priority'); if (d.status === 'closed') Object.assign(d, { waiting_since: null, reply_due_at: null, reply_late: false }); if (d.assigned_to && d.assigned_to !== old.assigned_to) notify(d.assigned_to, 'message', `Conversation assigned to you: ${old.name || old.address}`, old.last_message || '', `/inbox?c=${old.id}`); return d; } });
+// A mailbox of the email desk is changed where its password and readers are, not as a plain number.
+const deskBox = a => { if (row('mail_accounts', 'WHERE account_id=?', a.id)) throw bad('Change this mailbox under Settings, Support desk'); };
+hook('channel_accounts', { beforeUpdate(d, old) { deskBox(old); }, beforeDelete(a) { deskBox(a); } });
+hook('conversations', { beforeUpdate(d, old) { if (d.priority && !['urgent', 'high', 'normal', 'low'].includes(d.priority)) throw bad('Choose a priority'); if (d.account_id !== undefined && Number(d.account_id || 0) !== Number(old.account_id || 0)) throw bad('Mail stays in the mailbox it arrived in'); if (d.assigned_to && !mayReadBox(Number(d.assigned_to), old.account_id)) throw bad('That person does not use this mailbox'); if (d.status === 'closed') Object.assign(d, { waiting_since: null, reply_due_at: null, reply_late: false }); if (d.assigned_to && d.assigned_to !== old.assigned_to) notify(d.assigned_to, 'message', `Conversation assigned to you: ${old.name || old.address}`, old.last_message || '', `/inbox?c=${old.id}`); return d; } });
 hook('vehicles', { beforeDelete(v) { if (val('SELECT COUNT(*) FROM allocations WHERE vehicle_id=?', v.id)) throw bad('This vehicle is used on trips. Mark it inactive instead.'); } });
 hook('drivers', { beforeCreate: d => ({ ...d, mobile: normPhone(d.mobile) }), beforeDelete(v) { if (val('SELECT COUNT(*) FROM allocations WHERE driver_id=?', v.id)) throw bad('This driver is used on trips. Mark them inactive instead.'); } });
 hook('hotel_rates', { beforeCreate(d) { checkRate(d); return { kind: 'season', currency: setting('company').base_currency, meal_plan: 'CP', ...d }; }, beforeUpdate(d, old) { checkRate({ ...old, ...d }); return d; } });

@@ -1,6 +1,6 @@
 // Queues, opening hours and reply deadlines: who answers a message, and by when.
 import { get, rows, row, update, val, now, minutesFromNow, setting, localDate, clock } from '../db.js';
-import { notify, broadcast, featureOn, presenceOf, can, managersOf, usersWithRole } from '../core.js';
+import { boxMembers, mayReadBox, notify, broadcast, featureOn, presenceOf, can, managersOf, usersWithRole } from '../core.js';
 import { sendMessage } from '../comms.js';
 import { identify, personOf, tripOf } from './contacts.js';
 
@@ -35,9 +35,9 @@ export function membersOf(queue) {
 }
 export const withRole = u => ({ ...u, role: get('roles', u.role_id) || { permissions: {}, visibility: 'own', hidden_fields: [] } });
 // The free member with the fewest people waiting on them.
-export function freeMember(queue) {
+export function freeMember(queue, box) {
   const load = u => ['conversations', 'chat_rooms'].reduce((n, t) => n + val(`SELECT COUNT(*) FROM ${t} WHERE assigned_to=? AND status<>'closed' AND waiting_since IS NOT NULL`, u.id), 0);
-  return membersOf(queue).filter(u => presenceOf(u) === 'online').map(u => [load(u), u.id]).sort((a, b) => a[0] - b[0] || a[1] - b[1])[0]?.[1] || null;
+  return membersOf(queue).filter(u => presenceOf(u) === 'online' && mayReadBox(u.id, box)).map(u => [load(u), u.id]).sort((a, b) => a[0] - b[0] || a[1] - b[1])[0]?.[1] || null;
 }
 
 // The words to send when the office is closed: once a night, not once for each message.
@@ -50,7 +50,7 @@ function away(conv) {
   const body = awayText(conv);
   if (!body) return;
   update('conversations', conv.id, { away_at: now() });
-  sendMessage({ channel: conv.channel, to: conv.address, subject: conv.channel === 'email' ? 'We have your message' : undefined, body, links: { customer_id: conv.customer_id, supplier_id: conv.supplier_id }, quiet: true });
+  sendMessage({ channel: conv.channel, to: conv.address, conversation_id: conv.id, subject: conv.channel === 'email' ? 'We have your message' : undefined, body, links: { customer_id: conv.customer_id, supplier_id: conv.supplier_id }, quiet: true });
 }
 
 // How urgent a new message is, by when to answer and who should. The same rules for a conversation and a chat room.
@@ -63,7 +63,7 @@ export function triage(row, { kind, language, branch_id, channel, text, onTrip }
   const queue = (row.queue_id && get('queues', row.queue_id)) || pickQueue({ kind, channel, text, language: languageOf(text, language), branch_id });
   if (queue) {
     patch.queue_id = queue.id;
-    if (!row.assigned_to) { const id = freeMember(queue); if (id) patch.assigned_to = id; }
+    if (!row.assigned_to) { const id = freeMember(queue, row.account_id); if (id) patch.assigned_to = id; }
   }
   return { patch, queue };
 }
@@ -78,7 +78,7 @@ export function onInbound(conv, text) {
   Object.assign(patch, t.patch);
   const queue = t.queue;
   const u = update('conversations', conv.id, patch);
-  if (patch.assigned_to) notify(patch.assigned_to, 'message', `${queue.name}: ${u.name || u.address}`, text.slice(0, 120), `/inbox?c=${u.id}`);
+  if (patch.assigned_to) notify(patch.assigned_to, 'message', `${queue.name}: ${u.name || u.address}`, boxMembers(u.account_id).length ? '' : text.slice(0, 120), `/inbox?c=${u.id}`);
   if (!/^\s*(stop|unsubscribe)/i.test(text)) away(u);
   return u;
 }
@@ -95,16 +95,16 @@ export function sweep() {
   if (!featureOn('support')) return;
   for (const [table, name, link, text, changed] of WAITING) {
     for (const c of rows(table, "WHERE assigned_to IS NULL AND queue_id IS NOT NULL AND waiting_since IS NOT NULL AND status<>'closed' ORDER BY reply_due_at LIMIT 50")) {
-      const queue = get('queues', c.queue_id), id = queue && freeMember(queue);
+      const queue = get('queues', c.queue_id), id = queue && freeMember(queue, c.account_id);
       if (!id) continue;
       update(table, c.id, { assigned_to: id });
-      notify(id, 'message', `${queue.name}: ${name(c)} is waiting`, text(c), link(c));
+      notify(id, 'message', `${queue.name}: ${name(c)} is waiting`, boxMembers(c.account_id).length ? '' : text(c), link(c));
       changed(c);
     }
     for (const c of rows(table, "WHERE waiting_since IS NOT NULL AND status<>'closed' AND (reply_late IS NULL OR reply_late=0) AND reply_due_at<=? LIMIT 100", now())) {
       update(table, c.id, { reply_late: true });
       const to = c.assigned_to ? [c.assigned_to, ...managersOf(c.assigned_to)] : usersWithRole('Support', 'Branch Manager');
-      notify(to, 'message', `Reply overdue: ${name(c)}`, text(c), link(c));
+      notify(to.filter(u => mayReadBox(u, c.account_id)), 'message', `Reply overdue: ${name(c)}`, boxMembers(c.account_id).length ? '' : text(c), link(c));
       changed(c);
     }
   }

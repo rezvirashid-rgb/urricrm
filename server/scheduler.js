@@ -18,8 +18,7 @@ import { watchReady } from './readiness.js';
 import { watchPassports } from './passports.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ImapFlow } from 'imapflow';
-import { simpleParser } from 'mailparser';
+import { pollMail } from './support/mail.js';
 import { conn, clock, all, get, rows, row, val, run, update, insert, now, setting, localDate, addDays, daysBetween, minutesFromNow, onceOnly, setSetting } from './db.js';
 import { backupDir, uploadDir, ctx } from './tenant.js';
 import { SAAS } from './config.js';
@@ -177,7 +176,7 @@ export const steps = {
   },
   async backup() { const s = setting('security'); if (hour() >= (s.backup_hour ?? 2) && !fs.existsSync(path.join(backupDir(), `urri-${localDate()}.db`))) { backupNow(); audit(null, 'backup', 'settings', null, 'Daily backup made'); } },
   support() { sweep(); },
-  async inbox() { if (live('email') && cfg('email').imap_host) await pollInbox(); },
+  async inbox() { await pollMail(); },
   cleanup() { if (!onceOnly(`cleanup:${localDate()}`)) return; run("DELETE FROM jobs WHERE status='done' AND created_at<?", ago(30 * 1440)); run('DELETE FROM otps WHERE expires_at<?', now()); run('DELETE FROM notifications WHERE created_at<?', ago(120 * 1440)); run('DELETE FROM sessions WHERE ended_at<?', ago(180 * 1440)); run('DELETE FROM daily_flags WHERE created_at<?', ago(400 * 1440)); }
 };
 
@@ -206,30 +205,6 @@ export function backupFiles(keep) {
   for (const f of live) if (!have.has(f)) { fs.copyFileSync(path.join(from, f), path.join(to, f)); fs.chmodSync(path.join(to, f), 0o600); }
   for (const f of have) { if (live.has(f)) { delete gone[f]; continue; } gone[f] ||= localDate(); if (daysBetween(gone[f], localDate()) > keep) { fs.rmSync(path.join(to, f)); delete gone[f]; } }
   fs.writeFileSync(note, JSON.stringify(gone), { mode: 0o600 });
-}
-export async function pollInbox() {
-  await outside(cfg('email').imap_host);
-  const c = cfg('email'), client = new ImapFlow({ host: c.imap_host, port: Number(c.imap_port) || 993, secure: Number(c.imap_port || 993) === 993, auth: { user: c.imap_user || c.smtp_user, pass: c.imap_pass || c.smtp_pass }, logger: false });
-  await client.connect();
-  let n = 0;
-  try {
-    const lock = await client.getMailboxLock('INBOX');
-    try {
-      const last = Number(val("SELECT value FROM settings WHERE key='imap_uid'")) || 0;
-      if (!last) { setSetting('imap_uid', Math.max(1, (client.mailbox.uidNext || 1) - 1)); return 0; } // start from now: old mail is not imported
-      let max = last;
-      for await (const m of client.fetch(`${last + 1}:*`, { uid: true, source: true }, { uid: true })) {
-        if (m.uid <= last) continue;
-        max = Math.max(max, m.uid);
-        let p; try { p = await simpleParser(m.source); } catch (e) { console.error(`Email ${m.uid} could not be read:`, e.message); continue; } // one bad email must not block the rest
-        const from = p.from?.value?.[0];
-        if (!from?.address || from.address.toLowerCase() === (c.from_email || c.smtp_user).toLowerCase() || p.headers.get('auto-submitted') === 'auto-replied') continue;
-        await receiveMessage({ channel: 'email', from: from.address, name: from.name || from.address.split('@')[0], subject: p.subject || '(no subject)', body: p.text || '', provider_id: p.messageId }); n++;
-      }
-      setSetting('imap_uid', max);
-    } finally { lock.release(); }
-  } finally { await client.logout().catch(() => {}); }
-  return n;
 }
 // One round of all the automatic work for the current agency.
 export async function tick(only) {
