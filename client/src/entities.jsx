@@ -8,7 +8,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, Download, Trash2 } from 'lucide-react';
 import { useApi, useMe, qs, post, put, del, run, get, t, money, date, dateTime, range, num, list, human, dayMonth } from './lib.jsx';
 import { SERVICE_TYPES, MEAL_PLANS } from 'shared/constants.js';
-import { f, ask, open, confirm, Btn, Table, Pager, SearchBox, Pick, Badge, Load, Modal, Form, Person, Stage, Stars, cash, Loading } from './ui.jsx';
+import { f, ask, open, confirm, Btn, Table, Pager, SearchBox, Pick, Badge, Load, Modal, Form, Person, Stage, Stars, cash, Loading, Field } from './ui.jsx';
 
 const SERVICE = Object.fromEntries(SERVICE_TYPES), localDate = () => new Date().toISOString().slice(0, 10);
 export const YES = [[true, 'Yes'], [false, 'No']];
@@ -92,22 +92,35 @@ export async function editRecord(e, value, { fields, title, fixed = {}, wide } =
 }
 export async function removeRecord(e, r) { if (await confirm('Delete this record?', 'This cannot be undone.', 'Delete', true)) return run(() => del(`/r/${e}/${r.id}`), 'Deleted'); }
 
+const BulkBar = lazy(() => import('./bulk.jsx'));
+// A cell that changes its record as soon as it is chosen.
+function Quick({ e, r, field, changed }) {
+  const k = field.k, v = k.startsWith('custom.') ? r.custom?.[k.slice(7)] : r[k];
+  return <Field f={{ ...field, l: '', al: field.l, hint: undefined, req: 0, pick: undefined, show: undefined }} value={v ?? ''} onChange={x => import('./bulk.jsx').then(m => m.apply(e, [r], k, x === '' ? null : x, changed))} />;
+}
 const ViewMenu = lazy(() => import('./viewparts.jsx').then(m => ({ default: m.ViewMenu }))), ViewBody = lazy(() => import('./viewparts.jsx').then(m => ({ default: m.ViewBody })));
 export function Records({ e, filter = {}, fixed, title, tools, action, onOpen, limit = 25, live, columns, fields, empty, onChange, noSearch, rowClass, quiet }) {
   const d = E[e], me = useMe(), nav = useNavigate(), [q, setQ] = useState(''), [page, setPage] = useState(1), [sort, setSort] = useState(''), [fl, setFl] = useState({});
   // saved views belong to the full lists, not to the small tables inside another record
   const full = !quiet && !columns && !noSearch, v = useView(full ? e : null), view = full ? v.view : {};
-  const apply = c => { setQ(c.q || ''); setFl(c.filters || {}); setSort(c.sort || ''); setPage(1); };
+  const apply = c => { setPicked(new Map()); setQ(c.q || ''); setFl(c.filters || {}); setSort(c.sort || ''); setPage(1); };
   useEffect(() => { if (v.saved) apply(v.saved.content); }, [v.saved?.id]); // eslint-disable-line
   const wide = view.as === 'board' || view.as === 'calendar';
   const s = useApi(`/r/${e}${qs({ q, page: wide ? 1 : page, limit: wide ? 500 : limit, sort, f: { ...(d.base || {}), ...fl, ...filter } })}`, { on: live }), form = seen(fields || d.fields || [], me);
   const changed = () => { s.reload(); onChange?.(); if (d.me) window.dispatchEvent(new Event('me-changed')); };
   const canNew = !d.noNew && (d.anyNew || me.can(d.mod, 'create')), canEdit = !d.noEdit && form.length > 0 && me.can(d.mod, 'edit'), canDel = !d.noEdit && !['invoices', 'payments'].includes(e) && me.can(d.mod, 'delete');
+  // ticked rows are kept with their values while the person moves between pages
+  const [picked, setPicked] = useState(() => new Map()), [inline, setInline] = useState(false);
+  // a record edited on its own page can still say which fields may be changed for many at once
+  const bulkForm = d.bulk ? seen(d.bulk(me), me) : canEdit ? form : [], canChange = bulkForm.length > 0 && me.can(d.mod, 'edit') && (canEdit || !!d.bulk);
+  const many = full && !wide && (canChange || canDel), sel = [...picked.keys()];
   const edit = r => { if (onOpen) return onOpen(r); if (canEdit) return editRecord(e, r, { fields: form }).then(x => x && changed()); };
-  const every = allColumns((columns || d.cols).filter(c => !(c[3]?.sees && !me.sees(c[3].sees))), me, e), cols = chosen(every, view);
+  const every = allColumns((columns || d.cols).filter(c => !(c[3]?.sees && !me.sees(c[3].sees))), me, e), shown = chosen(every, view);
+  const cols = inline ? shown.map(c => { const field = canChange && bulkForm.find(x => x.k === c[0] && ['select', 'bool', 'date'].includes(x.t)); return field ? [c[0], c[1], r => <Quick e={e} r={r} field={field} changed={changed} />, c[3]] : c; }) : shown;
   return <div className={quiet ? '' : 'card flush'}>
-    <div className="tool">{title && <h2 style={{ marginRight: 'auto' }}>{t(title)}</h2>}{!noSearch && <SearchBox value={q} onChange={v => { setQ(v); setPage(1); }} />}{(d.filters || []).filter(x => !(x[0] in filter)).map(([k, l, o, ref]) => (ref ? <RefFilter key={k} k={k} l={l} from={ref} v={fl[k]} set={v => { setFl({ ...fl, [k]: v }); setPage(1); }} /> : <Pick key={k} label={l} options={o} value={fl[k]} onChange={v => { setFl({ ...fl, [k]: v }); setPage(1); }} />))}<span style={{ marginLeft: 'auto' }} className="acts">{full && <Suspense fallback={null}><ViewMenu e={e} v={v} columns={every} fields={form} state={{ q, sort, filters: fl }} apply={apply} /></Suspense>}{tools?.(changed)}{me.can(d.mod, 'export') && <Btn sm icon={Download} title="Export to Excel" href={`/api/export/${e}${qs({ f: { ...fl, ...filter }, q })}`} />}{canNew && <Btn sm kind="primary" icon={Plus} onClick={() => editRecord(e, null, { fields: form, fixed: { ...plain(filter), ...fixed } }).then(x => x && changed())}>{`${t('Add')} ${t(d.one)}`}</Btn>}</span></div>
-    <Load s={s}>{x => <>{wide || view.group ? <Suspense fallback={<Loading />}><ViewBody view={view} cols={cols} rows={x.rows} sort={sort} setSort={setSort} link={d.link} rowClass={rowClass} onRow={d.link ? r => nav(d.link(r)) : onOpen || canEdit ? edit : undefined} empty={empty} action={action || canDel ? r => <span className="acts" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>{action?.(r, changed)}{canDel && <Btn sm kind="quiet" icon={Trash2} title="Delete" onClick={() => removeRecord(e, r).then(z => z && changed())} />}</span> : null} /></Suspense> : <Table cols={cols} rows={x.rows} sort={sort} setSort={setSort} link={d.link} rowClass={rowClass} onRow={d.link ? r => nav(d.link(r)) : onOpen || canEdit ? edit : undefined} empty={empty} action={action || canDel ? r => <span className="acts" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>{action?.(r, changed)}{canDel && <Btn sm kind="quiet" icon={Trash2} title="Delete" onClick={() => removeRecord(e, r).then(z => z && changed())} />}</span> : null} />}{!wide && <Pager page={page} total={x.total} limit={limit} go={setPage} />}</>}</Load>
+    <div className="tool">{title && <h2 style={{ marginRight: 'auto' }}>{t(title)}</h2>}{!noSearch && <SearchBox value={q} onChange={v => { setQ(v); setPage(1); setPicked(new Map()); }} />}{(d.filters || []).filter(x => !(x[0] in filter)).map(([k, l, o, ref]) => (ref ? <RefFilter key={k} k={k} l={l} from={ref} v={fl[k]} set={v => { setFl({ ...fl, [k]: v }); setPage(1); setPicked(new Map()); }} /> : <Pick key={k} label={l} options={o} value={fl[k]} onChange={v => { setFl({ ...fl, [k]: v }); setPage(1); setPicked(new Map()); }} />))}<span style={{ marginLeft: 'auto' }} className="acts">{full && <Suspense fallback={null}><ViewMenu e={e} v={v} columns={every} fields={form} state={{ q, sort, filters: fl }} apply={apply} /></Suspense>}{full && !wide && canChange && bulkForm.some(x => ['select', 'bool', 'date'].includes(x.t) && cols.some(c => c[0] === x.k)) && <Btn sm kind={inline ? 'primary' : undefined} aria-pressed={inline} onClick={() => setInline(!inline)}>{inline ? 'Done editing' : 'Edit in list'}</Btn>}{tools?.(changed)}{me.can(d.mod, 'export') && <Btn sm icon={Download} title="Export to Excel" href={`/api/export/${e}${qs({ f: { ...fl, ...filter }, q })}`} />}{canNew && <Btn sm kind="primary" icon={Plus} onClick={() => editRecord(e, null, { fields: form, fixed: { ...plain(filter), ...fixed } }).then(x => x && changed())}>{`${t('Add')} ${t(d.one)}`}</Btn>}</span></div>
+    {picked.size > 0 && <Suspense fallback={null}><BulkBar e={e} rows={[...picked.values()]} fields={bulkForm} canEdit={canChange} canDel={canDel} changed={changed} clear={() => setPicked(new Map())} /></Suspense>}
+    <Load s={s}>{x => { const setSel = ids => setPicked(new Map(ids.slice(0, 200).map(id => [id, x.rows.find(r => r.id === id) || picked.get(id)]))); const pick = many ? { sel, setSel } : {}; return <>{wide || view.group ? <Suspense fallback={<Loading />}><ViewBody {...pick} view={view} cols={cols} rows={x.rows} sort={sort} setSort={setSort} link={d.link} rowClass={rowClass} onRow={d.link ? r => nav(d.link(r)) : onOpen || canEdit ? edit : undefined} empty={empty} action={action || canDel ? r => <span className="acts" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>{action?.(r, changed)}{canDel && <Btn sm kind="quiet" icon={Trash2} title="Delete" onClick={() => removeRecord(e, r).then(z => z && changed())} />}</span> : null} /></Suspense> : <Table {...pick} cols={cols} rows={x.rows} sort={sort} setSort={setSort} link={d.link} rowClass={rowClass} onRow={d.link ? r => nav(d.link(r)) : onOpen || canEdit ? edit : undefined} empty={empty} action={action || canDel ? r => <span className="acts" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>{action?.(r, changed)}{canDel && <Btn sm kind="quiet" icon={Trash2} title="Delete" onClick={() => removeRecord(e, r).then(z => z && changed())} />}</span> : null} />}{!wide && <Pager page={page} total={x.total} limit={limit} go={setPage} />}</>; }}</Load>
   </div>;
 }
 const plain = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => typeof v !== 'object'));

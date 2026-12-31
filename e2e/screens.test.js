@@ -11,7 +11,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { boot, PASSWORD } from '../tests/helper.js';
 
 const SIZES = (process.env.E2E_SIZES || '360x740,768x1024,1280x800').split(',').map(x => x.split('x').map(Number));
-const PAGES = ['/', '/inbox', '/queries', '/customers', '/quotes', '/bookings', '/bookings/1', '/sale', '/finance', '/itineraries', '/departures', '/hotels', '/suppliers', '/tasks', '/reports', '/settings', '/help'];
+const PAGES = ['/', '/lists', '/inbox', '/queries', '/customers', '/quotes', '/bookings', '/bookings/1', '/sale', '/finance', '/itineraries', '/departures', '/hotels', '/suppliers', '/tasks', '/reports', '/settings', '/help'];
 const FILE = path.join(import.meta.dirname, 'baseline.json'), update = !!process.env.E2E_UPDATE;
 const base = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : {}, found = {};
 
@@ -68,4 +68,15 @@ test('the first load of the staff app stays small', async () => {
   await x.page.goto(s.url, { waitUntil: 'networkidle' }); await Promise.all(seen); await x.context.close();
   found.firstLoadKB = Math.round(bytes / 1024);
   if (!update) assert.ok(found.firstLoadKB <= (base.firstLoadKB || 999) + 5, `first load grew to ${found.firstLoadKB} KB`);
+});
+
+test('several records are changed at once, and the change can be undone', async () => {
+  const x = await open([1280, 800]), { page } = x, types = async () => (await (await x.context.request.get(`${s.url}/api/r/customers?limit=2`)).json()).rows.map(r => r.type);
+  await page.goto(`${s.url}/customers`); const was = await types(), box = page.getByRole('checkbox', { name: 'Select', exact: true });
+  await box.nth(0).check(); await box.nth(1).check();
+  await page.getByRole('button', { name: 'Change', exact: true }).click(); const d = page.getByRole('dialog');
+  await d.getByLabel('Field').selectOption('type'); await d.getByLabel('Type').selectOption('corporate'); await d.getByRole('button', { name: 'Change', exact: true }).click();
+  await page.getByRole('button', { name: 'Undo' }).waitFor(); assert.deepEqual(await types(), ['corporate', 'corporate']);
+  await page.getByRole('button', { name: 'Undo' }).click(); await page.getByText('Put back').waitFor(); assert.deepEqual(await types(), was);
+  assert.deepEqual(x.errors, []); await x.context.close();
 });

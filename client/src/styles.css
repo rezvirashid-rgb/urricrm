@@ -148,3 +148,6 @@ td .btn+.btn{margin-left:6px}
 /* Text size chosen under My profile. The pages grow; the menu and bars keep their size. */
 [data-text=large] .content,[data-text=large] .modal{zoom:1.12}[data-text=larger] .content,[data-text=larger] .modal{zoom:1.25}
 .pinbtn{display:flex;align-items:center;gap:10px;background:none;border:0;color:inherit;font:inherit;padding:8px 12px;margin-top:8px;opacity:.75;cursor:pointer;text-align:left}.pinbtn:hover{opacity:1}
+
+/* Ticked rows, and choices changed in the list. */
+.bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px;background:var(--tint);border-bottom:1px solid var(--line)}td .fl{margin:0;min-width:120px}
