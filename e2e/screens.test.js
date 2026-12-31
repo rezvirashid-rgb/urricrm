@@ -11,7 +11,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { boot, PASSWORD } from '../tests/helper.js';
 
 const SIZES = (process.env.E2E_SIZES || '360x740,768x1024,1280x800').split(',').map(x => x.split('x').map(Number));
-const PAGES = ['/', '/lists', '/documents/design/1', '/inbox', '/queries', '/customers', '/quotes', '/bookings', '/bookings/1', '/sale', '/finance', '/itineraries', '/departures', '/hotels', '/suppliers', '/tasks', '/reports', '/settings', '/help'];
+const PAGES = ['/', '/lists', '/automation', '/documents/design/1', '/inbox', '/queries', '/customers', '/quotes', '/bookings', '/bookings/1', '/sale', '/finance', '/itineraries', '/departures', '/hotels', '/suppliers', '/tasks', '/reports', '/settings', '/help'];
 const FILE = path.join(import.meta.dirname, 'baseline.json'), update = !!process.env.E2E_UPDATE;
 const base = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : {}, found = {};
 
@@ -79,4 +79,13 @@ test('several records are changed at once, and the change can be undone', async 
   await page.getByRole('button', { name: 'Undo' }).waitFor(); assert.deepEqual(await types(), ['corporate', 'corporate']);
   await page.getByRole('button', { name: 'Undo' }).click(); await page.getByText('Put back').waitFor(); assert.deepEqual(await types(), was);
   assert.deepEqual(x.errors, []); await x.context.close();
+});
+
+test('the workflow designer opens, reorders steps and runs a test', async () => {
+  const x = await open([1280, 800]), { page } = x;
+  await page.goto(`${s.url}/automation`); await page.getByRole('button', { name: 'New workflow' }).click(); const d = page.getByRole('dialog');
+  await d.getByRole('button', { name: 'Add step' }).click(); await d.getByLabel('Action 2').selectOption('notify'); await d.getByRole('button', { name: 'Move up: 2' }).click();
+  assert.equal(await d.getByLabel('Action 1').inputValue(), 'notify');
+  await d.getByLabel('With query').click(); await d.locator('[role=listbox] button').first().click(); await d.getByRole('button', { name: 'Run test' }).click();
+  await d.getByText('This workflow would run').waitFor(); assert.deepEqual(x.errors, []); await x.context.close();
 });

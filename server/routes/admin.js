@@ -19,7 +19,8 @@ import { offsiteNow } from '../offsite.js';
 import { listKeys, createKey, removeKey, SCOPES, EVENTS } from '../partner.js';
 import { assignQuery, autoAssign } from '../sales.js';
 import { sendMessage, normPhone } from '../comms.js';
-import { runTrigger, test, workflowContext, emit } from '../events.js';
+import { runTrigger, test, workflowContext, emit, dryRun } from '../events.js';
+import { WORKFLOW_FIELDS, WORKFLOW_OPS, WORKFLOW_ACTIONS } from '../../shared/constants.js';
 import { pollMain } from '../support/mail.js';
 import { forget } from '../support/chat.js';
 import { canOpen, tempPassword } from '../hooks.js';
@@ -216,6 +217,16 @@ r.post('/scheduler/run', admin, async (req, res) => { const out = []; for (const
 
 // ── Automation tools ────────────────────────────────────────────
 r.post('/triggers/:id/test', need('workflows', 'edit'), (req, res) => { const t = must(get('triggers', req.params.id), 'Trigger'), id = req.body.booking_id ? fetchVisible(req.user, 'bookings', req.body.booking_id, 'Booking') : null, q = req.body.query_id ? fetchVisible(req.user, 'queries', req.body.query_id, 'Query') : null; if (!id && !q) throw bad('Choose a query or booking to test with'); runTrigger(t, id ? { booking_id: id.id, customer_id: id.customer_id, query_id: id.query_id } : { query_id: q.id, customer_id: q.customer_id }); res.json({ ok: true }); });
+// a draft that has not been saved can be tried too
+r.post('/workflows/dry-run', need('workflows', 'edit'), (req, res) => {
+  const w = req.body.workflow || {}, u = req.user, list = x => (Array.isArray(x) ? x.slice(0, 20).filter(y => y && typeof y === 'object') : []);
+  const conditions = list(w.conditions).map(c => ({ field: String(c.field), op: String(c.op), value: c.value == null ? '' : String(c.value).slice(0, 200) })), actions = list(w.actions);
+  if (conditions.some(c => !WORKFLOW_FIELDS.some(f => f[0] === c.field) || !WORKFLOW_OPS.some(o => o[0] === c.op))) throw bad('Choose a field and a test for every condition');
+  if (actions.some(a => !WORKFLOW_ACTIONS.some(x => x[0] === a.type))) throw bad('Unknown action');
+  const kind = req.body.booking_id ? 'bookings' : 'queries', id = req.body.booking_id || req.body.query_id; if (!id) throw bad('Choose a query or booking to test with');
+  if (!can(u, kind)) throw forbidden(); const rec = fetchVisible(u, kind, id);
+  res.json(dryRun({ name: String(w.name || 'Workflow').slice(0, 100), delay_minutes: w.delay_minutes, conditions, actions }, kind === 'bookings' ? { booking_id: rec.id } : { query_id: rec.id }, hiddenKeys(u)));
+});
 r.post('/workflows/:id/test', need('workflows', 'edit'), (req, res) => { const w = must(get('workflows', req.params.id), 'Workflow'), ctx = req.body.booking_id ? { booking_id: fetchVisible(req.user, 'bookings', req.body.booking_id).id } : { query_id: fetchVisible(req.user, 'queries', req.body.query_id).id }, data = workflowContext(ctx); res.json({ conditions: (w.conditions || []).map(c => ({ ...c, pass: test(c, data) })), would_run: (w.conditions || []).every(c => test(c, data)) }); });
 
 // ── Privacy ─────────────────────────────────────────────────────

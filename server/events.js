@@ -67,6 +67,27 @@ export function test(cond, data) {
     default: return false;
   }
 }
+// Test run: says which conditions pass and what each step would do. It reads only: nothing is sent, saved or assigned.
+const noLinks = s => String(s || '').replace(/https?:\/\/\S+/g, '(link)');
+export function dryRun(w, ctx, hidden = new Set()) {
+  const d = workflowContext(ctx), links = { query_id: d.query?.id, customer_id: d.customer?.id, booking_id: d.booking?.id };
+  const conditions = w.conditions.map(c => { const [obj, key] = c.field.split('.'), v = d[obj]?.[key]; return { ...c, actual: hidden.has(key) ? '(hidden)' : [v].flat().join(', '), missing: !d[obj], pass: test(c, d) }; });
+  const m = mergeContext({ ...ctx, ...links }), say = s => noLinks(fill(s, m)).slice(0, 300);
+  const owner = d.booking?.owner_id || d.query?.assigned_to || d.quote?.owner_id || d.customer?.owner_id;
+  const name = id => (id && get('users', id)?.name) || '';
+  const person = who => name(who === 'owner' || !who ? owner : who === 'manager' ? [managersOf(owner)].flat()[0] : Number(who));
+  const to = ch => { const has = ch === 'email' ? d.customer?.email || d.query?.email : d.customer?.mobile || d.query?.mobile; return has ? { who: d.customer?.name || d.query?.name } : { problem: ch === 'email' ? 'No email address on this record' : 'No mobile number on this record' }; };
+  const steps = w.actions.map(a => {
+    if (a.type === 'create_task') { const who = person(a.assign_to); return { type: a.type, text: say(a.title || w.name), who, hours: Number(a.due_hours) || 24, problem: who ? undefined : 'Nobody to give the task to' }; }
+    if (/^send_/.test(a.type)) { const ch = a.type.slice(5), t = a.template_id && get('templates', a.template_id); return { type: a.type, subject: ch === 'email' ? say(a.subject || t?.subject) : undefined, text: say(a.body || t?.body), ...to(ch), ...(t || a.body ? {} : { problem: 'Choose a template or write the message' }) }; }
+    if (a.type === 'assign') return { type: a.type, who: a.user_id ? name(a.user_id) : '', text: a.user_id ? '' : 'By the assignment rules', problem: d.query ? undefined : 'There is no query to assign' };
+    if (a.type === 'update_stage') return { type: a.type, text: get('pipeline_stages', a.stage_id)?.name || '', problem: d.query ? (get('pipeline_stages', a.stage_id) ? undefined : 'Choose a stage') : 'There is no query to move' };
+    if (a.type === 'add_tag') return { type: a.type, text: String(a.tag || ''), problem: (a.on === 'customer' ? d.customer : d.query) ? undefined : 'There is no record to tag' };
+    if (a.type === 'notify') { const who = person(a.who); return { type: a.type, who, text: say(a.message || w.name), problem: who ? undefined : 'Nobody to notify' }; }
+    return { type: a.type, problem: d.booking ? undefined : 'This needs a booking' };
+  });
+  return { would_run: conditions.every(c => c.pass), delay_minutes: Number(w.delay_minutes) || 0, conditions, steps };
+}
 export function runWorkflow(w, ctx) {
   if (typeof w !== 'object') { w = get('workflows', w); if (!w?.active) return; }
   const d = workflowContext(ctx);
