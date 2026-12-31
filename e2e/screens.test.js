@@ -81,6 +81,24 @@ for (const size of SIZES) {
     assert.deepEqual(bad, []);
   });
 }
+test('with no network the last lists stay readable, without private details, and signing out clears them', async () => {
+  const x = await open([1280, 800]), { page, context } = x;
+  await page.goto(`${s.url}/customers`, { waitUntil: 'networkidle' });
+  const menu = page.getByRole('navigation', { name: 'Main' });
+  await menu.getByRole('link', { name: 'Dashboard' }).click(); await page.waitForLoadState('networkidle');
+  await context.setOffline(true);
+  await menu.getByRole('link', { name: 'Customers' }).click();
+  await page.getByText('You are offline').waitFor(); await page.locator('tbody tr').first().waitFor();
+  assert.ok(await page.locator('tbody tr').count() > 5, 'the list is shown from the device');
+  const kept = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('off:')).map(([, v]) => v).join(''));
+  assert.ok(kept.includes('"mobile"')); assert.doesNotMatch(kept, /passport|id_no|bank_details|"dob"/);
+  await context.setOffline(false);
+  await page.getByRole('button', { name: 'Your account' }).click(); await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: /Sign in/ }).waitFor();
+  assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('off:')).length), 0);
+  assert.deepEqual(x.errors, []); await context.close();
+});
+
 test('the first load of the staff app stays small', async () => {
   const x = await open([360, 740]); let bytes = 0; const seen = [];
   x.page.on('response', r => { if (/\/assets\/.*\.(js|css)$/.test(r.url())) seen.push(r.body().then(b => { bytes += gzipSync(b).length; }).catch(() => {})); });

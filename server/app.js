@@ -48,6 +48,7 @@ import { r as vendors } from './routes/vendors.js';
 import { portals } from './routes/portals.js';
 import { hooksIn } from './routes/webhooks.js';
 import './hooks.js';
+import { once } from './once.js';
 import { webChat } from './support/webchat.js';
 import { cfg, live } from './integrations.js';
 import './events.js';
@@ -86,11 +87,13 @@ export function createApp() {
   app.get('/health', (_req, res) => res.json({ ok: true }));
   if (SAAS) app.use(gate, welcome); // from here on, everything happens inside one agency
   app.use('/webhooks', hooksIn);
-  app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
+  // which build of the screens this server serves, so an open page can offer to reload after an update
+  const build = (() => { try { return /assets\/index-([\w-]+)\.js/.exec(fs.readFileSync(path.join(ROOT, 'dist', 'index.html'), 'utf8'))?.[1]; } catch { return undefined; } })();
+  app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); if (build) res.setHeader('X-Build', build); next(); });
   app.use('/api/v1', partner);
   app.use('/api/auth', open);
   app.use('/api/portal', portals);
-  app.use('/api', requireStaff, stepUp, authed, plan, admin, sales, bookings, sale, money, layouts, lists, presence, docdesign, desk, vendors, journey, liveTrips, growth, afterTrip, packs, comms, support);
+  app.use('/api', requireStaff, stepUp, once, authed, plan, admin, sales, bookings, sale, money, layouts, lists, presence, docdesign, desk, vendors, journey, liveTrips, growth, afterTrip, packs, comms, support);
   app.use('/api/r', crud);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 

@@ -37,13 +37,14 @@ import { checkPassword } from './auth.js';
 import { submitFeedback } from './public.js';
 import { setAllotment } from './bookings.js';
 import { baseUrl } from '../tenant.js';
+import { once } from '../once.js';
 import { esc } from '../html.js';
 
 export const portals = express.Router();
 portals.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store'); if (req.method !== 'GET' && !req.headers['x-requested-with']) throw forbidden('Missing request header'); next(); });
 const brandOf = c => ({ name: c.name, tagline: c.tagline, logo: c.logo, color: c.color, accent: c.accent, highlight: c.highlight, phone: c.phone, email: c.email, whatsapp: c.whatsapp, emergency_phone: c.emergency_phone, powered: poweredBy() });
 portals.get('/brand', (_req, res) => res.json({ ...brandOf(setting('company')), countries: setting('dropdowns').countries }));
-const session = (kind, table) => (req, _res, next) => { const s = readSession(req, kind), p = s && get(table, s.principal_id); if (!p) throw new HttpError(401, 'Please sign in'); req.p = p; req.session = s; next(); };
+const session = (kind, table) => (req, _res, next) => { const s = readSession(req, kind), p = s && get(table, s.principal_id); if (!p) throw new HttpError(401, 'Please sign in'); req.p = p; req.session = s; once(req, _res, next); };
 const logout = kind => (req, res) => { const s = readSession(req, kind); if (s) endSession(s.id); res.clearCookie(COOKIE[kind], { path: '/' }); res.json({ ok: true }); };
 
 // ── Customer ────────────────────────────────────────────────────

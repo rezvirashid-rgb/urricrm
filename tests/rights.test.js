@@ -10,7 +10,7 @@ import { allRoutes } from './routes.js';
 const s = await boot();
 const PUBLIC = ['POST /api/auth/login', 'POST /api/auth/forgot', 'POST /api/auth/reset', 'GET /api/portal/brand', 'POST /api/portal/agent/forgot', 'POST /api/portal/supplier/forgot', 'GET /api/v1/openapi.json'];
 // Things every member of staff may do with their own account, whatever the role.
-const OWN = ['GET /api/auth/confirmed', 'GET /api/auth/me', 'POST /api/auth/2fa/setup', 'PUT /api/auth/profile', 'GET /api/auth/sessions', 'DELETE /api/auth/sessions/:id'];
+const OWN = ['GET /api/auth/confirmed', 'GET /api/auth/me', 'POST /api/auth/2fa/setup', 'PUT /api/auth/profile', 'GET /api/auth/sessions', 'DELETE /api/auth/sessions/:id', 'POST /api/screen-errors'];
 const skip = r => /\/logout$|\/auth\/password$/.test(r.path);
 const name = r => `${r.method} ${r.path}`;
 

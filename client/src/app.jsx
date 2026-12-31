@@ -4,6 +4,7 @@ import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-ro
 import { Pin, Table2, MessagesSquare, Bell, Menu as MenuIcon, Plus, Search, LayoutDashboard, Inbox, KanbanSquare, CheckSquare, Phone, Users, Map, Route as RouteIcon, FileText, Ticket, BedDouble, Bus, Camera, CalendarRange, Plane, Stamp, Handshake, Presentation, Backpack, ShieldCheck, Compass, Star, Banknote, Megaphone, BarChart3, UserCog, MapPin, Workflow, CreditCard, CheckCheck, FolderOpen, Settings as Cog, Building2, ShoppingBag, Globe, Gauge, LifeBuoy } from 'lucide-react';
 import { Me, api, get, post, put, useApi, useEvent, useLive, useMe, setBase, t, ago, qs, run, localDate, onAskAgain } from './lib.jsx';
 import { setLang } from './i18n.js';
+import { report } from './netbar.jsx';
 import { Avatar, Btn, Empty, Loading, Menu, Page, DialogHost, ask, f } from './ui.jsx';
 import { Login, ChangePassword, Setup2fa, ResetPage } from './pages/auth.jsx';
 import { PlanBar, Closed } from './pages/planbar.jsx';
@@ -39,6 +40,7 @@ const NAV = [
 class Guard extends Component {
   state = {};
   static getDerivedStateFromError(e) { return { e }; }
+  componentDidCatch(e) { report(e); }
   componentDidUpdate(p) { if (p.at !== this.props.at && this.state.e) this.setState({ e: null }); }
   render() { return this.state.e ? <Page title="This page could not be shown"><Empty action={<Btn onClick={() => window.location.reload()}>Reload</Btn>}>{String(this.state.e.message)}</Empty></Page> : this.props.children; }
 }

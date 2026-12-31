@@ -1,4 +1,5 @@
 import { money as fmtMoney, shortMoney, group } from '../../shared/money.js';
+import { keep, recall, forgetDevice } from './offline.js';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { t } from './i18n.js';
 import { featureOf } from '../../shared/plans.js';
@@ -16,12 +17,24 @@ if (typeof document !== 'undefined') document.addEventListener('click', async e 
   try { await api('GET', '/auth/confirmed'); } catch { return; }
   const again = document.createElement('a'); again.href = a.getAttribute('href'); again.download = ''; again.dataset.ok = '1'; document.body.append(again); again.click(); again.remove();
 }, true);
+// A save whose answer was lost keeps its one-time key, so pressing Save again cannot record it twice.
+const unsure = new Map(), fresh = () => Array.from(crypto.getRandomValues(new Uint32Array(3)), n => n.toString(36)).join('');
+const signature = (path, body) => path + (body instanceof FormData ? JSON.stringify([...body].map(([k, v]) => [k, v.name ? [v.name, v.size] : v])) : JSON.stringify(body));
+let build;
+function newerBuild(r) { const b = r.headers.get('x-build'); if (!b) return; if (build && build !== b) window.dispatchEvent(new Event('new-build')); build ||= b; }
 export async function api(method, path, body, { background, base = '/api' } = {}) {
-  const form = body instanceof FormData;
-  let r; try { r = await fetch(base + path, { method, headers: { 'X-Requested-With': 'fetch', ...(background ? { 'X-Background': '1' } : {}), ...(body && !form ? { 'Content-Type': 'application/json' } : {}) }, body: form ? body : body ? JSON.stringify(body) : undefined }); } catch { throw new ApiError(t('The server cannot be reached. Check that the CRM is running.'), 0); }
+  const form = body instanceof FormData, sig = method === 'POST' ? signature(base + path, body) : null, key = sig && (unsure.get(sig) || fresh());
+  if (base === '/api' && path === '/auth/logout') forgetDevice();
+  const lost = () => { if (!sig) return false; unsure.set(sig, key); return true; };
+  let r; try { r = await fetch(base + path, { method, headers: { 'X-Requested-With': 'fetch', ...(key ? { 'X-Once': key } : {}), ...(background ? { 'X-Background': '1' } : {}), ...(body && !form ? { 'Content-Type': 'application/json' } : {}) }, body: form ? body : body ? JSON.stringify(body) : undefined }); } catch {
+    const kept = method === 'GET' && base === '/api' && recall(path); if (kept) return kept;
+    throw new ApiError(t(lost() ? 'The connection dropped. Press the button again: it will not be recorded twice.' : 'The server cannot be reached. Check that the CRM is running.'), 0);
+  }
+  newerBuild(r); if (sig) { if ([502, 503, 504].includes(r.status)) lost(); else unsure.delete(sig); }
   const j = await r.json().catch(() => ({}));
   if (r.status === 403 && j.code === 'confirm' && base === '/api' && askAgain && await askAgain()) return api(method, path, body, { background, base });
-  if (!r.ok) { if (r.status === 401 && base === '/api') window.dispatchEvent(new Event('signed-out')); if (r.status === 402 && j.code === 'suspended' && base === '/api') window.dispatchEvent(new Event('me-changed')); if (['change_password', 'setup_2fa'].includes(j.code)) window.dispatchEvent(new CustomEvent('must', { detail: j.code })); throw new ApiError(j.error || 'Something went wrong', r.status, j); }
+  if (!r.ok) { if (r.status === 401 && base === '/api') { forgetDevice(); window.dispatchEvent(new Event('signed-out')); } if (r.status === 402 && j.code === 'suspended' && base === '/api') window.dispatchEvent(new Event('me-changed')); if (['change_password', 'setup_2fa'].includes(j.code)) window.dispatchEvent(new CustomEvent('must', { detail: j.code })); throw new ApiError(j.error || 'Something went wrong', r.status, j); }
+  if (method === 'GET' && base === '/api') keep(path, j);
   return j;
 }
 export const get = (p, o) => api('GET', p, null, o), post = (p, b = {}, o) => api('POST', p, b, o), put = (p, b, o) => api('PUT', p, b, o), del = p => api('DELETE', p);

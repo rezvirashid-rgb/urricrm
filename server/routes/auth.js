@@ -135,6 +135,18 @@ authed.post('/auth/2fa/setup', async (req, res) => {
   const uri = `otpauth://totp/${encodeURIComponent(`${setting('company').name}:${req.user.email}`)}?secret=${secret}&issuer=${encodeURIComponent(setting('company').name)}`;
   res.json({ secret, qr: await QRCode.toDataURL(uri, { margin: 1, width: 220 }) });
 });
+// A screen that broke in someone's browser. Each different fault is told to the administrators once a day.
+authed.post('/screen-errors', (req, res) => {
+  limit(`screen:${req.user.id}`, 20, 3600);
+  const clean = v => String(v || '').replace(/[\w.+-]+@[\w.-]+/g, '(email)').replace(/\d{5,}/g, '(number)').slice(0, 200), message = clean(req.body.message), page = clean(req.body.page);
+  if (!message) return res.json({ ok: true });
+  console.warn(`Screen error on ${page}: ${message}`);
+  if (!row('daily_flags', 'WHERE key=?', `screen:${localDate()}:${message}`)) {
+    insert('daily_flags', { key: `screen:${localDate()}:${message}` });
+    notify(usersWithRole('Super Admin'), 'system', 'A screen showed an error', `${message} (on ${page})`);
+  }
+  res.json({ ok: true });
+});
 authed.post('/auth/2fa/enable', (req, res) => { limit(`2fa:${req.user.id}`, 10, 600); if (!req.user.twofa_secret || !verifyTotp(req.user.twofa_secret, req.body.code)) throw bad('The code is not right. Check the time on your phone.'); update('users', req.user.id, { twofa_enabled: true }); audit(req, 'security', 'users', req.user.id, 'Two-factor login switched on'); res.json({ ok: true }); });
 authed.post('/auth/2fa/disable', (req, res) => { limit(`2fa:${req.user.id}`, 10, 600); if (needs2fa(req.user)) throw bad('Your role must keep two-step login on'); if (!verifyPassword(req.body.password, req.user.password_hash)) throw bad('The password is not right'); update('users', req.user.id, { twofa_enabled: false, twofa_secret: null }); audit(req, 'security', 'users', req.user.id, 'Two-factor login switched off'); res.json({ ok: true }); });
 authed.put('/auth/profile', (req, res) => {

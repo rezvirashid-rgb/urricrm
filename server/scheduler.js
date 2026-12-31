@@ -189,7 +189,7 @@ export const steps = {
   alerts() { if (hour() >= 8) alertAdmins(report().warnings, (u, w) => sendMessage({ channel: 'email', to: u.email, name: u.name, subject: `${setting('company').name}: the system needs attention`, body: w.join('\n'), ctx: { company: setting('company').name } })); },
   support() { sweep(); },
   async inbox() { await pollMail(); },
-  cleanup() { if (!onceOnly(`cleanup:${localDate()}`)) return; run("DELETE FROM jobs WHERE status='done' AND created_at<?", ago(30 * 1440)); run('DELETE FROM otps WHERE expires_at<?', now()); run('DELETE FROM notifications WHERE created_at<?', ago(120 * 1440)); run('DELETE FROM sessions WHERE ended_at<?', ago(180 * 1440)); run('DELETE FROM daily_flags WHERE created_at<?', ago(400 * 1440)); }
+  cleanup() { if (!onceOnly(`cleanup:${localDate()}`)) return; run("DELETE FROM jobs WHERE status='done' AND created_at<?", ago(30 * 1440)); run('DELETE FROM otps WHERE expires_at<?', now()); run('DELETE FROM once_keys WHERE created_at<?', ago(1440)); run('DELETE FROM notifications WHERE created_at<?', ago(120 * 1440)); run('DELETE FROM sessions WHERE ended_at<?', ago(180 * 1440)); run('DELETE FROM daily_flags WHERE created_at<?', ago(400 * 1440)); }
 };
 
 export async function sendReport(s) {
