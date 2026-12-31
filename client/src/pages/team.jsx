@@ -7,7 +7,7 @@ import { Records, E } from '../entities.jsx';
 import { TwoFactor } from './auth.jsx';
 import { MODULES, ACTIONS, VISIBILITY, HIDDEN_GROUPS } from 'shared/constants.js';
 import { LANGS } from './quick.jsx';
-import { look, setLook } from '../theme.js';
+import { look, setLook, ACCENTS } from '../theme.js';
 
 const LG = [['en', 'English'], ['bn', 'Bengali'], ['ne', 'Nepali'], ['hi', 'Hindi'], ['ur', 'Urdu'], ['ar', 'Arabic'], ['ms', 'Malay'], ['th', 'Thai'], ['zh', 'Chinese'], ['es', 'Spanish'], ['fr', 'French']];
 const USER = [f('name', 'Name', 'text', { req: 1 }), f('email', 'Email', 'email', { req: 1 }), f('mobile', 'Mobile', 'tel'), f('role_id', 'Role', 'select', { req: 1, o: 'roles' }), f('designation', 'Job title'), f('department', 'Department', 'select', { o: 'departments' }), f('branch_id', 'Branch', 'select', { o: 'branches' }), f('team_id', 'Team', 'select', { o: 'teams' }), f('manager_id', 'Reports to', 'select', { o: 'users' }), f('joined_on', 'Joined on', 'date'), f('destinations', 'Destinations they know', 'tags', { o: 'destinations' }), f('languages', 'Languages they speak', 'checks', { o: LG }), f('skills', 'Skills', 'tags'), f('dob', 'Date of birth', 'date'), f('address', 'Address', 'area', { rows: 2 }), f('senior', 'Senior consultant', 'bool')];
@@ -71,7 +71,7 @@ const NAMES = { new_query: 'New query', assignment: 'Assigned to me', itinerary_
 // Kept on this device, so a phone and an office PC can differ.
 function Appearance() {
   const [v, set] = useState(look);
-  return <Card title="Appearance on this device"><Form fields={[f('theme', 'Colours', 'select', { req: 1, o: [['auto', 'Follow the device'], ['light', 'Light'], ['dark', 'Dark']] }), f('density', 'Lists', 'select', { req: 1, o: [['roomy', 'Roomy'], ['compact', 'Compact']] }), f('text', 'Text size', 'select', { req: 1, o: [['normal', 'Normal'], ['large', 'Large'], ['larger', 'Larger']] })]} value={v} onChange={x => { setLook('theme', x.theme); setLook('density', x.density); setLook('text', x.text); set(look()); }} /></Card>;
+  return <Card title="Appearance on this device"><Form fields={[f('theme', 'Colours', 'select', { req: 1, o: [['auto', 'Follow the device'], ['light', 'Light'], ['dark', 'Dark']] }), f('density', 'Lists', 'select', { req: 1, o: [['roomy', 'Roomy'], ['compact', 'Compact']] }), f('text', 'Text size', 'select', { req: 1, o: [['normal', 'Normal'], ['large', 'Large'], ['larger', 'Larger']] }), f('accent', 'Accent colour', 'select', { req: 1, o: ACCENTS })]} value={v} onChange={x => { setLook('theme', x.theme); setLook('density', x.density); setLook('text', x.text); setLook('accent', x.accent); set(look()); }} /></Card>;
 }
 export function Profile() {
   const me = useMe(), u = me.user, T = [['me', 'My details'], ['day', 'My day'], ['alerts', 'Notifications'], ['security', 'Password and security'], ['calendar', 'Calendar']], tab = useTab(T), re = () => window.dispatchEvent(new Event('me-changed'));

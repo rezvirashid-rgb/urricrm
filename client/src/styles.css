@@ -165,3 +165,10 @@ td .btn+.btn{margin-left:6px}
 .testrun{border-top:1px solid var(--line);margin:14px 0;padding-top:10px}.testrun .result{margin-top:10px}.testrun .said{white-space:pre-wrap;color:var(--ink2)}
 .testrun .result li{display:block}
 .subtabs{display:flex;gap:6px;margin:0 0 10px}
+/* A person's own accent colour; !important wins over the agency colour set on the page. */
+:root[data-accent=teal]{--brand:#0f766e!important;--side:#0f766e!important}
+:root[data-accent=blue]{--brand:#1d4ed8!important;--side:#1d4ed8!important}
+:root[data-accent=green]{--brand:#166534!important;--side:#166534!important}
+:root[data-accent=rose]{--brand:#be123c!important;--side:#be123c!important}
+:root[data-accent=orange]{--brand:#9a3412!important;--side:#9a3412!important}
+:root[data-accent=slate]{--brand:#334155!important;--side:#334155!important}

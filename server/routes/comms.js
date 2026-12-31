@@ -10,6 +10,7 @@ import { integrationOf } from '../support/social.js';
 import { voiceRoutes } from '../support/voice.js';
 import { boardRoutes } from '../support/board.js';
 import { aiRoutes } from '../support/ai.js';
+import { draftRoutes } from '../support/drafts.js';
 import { phoneRoutes } from '../support/phone.js';
 import { campaignStats } from '../reports.js';
 import { mailbox, addressList, replyTo, handleMail, shown, saveBox, disconnectBox, testBox, boxLive } from '../support/mail.js';
@@ -76,6 +77,7 @@ r.post('/sandbox/delivery/:id', need('communication', 'create'), (req, res) => {
 
 r.use(phoneRoutes);
 r.use(aiRoutes);
+r.use(draftRoutes);
 r.use(boardRoutes);
 r.use(voiceRoutes);
 // ── Mailboxes ───────────────────────────────────────────────────
