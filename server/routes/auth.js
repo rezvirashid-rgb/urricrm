@@ -2,7 +2,7 @@
 import express from 'express';
 import QRCode from 'qrcode';
 import { get, insert, update, row, rows, val, run, all, now, setting, minutesFromNow, localDate } from '../db.js';
-import { bad, forbidden, HttpError, limit, clientIp, startSession, endSession, endAllSessions, requireStaff, ipAllowed, loadUser, audit, presenceOf, openStream, NOTIFICATION_TYPES, isAdmin, can, featureOn, needs2fa, cookies, notify, usersWithRole } from '../core.js';
+import { bad, forbidden, HttpError, limit, clientIp, startSession, endSession, endAllSessions, requireStaff, ipAllowed, loadUser, audit, presenceOf, openStream, NOTIFICATION_TYPES, isAdmin, can, featureOn, needs2fa, cookies, notify, usersWithRole, confirmed, askPassword } from '../core.js';
 import { hashPassword, verifyPassword, newTotpSecret, verifyTotp, token, sha256 } from '../crypto.js';
 import { normEmail, normPhone, vapid, emailLayout } from '../comms.js';
 import { describeIntegrations, live, sendEmail, gateway } from '../integrations.js';
@@ -113,6 +113,12 @@ authed.get('/auth/me', (req, res) => {
     users: rows('users', 'ORDER BY name').map(mini), teams: rows('teams', 'ORDER BY name'), roles: rows('roles', 'ORDER BY id').map(x => ({ id: x.id, name: x.name, system: x.system })), branches: rows('branches', 'ORDER BY id'), stages: rows('pipeline_stages', 'ORDER BY position'), currencies: rows('currencies', 'WHERE active=1 ORDER BY code'), destinations: rows('destinations', 'ORDER BY name').map(d => ({ id: d.id, name: d.name, country: d.country, lat: d.lat, lng: d.lng, image: d.image })), places: all("SELECT city name, MIN(lat) lat, MIN(lng) lng FROM hotels WHERE lat IS NOT NULL AND city<>'' GROUP BY lower(city)"), custom_fields: rows('custom_fields', 'ORDER BY position'), tax_rules: rows('tax_rules', 'WHERE active=1'),
     unread: { notifications: val('SELECT COUNT(*) FROM notifications WHERE user_id=? AND (read IS NULL OR read=0)', u.id), messages: can(u, 'communication') ? val(`SELECT COALESCE(SUM(unread),0) FROM conversations WHERE status='open' AND (assigned_to=? OR (assigned_to IS NULL AND ?))`, u.id, isAdmin(u) ? 1 : 0) : 0, chat: can(u, 'communication') && featureOn('support') ? val(`SELECT COUNT(*) FROM chat_members m JOIN chat_messages g ON g.room_id=m.room_id WHERE m.kind='staff' AND m.ref_id=? AND m.left_at IS NULL AND g.id>MAX(COALESCE(m.read_id,0), COALESCE(m.joined_id,0)) AND COALESCE(g.member_id,0)<>m.id`, u.id) : 0 }, today: localDate()
   });
+});
+authed.get('/auth/confirmed', (req, res) => { if (!confirmed(req.session)) throw askPassword(); res.json({ ok: true }); });
+authed.post('/auth/confirm', (req, res) => {
+  limit(`confirm:${req.user.id}`, 8, 600);
+  if (!verifyPassword(req.body.password, req.user.password_hash)) throw bad('The password is not right');
+  run('UPDATE sessions SET confirmed_at=? WHERE id=?', now(), req.session.id); res.json({ ok: true });
 });
 authed.post('/auth/logout', (req, res) => { endSession(req.session.id); res.clearCookie('urri_sid', { path: '/' }); res.json({ ok: true }); });
 authed.post('/auth/password', (req, res) => {

@@ -11,6 +11,18 @@
 6. Optional: set `VIRUS_SCAN` to a scanner on the server, for example `clamdscan --no-summary`.
 7. Have someone outside your company test the security before you sell it to others.
 
+## What the CRM does by itself
+
+- Checks what an uploaded file really is, removes place and camera details from pictures and refuses oversized ones.
+- Refuses changes sent from another website.
+- Asks for the password again, after 15 minutes, before exports, payouts, bank details, roles and keys.
+- Holds a vendor's changed bank details until a second person approves.
+- Tells a person about a sign-in from a new browser, with a link to sign out everywhere (by email when email is connected).
+- Seals the audit log so that an edit or removal shows.
+- Names each export after the person, reports unusual ones and asks approval for very large ones.
+
+Settings, Security shows which points are still open on your copy.
+
 ## Changing the encryption key
 
 Do this when someone who knew the key leaves, or it may have leaked. Stop the CRM and copy the data folder first.

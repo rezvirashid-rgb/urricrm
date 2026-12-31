@@ -3,6 +3,7 @@ import { all, one, val, run, get, insert, update, rows, row, meta, now, setting,
 import { sha256, token, auditSeal } from './crypto.js';
 import { SECURE } from './config.js';
 import { FEATURES, featureOf } from '../shared/plans.js';
+import { sensitive } from '../shared/sensitive.js';
 import { ctx, hasAgency, secretKey } from './tenant.js';
 
 export class HttpError extends Error { constructor(status, message, extra) { super(message); this.status = status; this.extra = extra; } }
@@ -28,7 +29,7 @@ export const clientIp = req => (req.ip || req.socket?.remoteAddress || '').repla
 
 export function startSession(req, res, kind, principalId) {
   const t = token(32);
-  const s = insert('sessions', { token_hash: sha256(t), kind, principal_id: principalId, ip: clientIp(req), user_agent: String(req.headers['user-agent'] || '').slice(0, 200), last_seen_at: now() });
+  const s = insert('sessions', { token_hash: sha256(t), kind, principal_id: principalId, ip: clientIp(req), user_agent: String(req.headers['user-agent'] || '').slice(0, 200), last_seen_at: now(), confirmed_at: now() });
   res.cookie(COOKIE[kind], t, { httpOnly: true, sameSite: 'lax', secure: SECURE, path: '/', maxAge: 14 * 864e5 });
   return s;
 }
@@ -83,6 +84,15 @@ export function requireStaff(req, res, next) {
   if (!req.headers['x-background'] && (!u.last_seen_at || Date.now() - new Date(u.last_seen_at) > 60000)) run('UPDATE users SET last_seen_at=? WHERE id=?', now(), u.id);
   const json = res.json.bind(res);
   res.json = body => json(redact(u, body));
+  next();
+}
+
+export const CONFIRM_MINUTES = 15;
+export const askPassword = () => new HttpError(403, 'Please type your password again to continue', { code: 'confirm' });
+export const confirmed = session => Date.now() - Date.parse(session.confirmed_at || 0) < CONFIRM_MINUTES * 60000;
+// Risky actions ask for the password again, so an unattended screen cannot be used for them.
+export function stepUp(req, _res, next) {
+  if (sensitive(req.method, req.method === 'GET' ? req.url : req.path, req.body) && !confirmed(req.session)) throw askPassword();
   next();
 }
 

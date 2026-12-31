@@ -2,14 +2,25 @@ import { money as fmtMoney, shortMoney, group } from '../../shared/money.js';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { t } from './i18n.js';
 import { featureOf } from '../../shared/plans.js';
+import { sensitive } from '../../shared/sensitive.js';
 
 // ── Server calls ────────────────────────────────────────────────
 export class ApiError extends Error { constructor(msg, status, body) { super(msg); this.status = status; this.body = body || {}; } }
 export const qs = o => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o || {})) if (v !== undefined && v !== null && v !== '') p.set(k, typeof v === 'object' ? JSON.stringify(v) : v); const s = p.toString(); return s ? `?${s}` : ''; };
+let askAgain = null; export const onAskAgain = fn => { askAgain = fn; };
+// Downloads are plain links, so a risky one is checked before the browser follows it.
+if (typeof document !== 'undefined') document.addEventListener('click', async e => {
+  const a = e.target.closest?.('a[href^="/api/"]'), path = a?.getAttribute('href').slice(4);
+  if (!a || a.dataset.ok || !askAgain || path.startsWith('/portal/') || !sensitive('GET', path)) return;
+  e.preventDefault(); e.stopPropagation();
+  try { await api('GET', '/auth/confirmed'); } catch { return; }
+  const again = document.createElement('a'); again.href = a.getAttribute('href'); again.download = ''; again.dataset.ok = '1'; document.body.append(again); again.click(); again.remove();
+}, true);
 export async function api(method, path, body, { background, base = '/api' } = {}) {
   const form = body instanceof FormData;
   let r; try { r = await fetch(base + path, { method, headers: { 'X-Requested-With': 'fetch', ...(background ? { 'X-Background': '1' } : {}), ...(body && !form ? { 'Content-Type': 'application/json' } : {}) }, body: form ? body : body ? JSON.stringify(body) : undefined }); } catch { throw new ApiError(t('The server cannot be reached. Check that the CRM is running.'), 0); }
   const j = await r.json().catch(() => ({}));
+  if (r.status === 403 && j.code === 'confirm' && base === '/api' && askAgain && await askAgain()) return api(method, path, body, { background, base });
   if (!r.ok) { if (r.status === 401 && base === '/api') window.dispatchEvent(new Event('signed-out')); if (r.status === 402 && j.code === 'suspended' && base === '/api') window.dispatchEvent(new Event('me-changed')); if (['change_password', 'setup_2fa'].includes(j.code)) window.dispatchEvent(new CustomEvent('must', { detail: j.code })); throw new ApiError(j.error || 'Something went wrong', r.status, j); }
   return j;
 }

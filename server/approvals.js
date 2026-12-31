@@ -13,13 +13,15 @@ const approversOf = (a, level = a.level) => { const l = a.levels[level]; const i
 
 export function canDecide(user, a) {
   if (a.status !== 'pending') return false;
+  // Changed vendor bank details are a common fraud: a second person who handles money confirms them, whoever asked.
+  if (a.type === 'bank_change') return a.requested_by !== user.id && (isAdmin(user) || can(user, 'finance', 'edit'));
   if (isAdmin(user)) return true;
   if (a.requested_by === user.id) return false; // nobody approves their own request
   return approversOf(a).includes(user.id) && (a.type === 'leave' || can(user, 'approvals', 'approve'));
 }
 export function requestApproval({ type, entity, entity_id, title, amount = 0, percent = 0, details, user, booking_id }) {
   const a = insert('approvals', { type, entity, entity_id, title, amount, percent, details, requested_by: user?.id, status: 'pending', level: 0, levels: levelsFor(type, { percent, amount }), history: [], booking_id, escalated: false });
-  if (user && isAdmin(user)) return decide(a.id, user, true, 'Approved by Super Admin at request');
+  if (user && isAdmin(user) && type !== 'bank_change') return decide(a.id, user, true, 'Approved by Super Admin at request');
   notify(approversOf(a), 'approval', `Approval needed: ${title}`, `Requested by ${user?.name || 'the system'}`, `/approvals?id=${a.id}`);
   return a;
 }

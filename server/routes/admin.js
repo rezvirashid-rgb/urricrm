@@ -1,4 +1,5 @@
 // Dashboard, search, staff, tracking, approvals, documents, reports, settings, privacy.
+import { securityOverview } from '../securityreport.js';
 import express from 'express';
 import { checkPlan } from '../payers.js';
 import { checkRules } from '../packs/group.js';
@@ -7,11 +8,11 @@ import { FEATURES } from '../../shared/plans.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { get, insert, update, row, rows, val, run, all, now, setting, setSetting, withLabels, localDate, addDays, meta, tx, decodeRow, round2, minutesFromNow } from '../db.js';
-import { need, can, isAdmin, fetchVisible, canSee, scopeSql, bad, must, audit, forbidden, notify, teamUserIds, endAllSessions, hiddenKeys, canField, activity, diff, clientIp, ipAllowed, ipRuleOk, auditCheck } from '../core.js';
+import { need, can, isAdmin, fetchVisible, canSee, scopeSql, bad, must, audit, forbidden, notify, teamUserIds, endAllSessions, hiddenKeys, canField, activity, diff, clientIp, ipAllowed, ipRuleOk, auditCheck, usersWithRole } from '../core.js';
 import { buildWhere, orderBy, publicRow, createRecord } from '../crud.js';
 import { upload, storeFile, sendFile, sendBuffer, deleteFile } from '../files.js';
 import { runReport, customReport, REPORTS, REPORTABLE, fieldsOf, exportTable, dashboard, staffStats, targetRows } from '../reports.js';
-import { decide, canDecide, linkFor, requestApproval } from '../approvals.js';
+import { decide, canDecide, linkFor, requestApproval, gate } from '../approvals.js';
 import { describeIntegrations, saveIntegration, INTEGRATIONS, live, mailer, cfg, fetchRates, sendEmail } from '../integrations.js';
 import { backupNow, steps, sendReport } from '../scheduler.js';
 import { offsiteNow } from '../offsite.js';
@@ -22,7 +23,7 @@ import { runTrigger, test, workflowContext, emit } from '../events.js';
 import { pollMain } from '../support/mail.js';
 import { forget } from '../support/chat.js';
 import { canOpen, tempPassword } from '../hooks.js';
-import { hashPassword } from '../crypto.js';
+import { hashPassword, sha256 } from '../crypto.js';
 import { achievement, currentPeriod, periodRange, walletMove } from '../finance.js';
 import { backupDir, baseUrl } from '../tenant.js';
 
@@ -105,20 +106,30 @@ r.post('/documents', upload.array('files', 10), (req, res) => {
 r.get('/documents/:id/file', (req, res) => { const d = must(get('documents', req.params.id), 'Document'); if (!canOpen(req.user, d)) throw forbidden(); if (['Passport', 'ID', 'KYC', 'Visa'].includes(d.category)) audit(req, 'view', 'documents', d.id, `Opened ${d.name}`); sendFile(res, d, !!req.query.download); });
 r.get('/documents/:id/versions', (req, res) => { const d = must(get('documents', req.params.id), 'Document'); if (!canOpen(req.user, d)) throw forbidden(); res.json(withLabels('documents', rows('documents', 'WHERE group_id=? OR id=? ORDER BY version DESC', d.group_id || d.id, d.group_id || d.id)).map(x => publicRow('documents', x))); });
 
+// Every exported file carries the name of who took it. Very large lists need an administrator's yes, and unusual use is reported.
+const named = (file, u) => file.replace(/(\.\w+)$/, `-by-${u.name.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}$1`);
+function exportAllowed(req, what, count, w) {
+  const s = setting('security'), u = req.user, label = what.replace(/_/g, ' ');
+  if (!isAdmin(u) && count > (s.export_limit || 5000)) gate({ type: 'export', entity: what, entity_id: u.id, title: `${u.name} wants to export ${count} ${label}`, amount: count, key: sha256(`${localDate()} ${w.sql} ${JSON.stringify(w.params)}`), user: u });
+  const today = val("SELECT COUNT(*) FROM audit_log WHERE user_id=? AND action='export' AND created_at>?", u.id, minutesFromNow(-1440));
+  if (count > (s.export_alert || 1000) || today === 15) notify(usersWithRole('Super Admin').filter(id => id !== u.id), 'system', 'Unusual export', `${u.name}: ${count} ${label}, ${today + 1} exports in a day`, '/tracking');
+}
+
 // ── Generic export ──────────────────────────────────────────────
 r.get('/export/:entity', async (req, res) => {
   const t = req.params.entity, m = meta[t]; if (!m?.api || !can(req.user, m.module, 'export')) throw forbidden(); const w = buildWhere(m, req.user, req.query), hide = hiddenKeys(req.user);
   const list = withLabels(t, all(`SELECT * FROM ${t} WHERE ${w.sql} ORDER BY ${orderBy(m, req.query.sort)} LIMIT 20000`, ...w.params).map(x => publicRow(t, decodeRow(t, x))));
+  exportAllowed(req, t, list.length, w);
   const cols = Object.keys(m.cols).filter(k => m.cols[k] !== 'e' && !(m.private || []).includes(k) && !hide.has(k) && !['snapshot', 'custom', 'options'].includes(k));
   const f = await exportTable(req.query.format || 'xlsx', { title: t.replace(/_/g, ' '), columns: [...cols.map(k => ({ key: m.refs[k] ? `_${k}` : k, label: k.replace(/_id$/, '').replace(/_/g, ' ') })), { key: 'created_at', label: 'created' }], rows: list.map(x => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v && typeof v === 'object' ? (Array.isArray(v) && v.every(y => typeof y !== 'object') ? v.join(', ') : JSON.stringify(v)) : v]))) });
-  audit(req, 'export', t, null, `Exported ${list.length} ${t.replace(/_/g, ' ')}`); sendBuffer(res, Buffer.from(f.data), f.name, f.mime);
+  audit(req, 'export', t, null, `Exported ${list.length} ${t.replace(/_/g, ' ')}`); sendBuffer(res, Buffer.from(f.data), named(f.name, req.user), f.mime);
 });
 
 // ── Reports ─────────────────────────────────────────────────────
 r.get('/reports', need('reports'), (req, res) => res.json({ standard: Object.entries(REPORTS).map(([key, d]) => ({ key, title: d.title, group: d.group, filters: d.filters, about: d.about })), custom: rows('report_defs', 'WHERE user_id=? OR shared=1 ORDER BY name', req.user.id), entities: REPORTABLE.filter(e => can(req.user, meta[e].module)).map(e => ({ entity: e, fields: fieldsOf(e, req.user) })), schedules: withLabels('report_schedules', rows('report_schedules', 'WHERE user_id=? OR ? ORDER BY id DESC', req.user.id, isAdmin(req.user) ? 1 : 0)) }));
 r.get('/reports/run/:key', need('reports'), (req, res) => res.json(runReport(req.params.key, filters(req.query), req.user)));
 r.post('/reports/preview', need('reports'), (req, res) => { res.json(customReport(req.body, req.user)); });
-r.get('/reports/export/:key', need('reports', 'export'), async (req, res) => { const rep = runReport(req.params.key, filters(req.query), req.user), f = await exportTable(req.query.format || 'xlsx', rep); audit(req, 'export', 'reports', null, `Exported report: ${rep.title}`); sendBuffer(res, Buffer.from(f.data), f.name, f.mime); });
+r.get('/reports/export/:key', need('reports', 'export'), async (req, res) => { const rep = runReport(req.params.key, filters(req.query), req.user), f = await exportTable(req.query.format || 'xlsx', rep); exportAllowed(req, 'reports', rep.rows?.length || 0, { sql: rep.title, params: [] }); audit(req, 'export', 'reports', null, `Exported report: ${rep.title}`); sendBuffer(res, Buffer.from(f.data), named(f.name, req.user), f.mime); });
 r.post('/reports/schedules/:id/send', need('reports'), async (req, res) => { const s = must(get('report_schedules', req.params.id), 'Schedule'); if (s.user_id !== req.user.id && !isAdmin(req.user)) throw forbidden(); await sendReport(s); res.json({ ok: true, live: live('email') }); });
 
 // ── Agents ──────────────────────────────────────────────────────
@@ -191,6 +202,7 @@ r.post('/currencies/refresh', need('settings', 'edit'), async (req, res) => {
 const backups = () => fs.readdirSync(backupDir()).filter(f => f.endsWith('.zip') || f.endsWith('.db') || f.endsWith('.enc')).sort().reverse().map(f => ({ name: f, size: fs.statSync(path.join(backupDir(), f)).size, created_at: fs.statSync(path.join(backupDir(), f)).mtime.toISOString() }));
 const admin = (req, _res, next) => { if (!isAdmin(req.user)) throw forbidden(); next(); };
 r.get('/security/audit', admin, (_req, res) => res.json(auditCheck()));
+r.get('/security/overview', admin, (_req, res) => res.json(securityOverview()));
 r.get('/api-keys', admin, (_req, res) => res.json({ keys: listKeys(), scopes: SCOPES, events: EVENTS }));
 r.post('/api-keys', admin, (req, res) => { const k = createKey(req.body || {}, req.user); audit(req, 'create', 'settings', k.id, `API key "${k.name}" made`); res.status(201).json(k); });
 r.delete('/api-keys/:id', admin, (req, res) => { const k = removeKey(req.params.id); audit(req, 'delete', 'settings', k.id, `API key "${k.name}" removed`); res.json({ ok: true }); });

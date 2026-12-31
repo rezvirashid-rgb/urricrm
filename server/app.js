@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, SECURE, SAAS } from './config.js';
 
-import { HttpError, requireStaff } from './core.js';
+import { HttpError, requireStaff, stepUp } from './core.js';
 import { hasAgency, ctx } from './tenant.js';
 import { setting } from './db.js';
 import { gate, welcome } from './platform/gate.js';
@@ -84,7 +84,7 @@ export function createApp() {
   app.use('/api/v1', partner);
   app.use('/api/auth', open);
   app.use('/api/portal', portals);
-  app.use('/api', requireStaff, authed, plan, admin, sales, bookings, sale, money, desk, vendors, journey, liveTrips, growth, afterTrip, packs, comms, support);
+  app.use('/api', requireStaff, stepUp, authed, plan, admin, sales, bookings, sale, money, desk, vendors, journey, liveTrips, growth, afterTrip, packs, comms, support);
   app.use('/api/r', crud);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 

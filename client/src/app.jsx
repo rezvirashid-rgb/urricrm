@@ -4,9 +4,9 @@ import { Service } from './pages/service.jsx';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { MessagesSquare, Bell, Menu as MenuIcon, Plus, Search, LayoutDashboard, Inbox, KanbanSquare, CheckSquare, Phone, Users, Map, Route as RouteIcon, FileText, Ticket, BedDouble, Bus, Camera, CalendarRange, Plane, Stamp, Handshake, Presentation, Backpack, ShieldCheck, Compass, Star, Banknote, Megaphone, BarChart3, UserCog, MapPin, Workflow, CreditCard, CheckCheck, FolderOpen, Settings as Cog, Building2, ShoppingBag, Globe, Gauge, LifeBuoy } from 'lucide-react';
-import { Me, api, get, post, put, useApi, useEvent, useLive, useMe, setBase, t, ago, qs, run, localDate } from './lib.jsx';
+import { Me, api, get, post, put, useApi, useEvent, useLive, useMe, setBase, t, ago, qs, run, localDate, onAskAgain } from './lib.jsx';
 import { setLang } from './i18n.js';
-import { Avatar, Btn, Empty, Loading, Menu, Page, DialogHost } from './ui.jsx';
+import { Avatar, Btn, Empty, Loading, Menu, Page, DialogHost, ask } from './ui.jsx';
 import { Softphone } from './phone.jsx';
 import { Login, ChangePassword, Setup2fa, ResetPage } from './pages/auth.jsx';
 import { PlanBar, Closed } from './pages/plan.jsx';
@@ -37,6 +37,8 @@ class Guard extends Component {
   componentDidUpdate(p) { if (p.at !== this.props.at && this.state.e) this.setState({ e: null }); }
   render() { return this.state.e ? <Page title="This page could not be shown"><Empty action={<Btn onClick={() => window.location.reload()}>Reload</Btn>}>{String(this.state.e.message)}</Empty></Page> : this.props.children; }
 }
+
+onAskAgain(() => ask({ title: 'Please type your password again', intro: 'This protects money, access and customer data if a screen is left open.', fields: [{ k: 'password', l: 'Password', t: 'password', req: 1, auto: 'current-password' }], yes: 'Continue', submit: v => post('/auth/confirm', v) }));
 
 export default function App() {
   const [me, set] = useState(undefined), [must, setMust] = useState(null), loc = useLocation();

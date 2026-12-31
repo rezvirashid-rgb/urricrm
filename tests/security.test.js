@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { boot, status } from './helper.js';
+import { boot, status, PASSWORD } from './helper.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const s = await boot();
@@ -76,4 +76,42 @@ test('a new key opens everything the old one did', async () => {
   // Running it again with the old key must fail without changing anything.
   assert.throws(() => run({ NEW_ENCRYPTION_KEY: 'another-long-key-for-this-test-2' }));
   assert.match(run({ ENCRYPTION_KEY: 'a-new-and-long-key-for-this-test', NEW_ENCRYPTION_KEY: 'and-a-third-long-key-for-this-test' }), /now use the new key/);
+});
+
+const sessions = sql => { const d = new DatabaseSync(path.join(s.dir, 'urri.db')); try { d.exec(sql); } finally { d.close(); } };
+
+test('a risky action asks for the password again after a while', async () => {
+  const boss = await s.login('admin');
+  await boss.get('/export/customers');
+  sessions("UPDATE sessions SET confirmed_at='2000-01-01T00:00:00.000Z'");
+  for (const p of ['/export/customers', '/reports/export/sales', '/api-keys/1']) assert.equal(await status(p === '/api-keys/1' ? boss.del(p) : boss.get(p)), 403, p);
+  for (const p of ['/Export/customers', '/EXPORT/customers/', '/Reports/Export/sales', '/money/accounts/1.0?form%61t=xlsx']) assert.equal(await status(boss.get(p)), 403, p);
+  for (const p of ['/Pay-Runs/1.0/pay/', '/r/Users']) assert.equal(await status(boss.post(p)), 403, p);
+  await boss.get('/r/customers');
+  assert.equal(await status(boss.post('/auth/confirm', { password: 'wrong' })), 400);
+  await boss.post('/auth/confirm', { password: PASSWORD });
+  await boss.get('/export/customers');
+  assert.match(boss.last().headers.get('content-disposition'), /-by-/);
+});
+
+test('new bank details of a vendor wait for a second person', async () => {
+  const boss = await s.login('admin'), fin = await s.login('finance');
+  const v = await boss.post('/r/suppliers', { name: 'Bank Test Vendor', type: 'hotel', bank_details: 'Account 111' });
+  await boss.put(`/r/suppliers/${v.id}`, { bank_details: 'Account 222', city: 'Dhaka' });
+  assert.equal((await boss.get(`/r/suppliers/${v.id}`)).bank_details, 'Account 111');
+  assert.equal((await boss.get(`/r/suppliers/${v.id}`)).city, 'Dhaka');
+  const a = s.one("SELECT id, details FROM approvals WHERE type='bank_change' AND status='pending'");
+  assert.ok(!a.details.includes('222'), 'the new number is not stored in the open');
+  assert.equal(await status(boss.post(`/approvals/${a.id}/decide`, { approve: true })), 403, 'not the person who asked');
+  await fin.post(`/approvals/${a.id}/decide`, { approve: true });
+  assert.equal((await boss.get(`/r/suppliers/${v.id}`)).bank_details, 'Account 222');
+});
+
+test('a very large export needs a yes, and the security screen lists the open points', async () => {
+  const sales = await s.login('manager');
+  sessions("UPDATE settings SET value=json_set(value, '$.export_limit', 2) WHERE key='security'; INSERT INTO settings (key, value) SELECT 'security', '{\"export_limit\":2}' WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key='security')");
+  assert.equal(await status(sales.get('/export/customers')), 400);
+  assert.ok(s.one("SELECT 1 x FROM approvals WHERE type='export' AND status='pending'"));
+  const d = await admin.get('/security/overview');
+  assert.ok(d.checks.length >= 6 && d.checks.some(c => !c.ok));
 });
