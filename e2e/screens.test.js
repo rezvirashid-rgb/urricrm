@@ -19,8 +19,8 @@ const s = await boot();
 const browser = await chromium.launch(process.env.E2E_BROWSER ? { executablePath: process.env.E2E_BROWSER } : {});
 after(async () => { await browser.close(); if (update) fs.writeFileSync(FILE, `${JSON.stringify(found, null, 1)}\n`); });
 
-async function open([width, height], signedIn = true) {
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1200, serviceWorkers: 'block', reducedMotion: 'reduce' });
+async function open([width, height], signedIn = true, colorScheme = 'light') {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1200, serviceWorkers: 'block', reducedMotion: 'reduce', colorScheme });
   if (signedIn) { const r = await context.request.post(`${s.url}/api/auth/login`, { headers: { 'X-Requested-With': 'fetch' }, data: { email: 'admin@urritravels.example', password: PASSWORD } }); assert.equal(r.status(), 200); }
   const page = await context.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -52,6 +52,13 @@ for (const size of SIZES) {
   test(`staff screens at ${size[0]}px`, async () => {
     const x = await open(size), bad = [];
     for (const p of PAGES) try { judge(`${p}@${size[0]}`, await check(x.page, x.errors, { path: p })); } catch (e) { bad.push(`${p}: ${e.message.split('\n')[0]}`); }
+    await x.context.close(); assert.deepEqual(bad, []);
+  });
+}
+for (const size of [[360, 740], [1280, 800]]) {
+  test(`staff screens in the dark at ${size[0]}px`, async () => {
+    const x = await open(size, true, 'dark'), bad = [];
+    for (const p of PAGES) try { judge(`${p}@${size[0]}dark`, await check(x.page, x.errors, { path: p })); } catch (e) { bad.push(`${p}: ${e.message.split('\n')[0]}`); }
     await x.context.close(); assert.deepEqual(bad, []);
   });
 }

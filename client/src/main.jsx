@@ -4,6 +4,9 @@ import { lazy, Suspense } from 'react';
 import './styles.css';
 import { Loading, Toasts, DialogHost } from './ui.jsx';
 import App from './app.jsx';
+import { apply } from './theme.js';
+import { watchTables } from './tables.js';
+apply(); watchTables();
 const Portal = lazy(() => import('./pages/portals.jsx')), Console = lazy(() => import('./platform.jsx'));
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(() => {});
 // Dialogs need the signed-in person, so the staff app mounts its own host inside its provider.

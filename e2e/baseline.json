@@ -12,89 +12,76 @@
   "faults": []
  },
  "/@360": {
-  "overflow": true,
-  "faults": [
-   "label",
-   "scrollable-region-focusable"
-  ]
+  "overflow": false,
+  "faults": []
  },
  "/inbox@360": {
-  "overflow": true,
+  "overflow": false,
   "faults": []
  },
  "/queries@360": {
-  "overflow": true,
-  "faults": [
-   "color-contrast"
-  ]
+  "overflow": false,
+  "faults": []
  },
  "/customers@360": {
-  "overflow": true,
-  "faults": [
-   "color-contrast"
-  ]
+  "overflow": false,
+  "faults": []
  },
  "/quotes@360": {
-  "overflow": true,
+  "overflow": false,
   "faults": []
  },
  "/bookings@360": {
-  "overflow": true,
-  "faults": [
-   "color-contrast"
-  ]
+  "overflow": false,
+  "faults": []
  },
  "/bookings/1@360": {
-  "overflow": true,
-  "faults": [
-   "color-contrast"
-  ]
+  "overflow": false,
+  "faults": []
  },
  "/sale@360": {
-  "overflow": true,
+  "overflow": false,
   "faults": []
  },
  "/finance@360": {
-  "overflow": true,
+  "overflow": false,
   "faults": []
  },
  "/itineraries@360": {
-  "overflow": true,
+  "overflow": false,
   "faults": []
  },
  "/departures@360": {
-  "overflow": true,
+  "overflow": false,
   "faults": []
  },
  "/hotels@360": {
-  "overflow": true,
+  "overflow": false,
   "faults": []
  },
  "/suppliers@360": {
-  "overflow": true,
+  "overflow": false,
   "faults": []
  },
  "/tasks@360": {
-  "overflow": true,
+  "overflow": false,
   "faults": []
  },
  "/reports@360": {
-  "overflow": true,
+  "overflow": false,
   "faults": []
  },
  "/settings@360": {
-  "overflow": true,
+  "overflow": false,
   "faults": []
  },
  "/help@360": {
-  "overflow": true,
+  "overflow": false,
   "faults": []
  },
  "/@768": {
   "overflow": false,
-  "faults": [
-   "label"
-  ]
+  "faults": []
  },
  "/inbox@768": {
   "overflow": false,
@@ -102,15 +89,11 @@
  },
  "/queries@768": {
   "overflow": false,
-  "faults": [
-   "color-contrast"
-  ]
+  "faults": []
  },
  "/customers@768": {
   "overflow": false,
-  "faults": [
-   "color-contrast"
-  ]
+  "faults": []
  },
  "/quotes@768": {
   "overflow": false,
@@ -118,15 +101,11 @@
  },
  "/bookings@768": {
   "overflow": false,
-  "faults": [
-   "color-contrast"
-  ]
+  "faults": []
  },
  "/bookings/1@768": {
   "overflow": false,
-  "faults": [
-   "color-contrast"
-  ]
+  "faults": []
  },
  "/sale@768": {
   "overflow": false,
@@ -134,9 +113,7 @@
  },
  "/finance@768": {
   "overflow": false,
-  "faults": [
-   "link-in-text-block"
-  ]
+  "faults": []
  },
  "/itineraries@768": {
   "overflow": false,
@@ -172,9 +149,7 @@
  },
  "/@1280": {
   "overflow": false,
-  "faults": [
-   "label"
-  ]
+  "faults": []
  },
  "/inbox@1280": {
   "overflow": false,
@@ -182,15 +157,11 @@
  },
  "/queries@1280": {
   "overflow": false,
-  "faults": [
-   "color-contrast"
-  ]
+  "faults": []
  },
  "/customers@1280": {
   "overflow": false,
-  "faults": [
-   "color-contrast"
-  ]
+  "faults": []
  },
  "/quotes@1280": {
   "overflow": false,
@@ -198,15 +169,11 @@
  },
  "/bookings@1280": {
   "overflow": false,
-  "faults": [
-   "color-contrast"
-  ]
+  "faults": []
  },
  "/bookings/1@1280": {
   "overflow": false,
-  "faults": [
-   "color-contrast"
-  ]
+  "faults": []
  },
  "/sale@1280": {
   "overflow": false,
@@ -214,9 +181,7 @@
  },
  "/finance@1280": {
   "overflow": false,
-  "faults": [
-   "link-in-text-block"
-  ]
+  "faults": []
  },
  "/itineraries@1280": {
   "overflow": false,
@@ -250,5 +215,141 @@
   "overflow": false,
   "faults": []
  },
- "firstLoadKB": 205
+ "/@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/inbox@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/queries@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/customers@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/quotes@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/bookings@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/bookings/1@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/sale@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/finance@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/itineraries@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/departures@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/hotels@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/suppliers@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/tasks@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/reports@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/settings@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/help@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/inbox@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/queries@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/customers@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/quotes@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/bookings@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/bookings/1@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/sale@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/finance@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/itineraries@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/departures@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/hotels@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/suppliers@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/tasks@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/reports@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/settings@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/help@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "firstLoadKB": 170
 }

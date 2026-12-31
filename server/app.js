@@ -1,4 +1,5 @@
 // Builds the web application: security headers, API, portals, public pages and the client.
+import { compress, builtAssets } from './compress.js';
 import { partner } from './partner.js';
 import express from 'express';
 import fs from 'node:fs';
@@ -64,6 +65,7 @@ function ownPage(req) {
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  app.use(compress);
   // Only trust a proxy's address header when one is configured, otherwise anyone could fake their IP.
   app.set('trust proxy', process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY : false);
   app.use((req, res, next) => {
@@ -96,6 +98,7 @@ export function createApp() {
   app.use(pub);
 
   const dist = path.join(ROOT, 'dist');
+  app.use('/assets', builtAssets(path.join(dist, 'assets')));
   app.use('/assets', express.static(path.join(dist, 'assets'), { immutable: true, maxAge: '1y', index: false }));
   // The name, colour and icon of the agency (or of the product, on the platform's own address).
   const brand = () => { const c = setting('company'); return { name: c.name, color: color(c.color), own: isOwnLogo(c.logo) }; };
