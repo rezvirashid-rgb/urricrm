@@ -2,13 +2,13 @@
 import express from 'express';
 import QRCode from 'qrcode';
 import { get, insert, update, row, rows, val, run, all, now, setting, minutesFromNow, localDate } from '../db.js';
-import { bad, forbidden, HttpError, limit, clientIp, startSession, endSession, endAllSessions, requireStaff, ipAllowed, loadUser, audit, presenceOf, openStream, NOTIFICATION_TYPES, isAdmin, can, featureOn } from '../core.js';
+import { bad, forbidden, HttpError, limit, clientIp, startSession, endSession, endAllSessions, requireStaff, ipAllowed, loadUser, audit, presenceOf, openStream, NOTIFICATION_TYPES, isAdmin, can, featureOn, needs2fa, cookies, notify, usersWithRole } from '../core.js';
 import { hashPassword, verifyPassword, newTotpSecret, verifyTotp, token, sha256 } from '../crypto.js';
 import { normEmail, normPhone, vapid, emailLayout } from '../comms.js';
 import { describeIntegrations, live, sendEmail, gateway } from '../integrations.js';
 import { ratesMap } from '../itineraries.js';
 import { baseUrl, ctx } from '../tenant.js';
-import { SAAS } from '../config.js';
+import { SAAS, SECURE } from '../config.js';
 import { P, productName } from '../platform/index.js';
 import { esc } from '../html.js';
 
@@ -40,8 +40,35 @@ open.post('/login', needHeader, (req, res) => {
     if (!req.body.code) return res.json({ need_2fa: true });
     if (!verifyTotp(u.twofa_secret, req.body.code)) { log(false, 'Wrong two-factor code'); throw new HttpError(401, 'The code is not right'); }
   }
-  log(true); startSession(req, res, 'staff', u.id); update('users', u.id, { last_seen_at: now() });
+  const entry = log(true); startSession(req, res, 'staff', u.id); update('users', u.id, { last_seen_at: now() });
+  noteDevice(req, res, u, entry);
   res.json({ ok: true });
+});
+
+// A browser is known by a long-lived mark of its own. A sign-in without a known mark is reported to the person.
+function noteDevice(req, res, u, entry) {
+  let mark = cookies(req).urri_dev;
+  if (!/^[\w-]{20,}$/.test(mark || '')) mark = token(24);
+  res.cookie('urri_dev', mark, { httpOnly: true, sameSite: 'lax', secure: SECURE, path: '/api/auth', maxAge: 400 * 864e5 });
+  const device = sha256(mark), known = val('SELECT 1 FROM login_history WHERE user_id=? AND success=1 AND device=?', u.id, device), before = val('SELECT 1 FROM login_history WHERE user_id=? AND success=1 AND device IS NOT NULL', u.id);
+  const t = !known && before ? token(24) : null;
+  update('login_history', entry.id, { device, alert: t && sha256(t) });
+  if (!t) return;
+  const from = `${entry.ip}, ${entry.user_agent.slice(0, 80) || 'unknown browser'}`, link = `${baseUrl()}/api/auth/not-me/${t}`;
+  notify(u.id, 'system', 'New sign-in to your account', `From ${from}. If this was not you, change your password now.`, '/settings?tab=security');
+  if (live('email')) sendEmail({ to: u.email, subject: 'New sign-in to your account', html: emailLayout(`<p>Hi ${esc(u.name)},</p><p>Your account was signed in from a new device: ${esc(from)}.</p><p>If this was you, there is nothing to do. If not, <a href="${link}">this was not me</a>.</p>`), text: `New sign-in from ${from}. If this was not you: ${link}` }).catch(() => {});
+}
+const note = (title, body) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font:16px/1.5 system-ui,sans-serif;max-width:28rem;margin:3rem auto;padding:0 1rem"><h1>${title}</h1>${body}</body>`;
+const alerted = req => { limit(`notme:${clientIp(req)}`, 20, 900); const e = row('login_history', 'WHERE alert=? AND created_at>?', sha256(req.params.token), minutesFromNow(-7 * 1440)); if (!e) throw new HttpError(404, 'This link has expired or was already used'); return e; };
+open.get('/not-me/:token', (req, res) => { alerted(req); res.send(note('Was this not you?', '<p>We will sign out every device on your account.</p><form method="post"><button style="font:inherit;padding:.7rem 1.2rem">This was not me</button></form>')); });
+open.post('/not-me/:token', (req, res) => {
+  const e = alerted(req), u = get('users', e.user_id), mail = live('email');
+  update('login_history', e.id, { alert: null }); endAllSessions('staff', u.id);
+  // With email connected the old password stops working; a new one is set through "Forgot password".
+  update('users', u.id, mail ? { password_hash: hashPassword(token(24)), must_change_password: false } : { must_change_password: true });
+  audit({ user: u }, 'password', 'users', u.id, `Reported a sign-in from ${e.ip} as not theirs`);
+  notify(usersWithRole('Super Admin'), 'system', `${u.name} reported a sign-in that was not theirs`, `From ${e.ip}`, '/settings?tab=security');
+  res.send(note('Every device is signed out', mail ? '<p>Your old password no longer works. Use "Forgot password" on the sign-in page to set a new one.</p>' : '<p>Sign in and set a new password now, or ask an administrator to reset it.</p>'));
 });
 open.post('/forgot', needHeader, (req, res) => {
   const email = normEmail(req.body.email); limit(`forgot:${clientIp(req)}`, 5, 900);
@@ -80,7 +107,7 @@ authed.get('/auth/me', (req, res) => {
   const u = req.user, r = u.role, co = setting('company');
   res.json({
     user: { id: u.id, name: u.name, email: u.email, mobile: u.mobile, designation: u.designation || '', department: u.department, branch_id: u.branch_id, team_id: u.team_id, presence: u.presence || 'online', signature: u.signature, lang: u.lang || 'en', avatar_color: u.avatar_color, notification_prefs: u.notification_prefs || {}, dashboard_layout: u.dashboard_layout, twofa_enabled: u.twofa_enabled, must_change_password: u.must_change_password, role: r.name, permissions: r.permissions, visibility: r.visibility, hidden_fields: r.hidden_fields || [], dashboard: r.dashboard, calendar_url: `${baseUrl()}/calendar/${u.ical_token}.ics` },
-    need_2fa_setup: !!setting('security').require_2fa && !u.twofa_enabled, company: co, plan: planFor(u), features_off: setting('features_off'), vapid: vapid().publicKey, base_url: baseUrl(),
+    need_2fa_setup: needs2fa(u) && !u.twofa_enabled, company: co, plan: planFor(u), features_off: setting('features_off'), vapid: vapid().publicKey, base_url: baseUrl(),
     dropdowns: setting('dropdowns'), rules: { leads: { ...setting('leads'), api_key: undefined }, sales: setting('sales'), payment: setting('payment'), loyalty: setting('loyalty'), terms: setting('terms'), cancellation_policy: setting('cancellation_policy'), ivr: setting('ivr').options }, session_minutes: setting('security').session_timeout_minutes,
     live: Object.fromEntries(describeIntegrations().map(i => [i.key, i.live])), gateway: gateway(), rates: ratesMap(), notification_types: NOTIFICATION_TYPES,
     users: rows('users', 'ORDER BY name').map(mini), teams: rows('teams', 'ORDER BY name'), roles: rows('roles', 'ORDER BY id').map(x => ({ id: x.id, name: x.name, system: x.system })), branches: rows('branches', 'ORDER BY id'), stages: rows('pipeline_stages', 'ORDER BY position'), currencies: rows('currencies', 'WHERE active=1 ORDER BY code'), destinations: rows('destinations', 'ORDER BY name').map(d => ({ id: d.id, name: d.name, country: d.country, lat: d.lat, lng: d.lng, image: d.image })), places: all("SELECT city name, MIN(lat) lat, MIN(lng) lng FROM hotels WHERE lat IS NOT NULL AND city<>'' GROUP BY lower(city)"), custom_fields: rows('custom_fields', 'ORDER BY position'), tax_rules: rows('tax_rules', 'WHERE active=1'),
@@ -102,7 +129,7 @@ authed.post('/auth/2fa/setup', async (req, res) => {
   res.json({ secret, qr: await QRCode.toDataURL(uri, { margin: 1, width: 220 }) });
 });
 authed.post('/auth/2fa/enable', (req, res) => { limit(`2fa:${req.user.id}`, 10, 600); if (!req.user.twofa_secret || !verifyTotp(req.user.twofa_secret, req.body.code)) throw bad('The code is not right. Check the time on your phone.'); update('users', req.user.id, { twofa_enabled: true }); audit(req, 'security', 'users', req.user.id, 'Two-factor login switched on'); res.json({ ok: true }); });
-authed.post('/auth/2fa/disable', (req, res) => { limit(`2fa:${req.user.id}`, 10, 600); if (!verifyPassword(req.body.password, req.user.password_hash)) throw bad('The password is not right'); update('users', req.user.id, { twofa_enabled: false, twofa_secret: null }); audit(req, 'security', 'users', req.user.id, 'Two-factor login switched off'); res.json({ ok: true }); });
+authed.post('/auth/2fa/disable', (req, res) => { limit(`2fa:${req.user.id}`, 10, 600); if (needs2fa(req.user)) throw bad('Your role must keep two-step login on'); if (!verifyPassword(req.body.password, req.user.password_hash)) throw bad('The password is not right'); update('users', req.user.id, { twofa_enabled: false, twofa_secret: null }); audit(req, 'security', 'users', req.user.id, 'Two-factor login switched off'); res.json({ ok: true }); });
 authed.put('/auth/profile', (req, res) => {
   const d = {}; for (const k of ['name', 'signature', 'lang', 'presence', 'notification_prefs', 'dashboard_layout', 'languages']) if (req.body[k] !== undefined) d[k] = req.body[k];
   if (d.name !== undefined && !String(d.name).trim()) throw bad('Enter your name'); if (req.body.mobile !== undefined) d.mobile = normPhone(req.body.mobile);

@@ -20,7 +20,9 @@ export const SECURE = BASE_URL.startsWith('https://');
 // The master key encrypts passports, IDs, bank details, integration secrets and uploaded files.
 function masterKey() {
   if (process.env.ENCRYPTION_KEY) return crypto.createHash('sha256').update(process.env.ENCRYPTION_KEY).digest();
-  const file = path.join(DATA_DIR, 'secret.key');
+  const apart = process.env.ENCRYPTION_KEY_FILE, file = apart ? path.resolve(ROOT, apart) : path.join(DATA_DIR, 'secret.key');
+  // A live copy must not keep the key beside what it opens: whoever takes the data folder would take both.
+  if (!apart && SECURE && process.env.ALLOW_KEY_BESIDE_DATA !== '1') throw new Error(`A live (https) copy needs its encryption key kept apart from the data.\nIf this copy already has data, move ${file} to another protected folder and set ENCRYPTION_KEY_FILE to its new place.\nFor a new copy, set ENCRYPTION_KEY to a long random text. See docs/SECURITY.md.`);
   if (!fs.existsSync(file)) fs.writeFileSync(file, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
   return Buffer.from(fs.readFileSync(file, 'utf8').trim(), 'hex');
 }

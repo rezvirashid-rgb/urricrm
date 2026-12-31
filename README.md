@@ -216,6 +216,10 @@ The data from before the restore is kept aside. Encrypted fields and files open 
 
 Copy `.env.example` to `.env` to change the port, public address, data folder or HTTPS certificate.
 
+## Security
+
+Read [docs/SECURITY.md](docs/SECURITY.md) before the CRM goes on the internet.
+
 ## Commands
 
 | Command | What it does |

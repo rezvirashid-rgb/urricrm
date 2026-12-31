@@ -1,7 +1,6 @@
 // Sessions, permissions, redaction, audit, notifications and the activity timeline.
 import { all, one, val, run, get, insert, update, rows, row, meta, now, setting, localDate, tx, setSetting } from './db.js';
-import crypto from 'node:crypto';
-import { sha256, token } from './crypto.js';
+import { sha256, token, auditSeal } from './crypto.js';
 import { SECURE } from './config.js';
 import { FEATURES, featureOf } from '../shared/plans.js';
 import { ctx, hasAgency, secretKey } from './tenant.js';
@@ -67,6 +66,8 @@ export function loadUser(id) {
   u.role = get('roles', u.role_id) || { name: 'None', permissions: {}, visibility: 'own', hidden_fields: [] };
   return u;
 }
+// On a live (https) copy, those who can change money and access must use two-step login.
+export const needs2fa = u => { const s = setting('security'); return !!s.require_2fa || (SECURE && s.require_2fa_sensitive !== false && !u.support && (isAdmin(u) || u.role?.name === 'Finance')); };
 export function requireStaff(req, res, next) {
   const s = readSession(req, 'staff');
   const u = s && loadUser(s.principal_id);
@@ -77,7 +78,7 @@ export function requireStaff(req, res, next) {
   req.session = s; req.user = u;
   if (!req.path.startsWith('/auth')) {
     if (u.must_change_password) throw new HttpError(403, 'Please set a new password first', { code: 'change_password' });
-    if (setting('security').require_2fa && !u.twofa_enabled) throw new HttpError(403, 'Two-factor login must be set up first', { code: 'setup_2fa' });
+    if (needs2fa(u) && !u.twofa_enabled) throw new HttpError(403, 'Two-factor login must be set up first', { code: 'setup_2fa' });
   }
   if (!req.headers['x-background'] && (!u.last_seen_at || Date.now() - new Date(u.last_seen_at) > 60000)) run('UPDATE users SET last_seen_at=? WHERE id=?', now(), u.id);
   const json = res.json.bind(res);
@@ -205,16 +206,15 @@ export function audit(req, action, entity, entityId, summary, changes) {
   tx(() => {
     const prev = val('SELECT chain FROM audit_log WHERE chain IS NOT NULL ORDER BY id DESC LIMIT 1') || '';
     const e = insert('audit_log', { user_id: user?.id, actor: user?.name || req?.actor || 'System', action, entity, entity_id: entityId, summary, changes: changes && JSON.stringify(changes).length < 20000 ? changes : null, ip: req?.headers ? clientIp(req) : null });
-    const chain = auditSeal(prev, e); run('UPDATE audit_log SET chain=? WHERE id=?', chain, e.id); setSetting('audit_head', { id: e.id, chain });
+    const chain = auditSeal(secretKey(), prev, e); run('UPDATE audit_log SET chain=? WHERE id=?', chain, e.id); setSetting('audit_head', { id: e.id, chain });
   });
 }
 // Each entry is sealed together with the one before it, with the secret key, so a later edit or removal shows.
-export const auditSeal = (prev, e) => crypto.createHmac('sha256', secretKey()).update(prev + JSON.stringify([e.id, e.user_id, e.actor, e.action, e.entity, e.entity_id, e.summary, e.changes, e.ip, e.created_at])).digest('hex');
 export function auditCheck() {
   let prev = '', checked = 0, broken = null, last = null;
   for (const e of rows('audit_log', 'ORDER BY id')) {
     if (!e.chain) { if (checked) { broken ??= e.id; } continue; } // entries from before this was added carry no seal
-    if (e.chain !== auditSeal(prev, e)) broken ??= e.id;
+    if (e.chain !== auditSeal(secretKey(), prev, e)) broken ??= e.id;
     prev = e.chain; last = e; checked++;
   }
   const head = setting('audit_head'); if (head && (last?.id !== head.id || last?.chain !== head.chain)) broken ??= head.id;

@@ -18,6 +18,8 @@ export function decrypt(s) {
   try { return decryptBuffer(Buffer.from(s.slice(4), 'base64')).toString('utf8'); } catch { return '[cannot decrypt: wrong key]'; }
 }
 
+// The seal of one audit entry, chained to the one before it.
+export const auditSeal = (key, prev, e) => crypto.createHmac('sha256', key).update(prev + JSON.stringify([e.id, e.user_id, e.actor, e.action, e.entity, e.entity_id, e.summary, e.changes, e.ip, e.created_at])).digest('hex');
 export const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
 export const token = (n = 24) => crypto.randomBytes(n).toString('base64url');
 export const digits = n => String(crypto.randomInt(0, 10 ** n)).padStart(n, '0');

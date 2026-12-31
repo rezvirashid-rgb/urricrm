@@ -30,7 +30,7 @@ export const tables = {
   roles: T('roles', 'name description permissions:j visibility hidden_fields:j dashboard system:b', { search: ['name'], readAll: true, sort: 'id' }),
   teams: T('staff', 'name branch_id:i lead_id:i department', { search: ['name'], refs: { branch_id: 'branches', lead_id: 'users' }, readAll: true, sort: 'name' }),
   sessions: internal('token_hash kind principal_id:i ip user_agent last_seen_at ended_at ended_reason'),
-  login_history: T('tracking', 'user_id:i email ip user_agent success:b reason', { search: ['email', 'ip'], refs: { user_id: 'users' }, readOnly: true }),
+  login_history: T('tracking', 'user_id:i email ip user_agent success:b reason device alert', { private: ['device', 'alert'], search: ['email', 'ip'], refs: { user_id: 'users' }, readOnly: true }),
   otps: internal('kind identifier code_hash expires_at attempts:i used:b'),
   attendance: T('tracking', 'user_id:i date check_in check_out in_lat:n in_lng:n out_lat:n out_lng:n mode notes', { refs: { user_id: 'users' }, scope: { owner: 'user_id' }, sort: 'date desc', search: ['date'] }),
   visits: T('tracking', 'user_id:i type customer_id:i supplier_id:i place purpose check_in check_out lat:n lng:n outcome', { refs: { user_id: 'users', customer_id: 'customers', supplier_id: 'suppliers' }, scope: { owner: 'user_id' }, search: ['place', 'purpose'] }),
