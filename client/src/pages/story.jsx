@@ -7,7 +7,7 @@ import { Card, Load, Table, Badge, Empty, Kpi, Field, Pick, f } from '../ui.jsx'
 
 const signed = (v, c) => (v > 0 ? `+${exact(v, c)}` : v < 0 ? `−${exact(-v, c)}` : '');
 const owes = (v, c) => (v > 0.5 ? `${t('Customer owes')} ${exact(v, c)}` : v < -0.5 ? `${t('To give back')} ${exact(-v, c)}` : t('Nothing is owed'));
-const Lines = ({ rows, party }) => <Table dense rows={rows.map((r, i) => ({ ...r, id: i }))} empty="No money has moved yet" cols={[['at', 'Date', r => date(String(r.at).slice(0, 10))], ['text', 'What happened', r => <>{party ? <Link to={`/bookings/${r.booking_id}?tab=payments`}>{r.ref}</Link> : null} {r.text}{r.paper && <small>{r.paper}</small>}</>], ['amount', 'Customer side', r => (r.amount ? signed(r.amount, r.currency) : r.value ? <span className="mute">{exact(r.value, r.currency)}</span> : ''), { num: 1 }], !party && ['balance', 'Still owed', r => (r.balance === undefined ? '' : exact(r.balance, r.currency)), { num: 1 }]]} />;
+const Lines = ({ rows, party }) => <Table dense rows={rows.map((r, i) => ({ ...r, id: i }))} empty="No money has moved yet" cols={[['at', 'Date', r => date(String(r.at).slice(0, 10))], ['text', 'What happened', r => <>{party ? <Link className="inline" to={`/bookings/${r.booking_id}?tab=payments`}>{r.ref}</Link> : null} {r.text}{r.paper && <small>{r.paper}</small>}</>], ['amount', 'Customer side', r => (r.amount ? signed(r.amount, r.currency) : r.value ? <span className="mute">{exact(r.value, r.currency)}</span> : ''), { num: 1 }], !party && ['balance', 'Still owed', r => (r.balance === undefined ? '' : exact(r.balance, r.currency)), { num: 1 }]]} />;
 
 export function MoneyStory({ booking }) {
   const s = useApi(`/bookings/${booking.id}/money`, { on: 'booking' }), me = useMe();

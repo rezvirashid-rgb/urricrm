@@ -164,3 +164,4 @@ td .btn+.btn{margin-left:6px}
 :root[data-accent=rose]{--brand:#be123c!important;--side:#be123c!important}
 :root[data-accent=orange]{--brand:#9a3412!important;--side:#9a3412!important}
 :root[data-accent=slate]{--brand:#334155!important;--side:#334155!important}
+.inline,.leaflet-container .leaflet-control-attribution a{text-decoration:underline}.check{min-height:24px}.check input{width:18px;height:18px;flex:none}
