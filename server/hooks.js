@@ -1,4 +1,5 @@
 // Rules for records that go through the generic endpoints and are not covered by a business module.
+import { parseFormula, FIELD_ENTITIES, FIELD_TYPES, LINKABLE } from '../shared/fields.js';
 import { ticketRefund } from './vendorfinance.js';
 import { get, insert, update, row, rows, val, run, now, setting, localDate, addDays, nextNumber, minutesFromNow } from './db.js';
 import { hook } from './crud.js';
@@ -134,7 +135,13 @@ hook('landing_pages', { beforeCreate: d => ({ button_text: 'Send enquiry', thank
 hook('campaigns', { beforeCreate: d => ({ channel: 'email', currency: setting('company').base_currency, ...d, status: 'draft', sent: 0, total: 0 }), beforeUpdate(d, old) { if (['sent', 'sending'].includes(old.status)) for (const k of ['segment_id', 'template_id', 'subject', 'body', 'channel']) delete d[k]; return d; }, beforeDelete(c) { if (c.status === 'sent') throw bad('Sent campaigns are kept for reporting'); } });
 hook('promo_codes', { beforeCreate(d) { d.code = String(d.code || '').trim().toUpperCase(); if (!/^[A-Z0-9_-]{3,20}$/.test(d.code)) throw bad('Use 3 to 20 letters or numbers for the code'); return { type: 'percent', ...d, used: 0 }; }, beforeUpdate(d) { if (d.code) d.code = d.code.trim().toUpperCase(); return d; } });
 hook('ad_spend', { beforeCreate: d => ({ currency: setting('company').base_currency, ...d }) });
-hook('custom_fields', { beforeCreate(d) { if (!d.label) throw bad('Name the field'); return { type: 'text', ...d, key: slug(d.label).replace(/-/g, '_'), position: d.position ?? (val('SELECT MAX(position) FROM custom_fields WHERE entity=?', d.entity) || 0) + 1 }; }, beforeUpdate(d) { delete d.key; delete d.entity; return d; } });
+hook('custom_fields', { beforeCreate(d) { if (!d.label) throw bad('Name the field'); checkDefinition(d); return { type: 'text', ...d, key: slug(d.label).replace(/-/g, '_'), position: d.position ?? (val('SELECT MAX(position) FROM custom_fields WHERE entity=?', d.entity) || 0) + 1 }; }, beforeUpdate(d, old) { delete d.key; delete d.entity; checkDefinition({ ...old, ...d }); return d; } });
+function checkDefinition(d) {
+  if (d.entity && !FIELD_ENTITIES.some(x => x[0] === d.entity)) throw bad('This kind of record cannot have own fields');
+  if (d.type && !FIELD_TYPES.some(x => x[0] === d.type)) throw bad('Choose the kind of field');
+  if (d.type === 'calc') try { parseFormula(d.formula); } catch (e) { throw bad(e.message); }
+  if (d.type === 'ref' && !LINKABLE.some(x => x[0] === d.ref)) throw bad('Choose what it links to');
+}
 hook('pipeline_stages', { beforeCreate: d => ({ type: 'open', color: '#257de0', ...d, position: d.position ?? (val('SELECT MAX(position) FROM pipeline_stages') || 0) + 1 }), beforeUpdate(d, old) { if (d.type && d.type !== old.type && old.type !== 'open' && val('SELECT COUNT(*) FROM pipeline_stages WHERE type=?', old.type) < 2) throw bad(`Keep one ${old.type} stage`); return d; }, beforeDelete(s) { if (s.type !== 'open') throw bad('Won and lost stages cannot be deleted'); if (val('SELECT COUNT(*) FROM queries WHERE stage_id=?', s.id)) throw bad('Move the queries out of this stage first'); } });
 hook('currencies', { beforeCreate: d => ({ ...d, code: String(d.code || '').toUpperCase(), rate: Number(d.rate) || 1 }), beforeUpdate(d) { if (d.rate !== undefined && !(Number(d.rate) > 0)) throw bad('Enter a rate above zero'); return d; }, afterUpdate(c, old) { if (c.rate !== old.rate) insert('exchange_rates', { code: c.code, rate: c.rate, source: 'manual', date: localDate() }); }, beforeDelete(c) { if (c.code === setting('company').base_currency) throw bad('This is your base currency'); } });
 hook('templates', { beforeCreate: d => ({ channel: 'whatsapp', kind: 'message', language: 'en', approved: false, ...d }) });

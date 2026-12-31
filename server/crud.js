@@ -3,6 +3,7 @@
 import express from 'express';
 import { all, one, get, insert, update, remove, meta, decodeRow, withLabels, tx, nextNumber } from './db.js';
 import { can, isAdmin, scopeSql, canSee, audit, diff, bad, forbidden, notFound, HttpError, restoreHidden, hiddenKeys, withinLimit } from './core.js';
+import { ownFields } from './ownfields.js';
 
 export const hooks = {};
 export const hook = (table, h) => { hooks[table] = { ...(hooks[table] || {}), ...h }; };
@@ -17,7 +18,7 @@ const LOCKED = {
 };
 // For these, only the listed columns can be edited through the generic endpoint.
 const EDITABLE = {
-  bookings: ['notes', 'emergency_contact', 'custom', 'title'], payments: ['notes', 'reference'], invoices: ['notes', 'due_date', 'billing_entity'], quotes: ['title', 'notes', 'terms', 'valid_until'],
+  bookings: ['notes', 'emergency_contact', 'custom', 'title'], payments: ['notes', 'reference'], invoices: ['notes', 'due_date', 'billing_entity'], quotes: ['title', 'notes', 'terms', 'valid_until', 'custom'],
   refunds: [], approvals: [], payment_links: [], supplier_payments: [], wallet_tx: [], conversations: ['assigned_to', 'status', 'query_id', 'customer_id', 'queue_id', 'priority'], calls: ['notes', 'outcome'], commissions: ['reference'],
   departure_seats: ['name', 'mobile', 'rooming', 'notes'], booking_services: ['title', 'details', 'notes_customer', 'notes_internal', 'supplier_id'], documents: ['name', 'category', 'expiry_date', 'restricted_roles', 'shared_with_customer'], payment_schedules: ['label', 'due_date']
 };
@@ -108,6 +109,7 @@ export async function createRecord(m, body, req) {
   if (m.cols.recorded_by) data.recorded_by = req.user.id;
   for (const c of ['active']) if (m.cols[c] && data[c] === undefined) data[c] = true;
   if (m.parent && data[m.parent[0]] && !canSee(req.user, m.parent[1], data[m.parent[0]])) throw notFound('Linked record');
+  if (m.cols.custom) data = ownFields(m.name, data, null, req.user);
   data = (await h.beforeCreate?.(data, req)) || data;
   let r;
   try { r = data.__created || insert(m.name, data); } catch (e) { throw /UNIQUE/.test(e.message) ? bad('A record with the same unique value already exists') : e; }
@@ -134,6 +136,7 @@ export async function updateRecord(m, id, body, req) {
   const h = hooks[m.name] || {};
   let data = restoreHidden(req.user, clean(m, body, false), old);
   clash(data, old, body?._was, req.user);
+  if (m.cols.custom) data = ownFields(m.name, data, old, req.user);
   data = (await h.beforeUpdate?.(data, old, req)) || data;
   let r;
   try { r = update(m.name, id, data); } catch (e) { throw /UNIQUE/.test(e.message) ? bad('A record with the same unique value already exists') : e; }
