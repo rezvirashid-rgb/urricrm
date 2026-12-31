@@ -38,7 +38,7 @@ function AlsoHere({ kind, id }) {
 }
 export function Page({ title, sub, back, actions, children, tight, open }) {
   useEffect(() => { if (typeof title === 'string') document.title = `${t(title)} · ${document.documentElement.dataset.name || 'CRM'}`; }, [title]);
-  return <div className={`page ${tight ? 'tight' : ''}`}><header className="ph">{back && <Link className="back" to={back} aria-label={t('Back')}><ChevronLeft size={20} /></Link>}<div className="pt"><h1>{typeof title === 'string' ? t(title) : title}</h1>{open && <AlsoHere {...open} />}{sub && <div className="sub">{sub}</div>}</div><div className="acts">{actions}</div></header>{children}</div>;
+  return <div className={`page ${tight ? 'tight' : ''}`}><header className="ph">{back && <Link className="back" to={back} aria-label={t('Back')}><ChevronLeft size={20} /></Link>}<div className="pt"><h1>{typeof title === 'string' ? t(title) : title}</h1>{open && <AlsoHere {...open} />}{sub && <div className="sub">{typeof sub === 'string' ? t(sub) : sub}</div>}</div><div className="acts">{actions}</div></header>{children}</div>;
 }
 export const KV = ({ items }) => <dl className="kv">{items.filter(i => i && i[1] !== undefined && i[1] !== null && i[1] !== '' && i[1] !== false).map(([k, v], i) => <div key={i}><dt>{t(k)}</dt><dd>{v}</dd></div>)}</dl>;
 export const Kpi = ({ label, value, sub, to, tone }) => { const b = <><span className="l">{t(label)}</span><b className={tone || ''}>{value}</b>{sub && <small>{sub}</small>}</>; return to ? <Link className="kpi" to={to}>{b}</Link> : <div className="kpi">{b}</div>; };
@@ -83,7 +83,7 @@ export function Toasts() {
   const [l, set] = useState([]), ref = useRef();
   useEffect(() => { const f = e => { set(x => [...x.slice(-3), e.detail]); setTimeout(() => set(x => x.filter(y => y.id !== e.detail.id)), e.detail.undo ? 9000 : e.detail.kind === 'bad' ? 7000 : 3500); }; window.addEventListener('toast', f); return () => window.removeEventListener('toast', f); }, []);
   useEffect(() => { const p = ref.current; if (!p?.showPopover) return; try { p.hidePopover(); } catch { /* closed */ } if (l.length) try { p.showPopover(); } catch { /* open */ } }, [l]); // re-opening keeps messages above dialogs
-  return <div className="toasts" ref={ref} popover="manual" role="status">{l.map(x => <div key={x.id} className={x.kind}>{x.text}{x.undo && <button type="button" className="undo" onClick={() => { set(y => y.filter(z => z.id !== x.id)); x.undo(); }}>{t('Undo')}</button>}</div>)}</div>;
+  return <div className="toasts" ref={ref} popover="manual" role="status">{l.map(x => <div key={x.id} className={x.kind}>{t(x.text)}{x.undo && <button type="button" className="undo" onClick={() => { set(y => y.filter(z => z.id !== x.id)); x.undo(); }}>{t('Undo')}</button>}</div>)}</div>;
 }
 
 // ── Forms ───────────────────────────────────────────────────────
