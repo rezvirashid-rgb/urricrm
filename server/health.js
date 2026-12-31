@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { get, update, rows, all, now, setting, setSetting, localDate, daysBetween, minutesFromNow, round2 } from './db.js';
 import { ctx, backupDir, uploadDir } from './tenant.js';
-import { bad, must, audit, notify, usersWithRole } from './core.js';
+import { bad, must, audit, notify, usersWithRole, auditCheck } from './core.js';
 import { dispatch } from './comms.js';
 import { live } from './integrations.js';
 import { wanted } from './money.js';
@@ -30,6 +30,8 @@ export function moneyCheck() {
 export function runMoneyCheck() {
   const issues = moneyCheck(); setSetting('health_money', { at: now(), count: issues.length, issues });
   if (issues.length) notify(usersWithRole('Finance'), 'system', 'The money check found a difference', issues[0].text, '/finance?tab=accounts');
+  const log = auditCheck(); setSetting('health_audit', { at: now(), ...log });
+  if (!log.ok) notify(usersWithRole('Super Admin'), 'system', 'The audit log was changed outside the CRM', `Check entry ${log.broken} and who can reach the server`, '/settings');
   return issues;
 }
 const folder = dir => { let n = 0, size = 0; if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) { const s = fs.statSync(path.join(dir, f)); if (s.isFile()) { n++; size += s.size; } } return { n, size }; };
@@ -40,6 +42,7 @@ export function report() {
   if (!last || daysBetween(last, localDate()) > 1) warnings.push('The last backup is older than one day');
   if (disk.bavail * disk.bsize < 1073741824) warnings.push('Less than 1 GB of disk space is free');
   if (money?.count) warnings.push('The money check found a difference');
+  if (setting('health_audit')?.ok === false) warnings.push('The audit log was changed outside the CRM');
   const away = setting('offsite');
   if (live('offsite')) { if (away?.error) warnings.push(`The off-site copy failed: ${away.error}`); else if (away?.day && daysBetween(away.day, localDate()) > 1) warnings.push('The off-site copy is older than one day'); }
   if (m.length || j.length) warnings.push('Some messages or jobs failed');

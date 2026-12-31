@@ -7,7 +7,7 @@ import { sendMessage } from './comms.js';
 import { esc, nl2br, fmtDate, money, extra } from './html.js';
 import { token } from './crypto.js';
 import { baseUrl } from './tenant.js';
-import { upload, storeFile, readFile, deleteFile } from './files.js';
+import { upload, storeFile, readFile, deleteFile, cleanPhoto } from './files.js';
 import { isTrip } from './bookings.js';
 import { goodwill } from './growth.js';
 import { rules, reopenAccount } from './tripclose.js';
@@ -54,21 +54,6 @@ after.get('/offer/:token', (req, res) => {
 after.post('/offer/:token/:answer', own, (req, res) => { const o = offerOf(req), yes = req.params.answer === 'yes'; if (!yes && !str(req.body.note)) throw bad('Tell us what would help'); answerOffer(o, yes, req.body.note); res.json({ reload: true }); });
 
 // ── Photo album ─────────────────────────────────────────────────
-// Takes the place and the camera details out of a photo before it is stored. The turn of the picture is kept.
-export function cleanPhoto(buf) {
-  if (buf[0] === 0xff && buf[1] === 0xd8) {
-    const out = [buf.subarray(0, 2)]; let i = 2, turn = 1; const at = (b, o, le) => (le ? b.readUInt16LE(o) : b.readUInt16BE(o));
-    while (i + 4 <= buf.length && buf[i] === 0xff && buf[i + 1] !== 0xda) {
-      const m = buf[i + 1], len = buf.readUInt16BE(i + 2), seg = buf.subarray(i, i + 2 + len); if (len < 2) return null;
-      if (m === 0xe1 && seg.toString('latin1', 4, 8) === 'Exif') { try { const t = seg.subarray(10), le = t.toString('latin1', 0, 2) === 'II', ifd = le ? t.readUInt32LE(4) : t.readUInt32BE(4), n = at(t, ifd, le); for (let k = 0; k < n; k++) { const e = ifd + 2 + k * 12; if (at(t, e, le) === 0x0112) turn = at(t, e + 8, le); } } catch { /* a broken header is dropped */ } }
-      else if (![0xe1, 0xed, 0xfe].includes(m)) out.push(seg); i += 2 + len;
-    }
-    if (turn > 1 && turn < 9) out.splice(1, 0, Buffer.from([0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, turn, 0, 0, 0, 0, 0, 0])); return Buffer.concat([...out, buf.subarray(i)]);
-  }
-  if (buf.toString('latin1', 1, 4) === 'PNG') { const out = [buf.subarray(0, 8)]; let i = 8; while (i + 12 <= buf.length) { const n = buf.readUInt32BE(i), k = buf.toString('latin1', i + 4, i + 8); if (!['eXIf', 'tEXt', 'iTXt', 'zTXt'].includes(k)) out.push(buf.subarray(i, i + 12 + n)); i += 12 + n; } return Buffer.concat(out); }
-  if (buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') { const out = []; let i = 12; while (i + 8 <= buf.length) { const n = buf.readUInt32LE(i + 4), z = 8 + n + (n % 2), k = buf.toString('latin1', i, i + 4), c = Buffer.from(buf.subarray(i, i + z)); if (k === 'VP8X') c[8] &= ~0x0c; if (!['EXIF', 'XMP '].includes(k)) out.push(c); i += z; } const body = Buffer.concat(out), h = Buffer.from(buf.subarray(0, 12)); h.writeUInt32LE(body.length + 4, 4); return Buffer.concat([h, body]); }
-  return null;
-}
 const MAX = 200, photos = a => rows('documents', "WHERE entity_type='albums' AND entity_id=? ORDER BY id", a.id);
 export const albumView = a => ({ id: a.id, url: `${baseUrl()}/album/${a.token}`, open: !!a.open, adding: !!a.guests_add, until: a.until, title: a.title, photos: photos(a).map(d => ({ id: d.id, url: `/album/${a.token}/photo/${d.id}`, by: d.uploaded_by ? get('users', d.uploaded_by)?.name : a.names?.[d.id] })), sent_at: a.sent_at });
 // A group shares one album, any other booking has its own.

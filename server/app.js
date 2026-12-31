@@ -55,6 +55,12 @@ function phoneSocket(res) {
   if (url) res.setHeader('Content-Security-Policy', CSP.replace("connect-src 'self'", `connect-src 'self' ${url}`));
 }
 
+function ownPage(req) {
+  const site = req.headers['sec-fetch-site']; if (site) return site === 'same-origin' || site === 'none';
+  const origin = req.headers.origin; if (!origin) return true; // not a browser page
+  try { return new URL(origin).host === (req.app.get('trust proxy') && req.headers['x-forwarded-host'] || req.headers.host); } catch { return false; }
+}
+
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
@@ -64,6 +70,11 @@ export function createApp() {
     res.setHeader('Content-Security-Policy', CSP); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', 'SAMEORIGIN'); res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin'); res.setHeader('Permissions-Policy', 'microphone=(self), geolocation=(self), camera=(self)');
     if (SECURE) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     next();
+  });
+  // A browser says where a request started. One that carries a sign-in and started on another website is refused.
+  app.use((req, _res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || !req.headers.cookie || req.path.startsWith('/webhooks') || ownPage(req)) return next();
+    next(new HttpError(403, 'This request came from another website and was refused'));
   });
   app.use(express.json({ limit: '4mb', verify: (req, _res, buf) => { if (req.originalUrl.startsWith('/webhooks')) req.rawBody = Buffer.from(buf); } }));
   app.get('/health', (_req, res) => res.json({ ok: true }));

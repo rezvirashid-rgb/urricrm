@@ -38,7 +38,7 @@ export const tables = {
   holidays: T('tracking', 'name date branch_id:i', { refs: { branch_id: 'branches' }, search: ['name'], sort: 'date', readAll: true }),
   targets: T('staff', 'scope user_id:i team_id:i branch_id:i period_type period metric value:n', { refs: { user_id: 'users', team_id: 'teams', branch_id: 'branches' }, search: ['period'], sort: 'period desc' }),
   incentive_rules: T('staff', 'name metric threshold:n kind value:n role_id:i period_type active:b', { refs: { role_id: 'roles' }, search: ['name'] }),
-  audit_log: T('settings', 'user_id:i actor action entity entity_id:i summary changes:j ip', { refs: { user_id: 'users' }, search: ['summary', 'actor', 'entity'], readOnly: true }),
+  audit_log: T('settings', 'user_id:i actor action entity entity_id:i summary changes:j ip chain', { refs: { user_id: 'users' }, search: ['summary', 'actor', 'entity'], readOnly: true }),
 
   // ── Sales ─────────────────────────────────────────────────────
   customers: T('customers', 'ref name type mobile email alt_mobile address city state country language opt_whatsapp:b opt_sms:b opt_email:b opt_voice:b tags:j segment dob anniversary loyalty_points:i referral_code referred_by:i tax_no company_id:i credit_limit:n credit_days:i billing_entities:j preferences:j owner_id:i branch_id:i source notes custom:j anonymised:b', {

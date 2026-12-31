@@ -7,7 +7,7 @@ import { FEATURES } from '../../shared/plans.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { get, insert, update, row, rows, val, run, all, now, setting, setSetting, withLabels, localDate, addDays, meta, tx, decodeRow, round2, minutesFromNow } from '../db.js';
-import { need, can, isAdmin, fetchVisible, canSee, scopeSql, bad, must, audit, forbidden, notify, teamUserIds, endAllSessions, hiddenKeys, canField, activity, diff, clientIp, ipAllowed, ipRuleOk } from '../core.js';
+import { need, can, isAdmin, fetchVisible, canSee, scopeSql, bad, must, audit, forbidden, notify, teamUserIds, endAllSessions, hiddenKeys, canField, activity, diff, clientIp, ipAllowed, ipRuleOk, auditCheck } from '../core.js';
 import { buildWhere, orderBy, publicRow, createRecord } from '../crud.js';
 import { upload, storeFile, sendFile, sendBuffer, deleteFile } from '../files.js';
 import { runReport, customReport, REPORTS, REPORTABLE, fieldsOf, exportTable, dashboard, staffStats, targetRows } from '../reports.js';
@@ -190,6 +190,7 @@ r.post('/currencies/refresh', need('settings', 'edit'), async (req, res) => {
 });
 const backups = () => fs.readdirSync(backupDir()).filter(f => f.endsWith('.zip') || f.endsWith('.db') || f.endsWith('.enc')).sort().reverse().map(f => ({ name: f, size: fs.statSync(path.join(backupDir(), f)).size, created_at: fs.statSync(path.join(backupDir(), f)).mtime.toISOString() }));
 const admin = (req, _res, next) => { if (!isAdmin(req.user)) throw forbidden(); next(); };
+r.get('/security/audit', admin, (_req, res) => res.json(auditCheck()));
 r.get('/api-keys', admin, (_req, res) => res.json({ keys: listKeys(), scopes: SCOPES, events: EVENTS }));
 r.post('/api-keys', admin, (req, res) => { const k = createKey(req.body || {}, req.user); audit(req, 'create', 'settings', k.id, `API key "${k.name}" made`); res.status(201).json(k); });
 r.delete('/api-keys/:id', admin, (req, res) => { const k = removeKey(req.params.id); audit(req, 'delete', 'settings', k.id, `API key "${k.name}" removed`); res.json({ ok: true }); });

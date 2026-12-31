@@ -50,7 +50,7 @@ test('staff open a booking chat; members see names and roles only', async () => 
 
 test('files and voice notes go to the chat and stay inside it', async () => {
   const room = s.one('SELECT id FROM chat_rooms WHERE booking_id=?', b.id).id;
-  const send = async (client, path, name, type) => { const f = new FormData(); f.append('files', new Blob(['%PDF-1.4 test'], { type }), name); return client.post(path, f); };
+  const send = async (client, path, name, type, bytes = '%PDF-1.4 test') => { const f = new FormData(); f.append('files', new Blob([bytes], { type }), name); return client.post(path, f); };
   const r = await send(kit, `${KIT}/trip`, 'ticket.pdf', 'application/pdf');
   const file = r.messages.at(-1).file;
   assert.match(file.url, /\/talk\/trip\/file\/\d+$/);
@@ -59,7 +59,7 @@ test('files and voice notes go to the chat and stay inside it', async () => {
   assert.equal(await status(crew.get(`${CREW}/office/file/${file.id}`)), 404, 'a file of another chat');
   assert.equal(await status(send(kit, `${KIT}/trip`, 'run.html', 'text/html')), 400);
   assert.equal(await status(kit.post(`${KIT}/trip`, { body: '  ' })), 400);
-  assert.equal((await send(help, `/support/chat/rooms/${room}/messages`, 'voice.webm', 'audio/webm')).ids.length, 1);
+  assert.equal((await send(help, `/support/chat/rooms/${room}/messages`, 'voice.webm', 'audio/webm', Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3]))).ids.length, 1);
 });
 
 test('read marks and unread counts', async () => {
