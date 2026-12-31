@@ -94,8 +94,24 @@ test('with no network the last lists stay readable, without private details, and
   assert.ok(kept.includes('"mobile"')); assert.doesNotMatch(kept, /passport|id_no|bank_details|"dob"/);
   await context.setOffline(false);
   await page.getByRole('button', { name: 'Your account' }).click(); await page.getByRole('menuitem', { name: 'Sign out' }).click();
-  await page.getByRole('button', { name: /Sign in/ }).waitFor();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
   assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('off:')).length), 0);
+  assert.deepEqual(x.errors, []); await context.close();
+});
+
+test('a passkey is added under settings, then signs in without typing', async () => {
+  const x = await open([1280, 800]), { page, context } = x;
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  await page.goto(`${s.url}/profile?tab=security`, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: 'Add a passkey' }).click();
+  await page.getByLabel('Name of this device').fill('Test device');
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('cell', { name: 'Test device' }).waitFor();
+  await page.getByRole('button', { name: 'Your account' }).click(); await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
+  await page.getByRole('button', { name: 'Your account' }).waitFor();
   assert.deepEqual(x.errors, []); await context.close();
 });
 

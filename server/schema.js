@@ -9,6 +9,8 @@ const internal = (cols, opt = {}) => ({ cols, api: false, search: [], refs: {}, 
 export const tables = {
   // the answer to a save that carried a one-time key, kept for a day (server/once.js)
   once_keys: internal('scope status:i body'),
+  // the public half of each person's passkeys (server/passkeys.js)
+  passkeys: internal('user_id:i credential_id public_key counter:i transports:j name last_used_at'),
   layouts: internal('kind entity name user_id:i role_id:i version:i status content:j'),
   custom_lists: internal('name about fields:j view_roles:j edit_roles:j'),
   custom_records: internal('list_id:i name data:j created_by:i'),
@@ -233,6 +235,6 @@ export const indexes = {
   travel_policies: ['company_id', 'form_token'], cost_centres: ['company_id'], trip_requests: ['company_id', 'token', 'query_id', 'booking_id'], events: ['token', 'door_token'], delegates: ['event_id', 'token'],
   treks: ['booking_id', 'departure_id'], health_forms: ['token', 'trek_id', 'booking_id'], crew_pay: ['trek_id'], gear_loans: ['gear_id, status', 'booking_id'], gear_cash: ['loan_id'],
   group_people: ['departure_id', 'booking_id'], group_stays: ['departure_id'], visa_batches: ['departure_id'], visa_applications: ['booking_id', 'batch_id'],
-  once_keys: ['scope'], tasks: ['assigned_to', 'due_at', 'status'], notifications: ['user_id, read'], jobs: ['status, run_at', 'dedupe_key'], sessions: ['token_hash'], documents: ['entity_type, entity_id'],
+  once_keys: ['scope'], passkeys: ['credential_id', 'user_id'], tasks: ['assigned_to', 'due_at', 'status'], notifications: ['user_id, read'], jobs: ['status, run_at', 'dedupe_key'], sessions: ['token_hash'], documents: ['entity_type, entity_id'],
   itineraries: ['share_token', 'query_id'], quotes: ['query_id', 'itinerary_id'], link_views: ['itinerary_id'], invoices: ['booking_id'], payment_links: ['token'], conversations: ['channel, address', 'status, waiting_since'], conversation_notes: ['conversation_id', 'chat_room_id'], chat_rooms: ['booking_id', 'status, waiting_since'], chat_members: ['room_id', 'kind, ref_id'], chat_messages: ['room_id'], mail_accounts: ['account_id'], web_visitors: ['token_hash', 'conversation_id'], sip_extensions: ['user_id'], ai_log: ['conversation_id, kind'], audit_log: ['entity, entity_id'], hotel_rates: ['hotel_id']
 };

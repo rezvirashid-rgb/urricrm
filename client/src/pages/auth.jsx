@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { get, post, run, t } from '../lib.jsx';
 import { Btn, Form, Loading, f } from '../ui.jsx';
+import { KeyRound } from 'lucide-react';
 import { paint, SignInLogo, BrandPanel } from '../brand.jsx';
 
 const Frame = ({ children, brand }) => <div className="auth"><div><div className="inner">{children}</div></div><BrandPanel text={brand?.tagline || t('Journeys, looked after end to end')} /></div>;
@@ -14,6 +15,11 @@ export function Login({ done }) {
   if (mode === 'forgot') return <Frame><h1>{t('Reset your password')}</h1>{msg ? <p>{t(msg)}</p> : <Form fields={[f('email', 'Work email', 'email', { req: 1, full: true, auto: 'username' })]} onSubmit={v => T.go(async () => setMsg((await post('/auth/forgot', v)).message))}><Err x={T.err} /><Btn kind="primary" type="submit" busy={T.busy} className="btn primary full">Send reset link</Btn></Form>}<button type="button" className="aslink" onClick={() => { setMode('in'); setMsg(''); }}>{t('Back to sign in')}</button></Frame>;
   return <Frame brand={brand}><SignInLogo of={brand} /><h1>{t('Sign in')}</h1>
     <Form fields={[f('email', 'Work email', 'email', { req: 1, full: true, auto: 'username' }), f('password', 'Password', 'password', { req: 1, full: true, auto: 'current-password' }), code && f('code', 'Code from your authenticator app', 'text', { req: 1, full: true, auto: 'one-time-code' })]} onSubmit={v => T.go(async () => { const r = await post('/auth/login', v); if (r.need_2fa) return setCode(true); await done(); })}><Err x={T.err} /><Btn type="submit" busy={T.busy} className="btn primary full">Sign in</Btn></Form>
+    {window.PublicKeyCredential && <Btn className="btn full" icon={KeyRound} busy={T.busy} onClick={() => T.go(async () => {
+      const q = await post('/auth/passkey/options'), { startAuthentication } = await import('@simplewebauthn/browser');
+      let response; try { response = await startAuthentication({ optionsJSON: q.options }); } catch { throw new Error(t('No passkey was used')); }
+      await post('/auth/passkey/login', { id: q.id, response }); await done();
+    })}>Sign in with a passkey</Btn>}
     <button type="button" className="aslink" onClick={() => setMode('forgot')}>{t('Forgot your password?')}</button>
     <p className="mute">{t('Customer, agent or supplier?')} <Link to="/portal">{t('Customer portal')}</Link> · <Link to="/agent">{t('Agent portal')}</Link> · <Link to="/supplier">{t('Supplier portal')}</Link></p></Frame>;
 }

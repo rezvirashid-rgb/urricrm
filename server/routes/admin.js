@@ -27,6 +27,7 @@ import { canOpen, tempPassword } from '../hooks.js';
 import { hashPassword, sha256 } from '../crypto.js';
 import { achievement, currentPeriod, periodRange, walletMove } from '../finance.js';
 import { backupDir, baseUrl } from '../tenant.js';
+import { removeAll } from '../passkeys.js';
 
 export const r = express.Router();
 const filters = q => Object.fromEntries(['from', 'to', 'branch_id', 'team_id', 'user_id', 'destination', 'source', 'supplier_id', 'agent_id', 'customer_id', 'status', 'type', 'period_type', 'period', 'date', 'by'].filter(k => q[k]).map(k => [k, q[k]]));
@@ -60,7 +61,8 @@ r.get('/feed', (req, res) => { const u = req.user, qs = scopeSql(u, 'queries'), 
 
 // ── Staff ───────────────────────────────────────────────────────
 r.post('/staff/invite', need('staff', 'create'), async (req, res) => { const u = await createRecord(meta.users, req.body, req); res.status(201).json({ user: publicRow('users', u), temp_password: req.tempPassword, emailed: live('email') }); });
-r.post('/staff/:id/reset-password', need('staff', 'edit'), (req, res) => { const u = must(get('users', req.params.id), 'Staff member'); if (get('roles', u.role_id)?.permissions === '*' && !isAdmin(req.user)) throw forbidden(); const p = tempPassword(); update('users', u.id, { password_hash: hashPassword(p), must_change_password: true, ...(req.body.reset_2fa ? { twofa_enabled: false, twofa_secret: null } : {}) }); endAllSessions('staff', u.id); audit(req, 'password', 'users', u.id, `Password reset for ${u.name}`); res.json({ temp_password: p }); });
+r.post('/staff/:id/reset-password', need('staff', 'edit'), (req, res) => { const u = must(get('users', req.params.id), 'Staff member'); if (get('roles', u.role_id)?.permissions === '*' && !isAdmin(req.user)) throw forbidden(); const p = tempPassword(); update('users', u.id, { password_hash: hashPassword(p), must_change_password: true, ...(req.body.reset_2fa ? { twofa_enabled: false, twofa_secret: null } : {}) }); endAllSessions('staff', u.id); removeAll(u.id); audit(req, 'password', 'users', u.id, `Password reset for ${u.name}`); res.json({ temp_password: p }); });
+r.post('/staff/:id/remove-passkeys', need('staff', 'edit'), (req, res) => { const u = must(get('users', req.params.id), 'Staff member'); if (get('roles', u.role_id)?.permissions === '*' && !isAdmin(req.user)) throw forbidden(); removeAll(u.id); audit(req, 'security', 'users', u.id, `Passkeys removed for ${u.name}`); res.json({ ok: true }); });
 r.get('/staff/:id/workload', need('staff'), (req, res) => { const id = Number(req.params.id); must(get('users', id), 'Staff member'); const c = (t, w) => val(`SELECT COUNT(*) FROM ${t} WHERE ${w}`, id); res.json({ queries: c('queries', 'assigned_to=? AND closed_at IS NULL AND merged_into IS NULL'), customers: c('customers', 'owner_id=?'), tasks: c('tasks', "assigned_to=? AND status='open'"), bookings: c('bookings', "owner_id=? AND status NOT IN ('completed','cancelled')"), conversations: c('conversations', "assigned_to=? AND status='open'"), agents: c('agents', 'manager_id=?') }); });
 r.post('/staff/:id/handover', need('staff', 'edit'), (req, res) => {
   const from = must(get('users', req.params.id), 'Staff member'), to = req.body.to === 'auto' ? null : must(get('users', req.body.to), 'Staff member'); if (from.id === req.user.id && req.body.deactivate) throw bad('You cannot deactivate your own account');

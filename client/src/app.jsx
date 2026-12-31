@@ -45,7 +45,14 @@ class Guard extends Component {
   render() { return this.state.e ? <Page title="This page could not be shown"><Empty action={<Btn onClick={() => window.location.reload()}>Reload</Btn>}>{String(this.state.e.message)}</Empty></Page> : this.props.children; }
 }
 
-onAskAgain(() => ask({ title: 'Please type your password again', intro: 'This protects money, access and customer data if a screen is left open.', fields: [{ k: 'password', l: 'Password', t: 'password', req: 1, auto: 'current-password' }], yes: 'Continue', submit: v => post('/auth/confirm', v) }));
+// A person with a passkey confirms with it; anyone who cancels it, or has none, types the password.
+const withPasskey = async () => {
+  try {
+    const q = await post('/auth/confirm/passkey-options'), { startAuthentication } = await import('@simplewebauthn/browser');
+    await post('/auth/confirm/passkey', { id: q.id, response: await startAuthentication({ optionsJSON: q.options }) }); return true;
+  } catch { return false; }
+};
+onAskAgain(async () => (window.PublicKeyCredential && await withPasskey()) || ask({ title: 'Please type your password again', intro: 'This protects money, access and customer data if a screen is left open.', fields: [{ k: 'password', l: 'Password', t: 'password', req: 1, auto: 'current-password' }], yes: 'Continue', submit: v => post('/auth/confirm', v) }));
 
 export default function App() {
   const [me, set] = useState(undefined), [must, setMust] = useState(null), loc = useLocation();

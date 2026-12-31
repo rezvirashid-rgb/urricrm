@@ -12,6 +12,7 @@ import { baseUrl, ctx } from '../tenant.js';
 import { SAAS, SECURE } from '../config.js';
 import { P, productName } from '../platform/index.js';
 import { esc } from '../html.js';
+import * as Keys from '../passkeys.js';
 
 export const open = express.Router();   // before sign-in
 export const authed = express.Router(); // after sign-in
@@ -46,6 +47,20 @@ open.post('/login', needHeader, (req, res) => {
   res.json({ ok: true });
 });
 
+// With a passkey there is nothing to type: the device says who is there.
+open.post('/passkey/options', needHeader, async (req, res) => { limit(`pk:${clientIp(req)}`, 60, 300); res.json(await Keys.useOptions(req, 'in')); });
+open.post('/passkey/login', needHeader, async (req, res) => {
+  const ip = clientIp(req); limit(`login:${ip}`, 30, 300);
+  const id = await Keys.check(req, 'in'), u = id && get('users', id);
+  if (!u) throw new HttpError(401, 'This passkey is not known here. Sign in with your password.');
+  const log = (success, reason) => insert('login_history', { user_id: u.id, email: u.email, ip, user_agent: String(req.headers['user-agent'] || '').slice(0, 200), success, reason });
+  if (!u.active) { log(false, 'Account deactivated'); throw new HttpError(401, 'This account is deactivated'); }
+  if (!ipAllowed(ip)) { log(false, 'Network not allowed'); throw forbidden('Sign-in from this network is not allowed'); }
+  const entry = log(true, 'Passkey'); startSession(req, res, 'staff', u.id); update('users', u.id, { last_seen_at: now() });
+  noteDevice(req, res, u, entry);
+  res.json({ ok: true });
+});
+
 // A browser is known by a long-lived mark of its own. A sign-in without a known mark is reported to the person.
 function noteDevice(req, res, u, entry) {
   let mark = cookies(req).urri_dev;
@@ -56,7 +71,7 @@ function noteDevice(req, res, u, entry) {
   update('login_history', entry.id, { device, alert: t && sha256(t) });
   if (!t) return;
   const from = `${entry.ip}, ${entry.user_agent.slice(0, 80) || 'unknown browser'}`, link = `${baseUrl()}/api/auth/not-me/${t}`;
-  notify(u.id, 'system', 'New sign-in to your account', `From ${from}. If this was not you, change your password now.`, '/settings?tab=security');
+  notify(u.id, 'system', 'New sign-in to your account', `From ${from}. If this was not you, change your password now.`, '/profile?tab=security');
   if (live('email')) sendEmail({ to: u.email, subject: 'New sign-in to your account', html: emailLayout(`<p>Hi ${esc(u.name)},</p><p>Your account was signed in from a new device: ${esc(from)}.</p><p>If this was you, there is nothing to do. If not, <a href="${link}">this was not me</a>.</p>`), text: `New sign-in from ${from}. If this was not you: ${link}` }).catch(() => {});
 }
 const note = (title, body) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font:16px/1.5 system-ui,sans-serif;max-width:28rem;margin:3rem auto;padding:0 1rem"><h1>${title}</h1>${body}</body>`;
@@ -64,7 +79,7 @@ const alerted = req => { limit(`notme:${clientIp(req)}`, 20, 900); const e = row
 open.get('/not-me/:token', (req, res) => { alerted(req); res.send(note('Was this not you?', '<p>We will sign out every device on your account.</p><form method="post"><button style="font:inherit;padding:.7rem 1.2rem">This was not me</button></form>')); });
 open.post('/not-me/:token', (req, res) => {
   const e = alerted(req), u = get('users', e.user_id), mail = live('email');
-  update('login_history', e.id, { alert: null }); endAllSessions('staff', u.id);
+  update('login_history', e.id, { alert: null }); endAllSessions('staff', u.id); Keys.removeAll(u.id);
   // With email connected the old password stops working; a new one is set through "Forgot password".
   update('users', u.id, mail ? { password_hash: hashPassword(token(24)), must_change_password: false } : { must_change_password: true });
   audit({ user: u }, 'password', 'users', u.id, `Reported a sign-in from ${e.ip} as not theirs`);
@@ -88,7 +103,7 @@ open.post('/reset', needHeader, (req, res) => {
   if (!o) throw bad('This link has expired. Ask for a new one.');
   checkPassword(req.body.password);
   update('otps', o.id, { used: true }); const id = Number(o.identifier);
-  update('users', id, { password_hash: hashPassword(req.body.password), must_change_password: false }); endAllSessions('staff', id);
+  update('users', id, { password_hash: hashPassword(req.body.password), must_change_password: false }); endAllSessions('staff', id); Keys.removeAll(id);
   audit({ user: get('users', id) }, 'password', 'users', id, 'Password reset by email link');
   res.json({ ok: true });
 });
@@ -119,6 +134,16 @@ authed.get('/auth/confirmed', (req, res) => { if (!confirmed(req.session)) throw
 authed.post('/auth/confirm', (req, res) => {
   limit(`confirm:${req.user.id}`, 8, 600);
   if (!verifyPassword(req.body.password, req.user.password_hash)) throw bad('The password is not right');
+  run('UPDATE sessions SET confirmed_at=? WHERE id=?', now(), req.session.id); res.json({ ok: true });
+});
+authed.get('/auth/passkeys', (req, res) => res.json(Keys.listKeys(req.user)));
+authed.post('/auth/passkeys/options', async (req, res) => { limit(`pkadd:${req.user.id}`, 20, 600); res.json(await Keys.addOptions(req)); });
+authed.post('/auth/passkeys', async (req, res) => { await Keys.add(req); res.status(201).json(Keys.listKeys(req.user)); });
+authed.delete('/auth/passkeys/:id', (req, res) => { Keys.remove(req); res.json(Keys.listKeys(req.user)); });
+authed.post('/auth/confirm/passkey-options', async (req, res) => { limit(`pkc:${req.user.id}`, 30, 600); if (!Keys.listKeys(req.user).length) throw bad('No passkey'); res.json(await Keys.useOptions(req, 'confirm', req.user.id)); });
+authed.post('/auth/confirm/passkey', async (req, res) => {
+  limit(`confirm:${req.user.id}`, 8, 600);
+  if (!(await Keys.check(req, 'confirm', req.user.id))) throw bad('This passkey could not be checked');
   run('UPDATE sessions SET confirmed_at=? WHERE id=?', now(), req.session.id); res.json({ ok: true });
 });
 authed.post('/auth/logout', (req, res) => { endSession(req.session.id); res.clearCookie('urri_sid', { path: '/' }); res.json({ ok: true }); });
