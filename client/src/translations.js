@@ -556,6 +556,21 @@ const MORE = {
   'Issue by (held fare)': ['जारी करने की सीमा (होल्ड किराया)', 'ইস্যুর শেষ সময় (হোল্ড ভাড়া)', 'Emitir antes de (tarifa retenida)', 'Émettre avant (tarif bloqué)', 'जारी गर्ने म्याद (होल्ड भाडा)'],
   'Refund owed by the airline': ['एयरलाइन से देय रिफंड', 'এয়ারলাইনের কাছে পাওনা রিফান্ড', 'Reembolso debido por la aerolínea', 'Remboursement dû par la compagnie', 'एयरलाइनबाट पाउनुपर्ने फिर्ता'],
   'Refund received': ['प्राप्त रिफंड', 'প্রাপ্ত রিফান্ড', 'Reembolso recibido', 'Remboursement reçu', 'प्राप्त फिर्ता'],
+  'Undo': ['पूर्ववत करें', 'পূর্বাবস্থায় ফেরান', 'Deshacer', 'Annuler', 'पूर्ववत गर्नुहोस्'],
+  'Moved': ['खिसकाया गया', 'সরানো হয়েছে', 'Movido', 'Déplacé', 'सारियो'],
+  'Put back': ['वापस रखा गया', 'আগের জায়গায় ফেরানো হয়েছে', 'Devuelto', 'Remis en place', 'पहिलेकै ठाउँमा राखियो'],
+  'More': ['और', 'আরও', 'Más', 'Plus', 'थप'],
+  'New': ['नया', 'নতুন', 'Nuevo', 'Nouveau', 'नयाँ'],
+  'Appearance on this device': ['इस डिवाइस पर रूप', 'এই ডিভাইসে চেহারা', 'Apariencia en este dispositivo', 'Apparence sur cet appareil', 'यो उपकरणमा रूप'],
+  'Colours': ['रंग', 'রং', 'Colores', 'Couleurs', 'रङ'],
+  'Lists': ['सूचियाँ', 'তালিকা', 'Listas', 'Listes', 'सूचीहरू'],
+  'Follow the device': ['डिवाइस के अनुसार', 'ডিভাইস অনুযায়ী', 'Según el dispositivo', 'Selon l\'appareil', 'उपकरण अनुसार'],
+  'Light': ['हल्का', 'হালকা', 'Claro', 'Clair', 'उज्यालो'],
+  'Dark': ['गहरा', 'গাঢ়', 'Oscuro', 'Sombre', 'अँध्यारो'],
+  'Roomy': ['खुला', 'প্রশস্ত', 'Amplio', 'Aéré', 'फराकिलो'],
+  'Compact': ['सघन', 'ঘন', 'Compacto', 'Compact', 'कसिलो'],
+  'From date': ['किस तारीख से', 'কোন তারিখ থেকে', 'Desde', 'Du', 'कुन मितिदेखि'],
+  'To date': ['किस तारीख तक', 'কোন তারিখ পর্যন্ত', 'Hasta', 'Au', 'कुन मितिसम्म'],
 };
 for (const [k, [hi, bn, es, fr, ne]] of Object.entries(MORE)) { T[k] ||= [hi, bn, es, fr]; NE[k] ||= ne; }
 export { T, NE };

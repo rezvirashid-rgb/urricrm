@@ -6,6 +6,7 @@ import { Loading, Toasts, DialogHost } from './ui.jsx';
 import App from './app.jsx';
 import { apply } from './theme.js';
 import { watchTables } from './tables.js';
+import './drag.js';
 apply(); watchTables();
 const Portal = lazy(() => import('./pages/portals.jsx')), Console = lazy(() => import('./platform.jsx'));
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(() => {});

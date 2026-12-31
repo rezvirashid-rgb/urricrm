@@ -68,9 +68,9 @@ function AskForm({ title, fields, value, submit, yes, wide, intro, side, close }
 }
 export function Toasts() {
   const [l, set] = useState([]), ref = useRef();
-  useEffect(() => { const f = e => { set(x => [...x.slice(-3), e.detail]); setTimeout(() => set(x => x.filter(y => y.id !== e.detail.id)), e.detail.kind === 'bad' ? 7000 : 3500); }; window.addEventListener('toast', f); return () => window.removeEventListener('toast', f); }, []);
+  useEffect(() => { const f = e => { set(x => [...x.slice(-3), e.detail]); setTimeout(() => set(x => x.filter(y => y.id !== e.detail.id)), e.detail.undo ? 9000 : e.detail.kind === 'bad' ? 7000 : 3500); }; window.addEventListener('toast', f); return () => window.removeEventListener('toast', f); }, []);
   useEffect(() => { const p = ref.current; if (!p?.showPopover) return; try { p.hidePopover(); } catch { /* closed */ } if (l.length) try { p.showPopover(); } catch { /* open */ } }, [l]); // re-opening keeps messages above dialogs
-  return <div className="toasts" ref={ref} popover="manual" role="status">{l.map(x => <div key={x.id} className={x.kind}>{x.text}</div>)}</div>;
+  return <div className="toasts" ref={ref} popover="manual" role="status">{l.map(x => <div key={x.id} className={x.kind}>{x.text}{x.undo && <button type="button" className="undo" onClick={() => { set(y => y.filter(z => z.id !== x.id)); x.undo(); }}>{t('Undo')}</button>}</div>)}</div>;
 }
 
 // ── Forms ───────────────────────────────────────────────────────

@@ -55,7 +55,9 @@ export function meOf(m) {
 }
 
 // ── Messages at the bottom of the screen ────────────────────────
-export const toast = (text, kind = 'ok') => window.dispatchEvent(new CustomEvent('toast', { detail: { text: t(text), kind, id: Math.random() } }));
+export const toast = (text, kind = 'ok', undo) => window.dispatchEvent(new CustomEvent('toast', { detail: { text: t(text), kind, undo, id: Math.random() } }));
+// Says what was moved and offers to put it back.
+export const moved = (text, undo) => toast(text, 'ok', undo);
 export const oops = e => toast(e?.message || String(e), 'bad');
 // Runs an action, shows the result, and returns undefined when it failed.
 export const run = async (fn, done) => { try { const r = await fn(); if (done) toast(typeof done === 'function' ? done(r) : done); return r ?? true; } catch (e) { oops(e); return undefined; } };
