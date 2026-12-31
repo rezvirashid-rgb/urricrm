@@ -1,4 +1,5 @@
 // One description per simple list. <Records e="…"/> turns it into a searchable table with forms, filters and export.
+import { useView, ViewMenu, ViewBody, allColumns, chosen } from './views.jsx';
 import { FIELD_ENTITIES, FIELD_TYPES, LINKABLE } from 'shared/fields.js';
 import { customFields, packCustom, unpackCustom } from './pages/quick.jsx';
 import { useEffect, useState } from 'react';
@@ -91,14 +92,19 @@ export async function removeRecord(e, r) { if (await confirm('Delete this record
 
 export function Records({ e, filter = {}, fixed, title, tools, action, onOpen, limit = 25, live, columns, fields, empty, onChange, noSearch, rowClass, quiet }) {
   const d = E[e], me = useMe(), nav = useNavigate(), [q, setQ] = useState(''), [page, setPage] = useState(1), [sort, setSort] = useState(''), [fl, setFl] = useState({});
-  const s = useApi(`/r/${e}${qs({ q, page, limit, sort, f: { ...(d.base || {}), ...fl, ...filter } })}`, { on: live }), form = seen(fields || d.fields || [], me);
+  // saved views belong to the full lists, not to the small tables inside another record
+  const full = !quiet && !columns && !noSearch, v = useView(full ? e : null), view = full ? v.view : {};
+  const apply = c => { setQ(c.q || ''); setFl(c.filters || {}); setSort(c.sort || ''); setPage(1); };
+  useEffect(() => { if (v.saved) apply(v.saved.content); }, [v.saved?.id]); // eslint-disable-line
+  const wide = view.as === 'board' || view.as === 'calendar';
+  const s = useApi(`/r/${e}${qs({ q, page: wide ? 1 : page, limit: wide ? 500 : limit, sort, f: { ...(d.base || {}), ...fl, ...filter } })}`, { on: live }), form = seen(fields || d.fields || [], me);
   const changed = () => { s.reload(); onChange?.(); if (d.me) window.dispatchEvent(new Event('me-changed')); };
   const canNew = !d.noNew && (d.anyNew || me.can(d.mod, 'create')), canEdit = !d.noEdit && form.length > 0 && me.can(d.mod, 'edit'), canDel = !d.noEdit && !['invoices', 'payments'].includes(e) && me.can(d.mod, 'delete');
   const edit = r => { if (onOpen) return onOpen(r); if (canEdit) return editRecord(e, r, { fields: form }).then(x => x && changed()); };
-  const cols = (columns || d.cols).filter(c => !(c[3]?.sees && !me.sees(c[3].sees)));
+  const every = allColumns((columns || d.cols).filter(c => !(c[3]?.sees && !me.sees(c[3].sees))), me, e), cols = chosen(every, view);
   return <div className={quiet ? '' : 'card flush'}>
-    <div className="tool">{title && <h2 style={{ marginRight: 'auto' }}>{t(title)}</h2>}{!noSearch && <SearchBox value={q} onChange={v => { setQ(v); setPage(1); }} />}{(d.filters || []).filter(x => !(x[0] in filter)).map(([k, l, o, ref]) => (ref ? <RefFilter key={k} k={k} l={l} from={ref} v={fl[k]} set={v => { setFl({ ...fl, [k]: v }); setPage(1); }} /> : <Pick key={k} label={l} options={o} value={fl[k]} onChange={v => { setFl({ ...fl, [k]: v }); setPage(1); }} />))}<span style={{ marginLeft: 'auto' }} className="acts">{tools?.(changed)}{me.can(d.mod, 'export') && <Btn sm icon={Download} title="Export to Excel" href={`/api/export/${e}${qs({ f: { ...fl, ...filter }, q })}`} />}{canNew && <Btn sm kind="primary" icon={Plus} onClick={() => editRecord(e, null, { fields: form, fixed: { ...plain(filter), ...fixed } }).then(x => x && changed())}>{`${t('Add')} ${t(d.one)}`}</Btn>}</span></div>
-    <Load s={s}>{x => <><Table cols={cols} rows={x.rows} sort={sort} setSort={setSort} link={d.link} rowClass={rowClass} onRow={d.link ? r => nav(d.link(r)) : onOpen || canEdit ? edit : undefined} empty={empty} action={action || canDel ? r => <span className="acts" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>{action?.(r, changed)}{canDel && <Btn sm kind="quiet" icon={Trash2} title="Delete" onClick={() => removeRecord(e, r).then(z => z && changed())} />}</span> : null} /><Pager page={page} total={x.total} limit={limit} go={setPage} /></>}</Load>
+    <div className="tool">{title && <h2 style={{ marginRight: 'auto' }}>{t(title)}</h2>}{!noSearch && <SearchBox value={q} onChange={v => { setQ(v); setPage(1); }} />}{(d.filters || []).filter(x => !(x[0] in filter)).map(([k, l, o, ref]) => (ref ? <RefFilter key={k} k={k} l={l} from={ref} v={fl[k]} set={v => { setFl({ ...fl, [k]: v }); setPage(1); }} /> : <Pick key={k} label={l} options={o} value={fl[k]} onChange={v => { setFl({ ...fl, [k]: v }); setPage(1); }} />))}<span style={{ marginLeft: 'auto' }} className="acts">{full && <ViewMenu e={e} v={v} columns={every} fields={form} state={{ q, sort, filters: fl }} apply={apply} />}{tools?.(changed)}{me.can(d.mod, 'export') && <Btn sm icon={Download} title="Export to Excel" href={`/api/export/${e}${qs({ f: { ...fl, ...filter }, q })}`} />}{canNew && <Btn sm kind="primary" icon={Plus} onClick={() => editRecord(e, null, { fields: form, fixed: { ...plain(filter), ...fixed } }).then(x => x && changed())}>{`${t('Add')} ${t(d.one)}`}</Btn>}</span></div>
+    <Load s={s}>{x => <><ViewBody view={view} cols={cols} rows={x.rows} sort={sort} setSort={setSort} link={d.link} rowClass={rowClass} onRow={d.link ? r => nav(d.link(r)) : onOpen || canEdit ? edit : undefined} empty={empty} action={action || canDel ? r => <span className="acts" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>{action?.(r, changed)}{canDel && <Btn sm kind="quiet" icon={Trash2} title="Delete" onClick={() => removeRecord(e, r).then(z => z && changed())} />}</span> : null} />{!wide && <Pager page={page} total={x.total} limit={limit} go={setPage} />}</>}</Load>
   </div>;
 }
 const plain = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => typeof v !== 'object'));

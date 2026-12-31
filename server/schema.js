@@ -7,6 +7,7 @@ const T = (module, cols, opt = {}) => ({ module, cols, api: true, search: [], re
 const internal = (cols, opt = {}) => ({ cols, api: false, search: [], refs: {}, ...opt });
 
 export const tables = {
+  layouts: internal('kind entity name user_id:i content:j'),
   // ── Configuration ─────────────────────────────────────────────
   settings: internal('key value:j'),
   counters: internal('key value:i'),
