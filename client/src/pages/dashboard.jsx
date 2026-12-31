@@ -3,7 +3,7 @@ import { MyMoney } from './story.jsx';
 import { Link, useSearchParams } from 'react-router-dom';
 import { GripVertical, X, Phone, Circle, CircleCheck } from 'lucide-react';
 import { useApi, useMe, qs, post, put, run, t, money, short, num, date, dayMonth, ago, range, dateTime, human, daysTo } from '../lib.jsx';
-import { Btn, Card, Page, Load, Kpi, Badge, Empty, Pick, Bar, Table, Field, f, Stage } from '../ui.jsx';
+import { Btn, Card, Page, Load, Kpi, Badge, Empty, Pick, Bar, Table, Field, f, Stage, ask } from '../ui.jsx';
 import { Trend, Bars } from '../charts.jsx';
 import { newQuery, newTask, doneTask } from './quick.jsx';
 import { call } from '../phone.jsx';
@@ -30,6 +30,14 @@ const W = {
   overdue: ['Overdue payments', 6, d => d.overdue_payments, d => (d.overdue_payments.length ? <ul className="simple">{d.overdue_payments.map((p, i) => <li key={i}><div><Link to={`/bookings/${p.booking_id}?tab=payments`}>{p.customer}</Link><small>{p.ref} · {p.label}</small></div><b className="bad">{money(p.amount, p.currency)}</b><span>{dayMonth(p.due_date)}</span></li>)}</ul> : <Empty>No overdue payments</Empty>)],
   feed: ['Latest activity', 6, d => d.feed, d => <ul className="simple">{d.feed.map(a => <li key={a.id}><div><Link to={a.query_id ? `/queries/${a.query_id}` : a.booking_id ? `/bookings/${a.booking_id}` : a.customer_id ? `/customers/${a.customer_id}` : '#'}>{a.title}</Link><small>{a.customer}</small></div><small>{ago(a.at)}</small></li>)}</ul>]
 };
+// A block the person added from one of the agency's reports: the first column against the first number.
+function ReportBlock({ id }) {
+  const s = useApi(`/reports/run/custom:${id}`);
+  return <Load s={s}>{d => { const n = d.columns.find((c, i) => i > 0 && ['int', 'num', 'money'].includes(c.type)); const l = d.rows || []; if (!l.length) return <Empty>Nothing to show in this period</Empty>; if (!n) return <p className="kpi-big">{num(l.length)} <span className="mute">{t('records')}</span></p>; return <Bars items={l.slice(0, 10).map(r => ({ name: String(r[d.columns[0].key] ?? '–'), value: Number(r[n.key]) || 0 }))} fmt={v => (n.type === 'money' ? money(v, undefined, 0) : num(v))} />; }}</Load>;
+}
+const WIDTHS = [4, 6, 8, 12];
+const parse = x => { const p = x.split(':'); return p[0] === 'report' ? { key: `report:${p[1]}`, id: Number(p[1]), w: Number(p[2]) || 6 } : { key: p[0], w: Number(p[1]) || W[p[0]]?.[1] || 6 }; };
+const known = l => l.filter(x => x.startsWith('report:') || W[x.split(':')[0]]);
 const SETS = { management: ['sales', 'trend', 'pipeline', 'finance', 'targets', 'branches', 'destinations', 'sources', 'departures', 'feed'], sales: ['agenda', 'my_queries', 'sales', 'pipeline', 'quotes', 'targets', 'sources', 'feed'], operations: ['agenda', 'departures', 'on_trip', 'suppliers', 'feed'], finance: ['finance', 'ageing', 'overdue', 'trend', 'agenda', 'branches', 'feed'] };
 
 function Starts() {
@@ -38,18 +46,23 @@ function Starts() {
 }
 export default function Dashboard() {
   const me = useMe(), [sp, setSp] = useSearchParams(), [edit, setEdit] = useState(false), [drag, setDrag] = useState(null), kind = SETS[me.user.dashboard] ? me.user.dashboard : 'sales';
-  const first = useMemo(() => (me.user.dashboard_layout?.length ? me.user.dashboard_layout : SETS[kind]).filter(k => W[k]), []); // eslint-disable-line
-  const [lay, setLay] = useState(first), q = Object.fromEntries(['from', 'to', 'branch_id', 'team_id', 'user_id'].map(k => [k, sp.get(k) || '']));
+  const std = useApi('/dashboard-layout');
+  const usual = known(std.data?.items?.length ? std.data.items : SETS[kind]);
+  const [own, setLay] = useState(me.user.dashboard_layout?.length ? known(me.user.dashboard_layout) : null), lay = own || usual, q = Object.fromEntries(['from', 'to', 'branch_id', 'team_id', 'user_id'].map(k => [k, sp.get(k) || '']));
   const set = p => setSp(x => { const n = new URLSearchParams(x); for (const [k, v] of Object.entries(p)) v ? n.set(k, v) : n.delete(k); return n; }, { replace: true });
   const s = useApi(`/dashboard${qs(q)}`, { on: ['query', 'booking', 'activity'], every: 300000 });
+  const reports = useApi(me.can('reports') && (edit || lay.some(x => x.startsWith('report:'))) ? '/reports' : null);
   const save = l => { setLay(l); run(() => put('/auth/profile', { dashboard_layout: l })); }, h = new Date().getHours();
   const move = to => { if (drag === null || drag === to) return; const l = [...lay], [x] = l.splice(drag, 1); l.splice(to, 0, x); setDrag(to); setLay(l); };
+  const items = lay.map(parse), has = k => items.some(x => x.key === k), title = x => (x.id ? reports.data?.custom.find(r => r.id === x.id)?.name || t('Report') : W[x.key][0]);
+  const resize = i => setLay(lay.map((x, n) => (n === i ? `${items[i].key}:${WIDTHS[(WIDTHS.indexOf(items[i].w) + 1) % 4]}` : x)));
+  const forRole = () => ask({ title: 'Standard dashboard for a role', yes: 'Set', intro: 'People of this role who have not arranged their own dashboard will see this one.', fields: [f('role', 'Role', 'select', { req: 1, o: me.roles.map(r => [r.id, r.name]) })], submit: v => put(`/dashboard-layout/${v.role}`, { items: lay }) }).then(x => x && run(async () => { await std.reload(); }, 'Standard dashboard set'));
   return <Page title={`${t(h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening')}, ${me.user.name.split(' ')[0]}`} actions={<><Btn onClick={() => { if (edit) save(lay); setEdit(!edit); }}>{edit ? 'Done' : 'Customise'}</Btn>{me.can('queries', 'create') && <Btn kind="primary" onClick={() => newQuery()}>Add query</Btn>}</>}>
     {me.admin && <Starts />}
     {me.can('bookings') && <MyMoney />}
     <div className="acts"><Field f={f('from', '', 'date', { al: 'From date' })} value={q.from || s.data?.from} onChange={v => set({ from: v })} /><Field f={f('to', '', 'date', { al: 'To date' })} value={q.to || s.data?.to} onChange={v => set({ to: v })} />{me.branches.length > 1 && <Pick label="Branch" options="branches" value={Number(q.branch_id) || ''} onChange={v => set({ branch_id: v })} />}{me.user.visibility !== 'own' && <><Pick label="Team" options="teams" value={Number(q.team_id) || ''} onChange={v => set({ team_id: v })} /><Pick label="Person" options="users" value={Number(q.user_id) || ''} onChange={v => set({ user_id: v })} /></>}{sp.size > 0 && <Btn kind="quiet" onClick={() => setSp({})}>Clear</Btn>}</div>
-    {edit && <Card title="Add to your dashboard"><div className="acts">{Object.keys(W).filter(k => !lay.includes(k)).map(k => <Btn sm key={k} onClick={() => setLay([...lay, k])}>{W[k][0]}</Btn>)}<Btn sm kind="quiet" onClick={() => setLay(SETS[kind])}>Use the standard layout</Btn></div></Card>}
-    <Load s={s}>{d => <div className="widgets">{lay.map((k, i) => { const [title, w, needs, render] = W[k]; if (!edit && !needs(d)) return null; return <Card key={k} title={title} className={`w${w} ${edit ? 'edit' : ''}`} draggable={edit} onDragStart={() => setDrag(i)} onDragOver={e => { if (edit) { e.preventDefault(); move(i); } }} onDragEnd={() => setDrag(null)} action={edit && <><GripVertical size={16} className="mute" /><Btn sm kind="quiet" title="Move up" disabled={!i} onClick={() => { const l = [...lay]; [l[i - 1], l[i]] = [l[i], l[i - 1]]; setLay(l); }}>↑</Btn><Btn sm kind="quiet" icon={X} title="Remove" onClick={() => setLay(lay.filter(x => x !== k))} /></>}>{needs(d) ? render(d, me, s.reload) : <Empty>Nothing to show in this period</Empty>}</Card>; })}</div>}</Load>
+    {edit && <Card title="Add to your dashboard"><div className="acts">{Object.keys(W).filter(k => !has(k)).map(k => <Btn sm key={k} onClick={() => setLay([...lay, k])}>{W[k][0]}</Btn>)}{reports.data?.custom.filter(r => !has(`report:${r.id}`)).map(r => <Btn sm key={r.id} onClick={() => setLay([...lay, `report:${r.id}`])}>{r.name}</Btn>)}<Btn sm kind="quiet" onClick={() => { setLay(null); run(() => put('/auth/profile', { dashboard_layout: [] })); }}>Use the standard layout</Btn>{std.data?.can_set && <Btn sm kind="quiet" onClick={() => { forRole(); }}>Make this the standard for a role</Btn>}</div></Card>}
+    <Load s={s}>{d => <div className="widgets">{items.map((x, i) => { const [, , needs, render] = x.id ? [] : W[x.key]; if (!edit && needs && !needs(d)) return null; return <Card key={x.key} title={title(x)} className={`w${x.w} ${edit ? 'edit' : ''}`} draggable={edit} onDragStart={() => setDrag(i)} onDragOver={e => { if (edit) { e.preventDefault(); move(i); } }} onDragEnd={() => setDrag(null)} action={edit && <><GripVertical size={16} className="mute" /><Btn sm kind="quiet" title="Move up" aria-label={t('Move up')} disabled={!i} onClick={() => { const l = [...lay]; [l[i - 1], l[i]] = [l[i], l[i - 1]]; setLay(l); }}>↑</Btn><Btn sm kind="quiet" title="Change width" aria-label={t('Change width')} onClick={() => resize(i)}>↔</Btn><Btn sm kind="quiet" icon={X} title="Remove" onClick={() => setLay(lay.filter((_, n) => n !== i))} /></>}>{x.id ? <ReportBlock id={x.id} /> : needs(d) ? render(d, me, s.reload) : <Empty>Nothing to show in this period</Empty>}</Card>; })}</div>}</Load>
   </Page>;
 }
 export { Stage };

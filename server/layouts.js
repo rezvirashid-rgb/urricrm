@@ -42,3 +42,17 @@ export function saveView(req, id) {
   return show(u, x);
 }
 export function removeView(req) { const x = mine(req.user, req.params.id); remove('layouts', x.id); if (!x.user_id) audit(req, 'delete', 'layouts', x.id, `Deleted the shared view ${x.name}`); }
+
+// ── Dashboards ──────────────────────────────────────────────────
+// A block is a known name or one of the agency's reports, with an optional width of 4, 6, 8 or 12 columns.
+const BLOCK = /^([a-z_]{1,20}|report:\d{1,9})(:(4|6|8|12))?$/;
+export const blocks = l => [...new Set((Array.isArray(l) ? l : []).filter(x => typeof x === 'string' && BLOCK.test(x)))].slice(0, 30);
+const standardOf = role => rows('layouts', "WHERE kind='dashboard' AND role_id=?", role)[0];
+export const standard = u => ({ items: standardOf(u.role_id)?.content?.items || null, can_set: mayShare(u), roles: mayShare(u) ? rows('layouts', "WHERE kind='dashboard'").map(x => x.role_id) : [] });
+export function setStandard(req) {
+  if (!mayShare(req.user)) throw forbidden('Only people who manage settings can set a standard dashboard');
+  const role = get('roles', req.params.role); if (!role) throw notFound('Role');
+  const items = blocks(req.body?.items), old = standardOf(role.id);
+  if (!items.length) { if (old) remove('layouts', old.id); } else if (old) update('layouts', old.id, { content: { items } }); else insert('layouts', { kind: 'dashboard', role_id: role.id, content: { items } });
+  audit(req, 'update', 'roles', role.id, `${items.length ? 'Set' : 'Removed'} the standard dashboard of ${role.name}`);
+}

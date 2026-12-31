@@ -1,4 +1,5 @@
 // Sign-in, profile, sessions, notifications and everything the browser needs at start-up.
+import { blocks } from '../layouts.js';
 import express from 'express';
 import QRCode from 'qrcode';
 import { get, insert, update, row, rows, val, run, all, now, setting, minutesFromNow, localDate } from '../db.js';
@@ -138,6 +139,7 @@ authed.post('/auth/2fa/enable', (req, res) => { limit(`2fa:${req.user.id}`, 10, 
 authed.post('/auth/2fa/disable', (req, res) => { limit(`2fa:${req.user.id}`, 10, 600); if (needs2fa(req.user)) throw bad('Your role must keep two-step login on'); if (!verifyPassword(req.body.password, req.user.password_hash)) throw bad('The password is not right'); update('users', req.user.id, { twofa_enabled: false, twofa_secret: null }); audit(req, 'security', 'users', req.user.id, 'Two-factor login switched off'); res.json({ ok: true }); });
 authed.put('/auth/profile', (req, res) => {
   const d = {}; for (const k of ['name', 'signature', 'lang', 'presence', 'notification_prefs', 'dashboard_layout', 'languages']) if (req.body[k] !== undefined) d[k] = req.body[k];
+  if (d.dashboard_layout !== undefined) d.dashboard_layout = blocks(d.dashboard_layout);
   if (d.name !== undefined && !String(d.name).trim()) throw bad('Enter your name'); if (req.body.mobile !== undefined) d.mobile = normPhone(req.body.mobile);
   if (d.presence && !['online', 'busy', 'offline'].includes(d.presence)) throw bad('Unknown status');
   update('users', req.user.id, d); res.json({ ok: true });

@@ -30,3 +30,14 @@ test('wrong views are refused', async () => {
   assert.equal(await status(c.post('/views', { entity: 'customers', name: 'x', content: { columns: ['!'] } })), 400);
   assert.equal(await status(c.get('/views/audit_log')), 403);
 });
+
+test('a standard dashboard for a role is set only by people who manage settings, and only known blocks are kept', async () => {
+  const me = (await c.get('/auth/me')).user, role = s.one('SELECT role_id FROM users WHERE id=?', me.id).role_id;
+  assert.equal(await status(c.put(`/dashboard-layout/${role}`, { items: ['agenda'] })), 403);
+  await boss.put(`/dashboard-layout/${role}`, { items: ['agenda:12', 'report:3:6', 'agenda:12', 'x<y', 'sales:5', 'sales'] });
+  assert.deepEqual((await c.get('/dashboard-layout')).items, ['agenda:12', 'report:3:6', 'sales']);
+  await c.put('/auth/profile', { dashboard_layout: ['feed:8', '<script>'] });
+  assert.deepEqual(JSON.parse(s.one('SELECT dashboard_layout FROM users WHERE id=?', me.id).dashboard_layout), ['feed:8']);
+  await boss.put(`/dashboard-layout/${role}`, { items: [] });
+  assert.equal((await c.get('/dashboard-layout')).items, null);
+});
