@@ -19,6 +19,7 @@ import { r as sales } from './routes/sales.js';
 import { r as bookings } from './routes/bookings.js';
 import { r as sale } from './routes/sale.js';
 import { r as money } from './routes/money.js';
+import { r as lists } from './routes/lists.js';
 import { r as layouts } from './routes/layouts.js';
 import { r as comms } from './routes/comms.js';
 import { r as support } from './routes/support.js';
@@ -87,7 +88,7 @@ export function createApp() {
   app.use('/api/v1', partner);
   app.use('/api/auth', open);
   app.use('/api/portal', portals);
-  app.use('/api', requireStaff, stepUp, authed, plan, admin, sales, bookings, sale, money, layouts, desk, vendors, journey, liveTrips, growth, afterTrip, packs, comms, support);
+  app.use('/api', requireStaff, stepUp, authed, plan, admin, sales, bookings, sale, money, layouts, lists, desk, vendors, journey, liveTrips, growth, afterTrip, packs, comms, support);
   app.use('/api/r', crud);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 

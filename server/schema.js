@@ -8,6 +8,8 @@ const internal = (cols, opt = {}) => ({ cols, api: false, search: [], refs: {}, 
 
 export const tables = {
   layouts: internal('kind entity name user_id:i role_id:i version:i status content:j'),
+  custom_lists: internal('name about fields:j view_roles:j edit_roles:j'),
+  custom_records: internal('list_id:i name data:j created_by:i'),
   // ── Configuration ─────────────────────────────────────────────
   settings: internal('key value:j'),
   counters: internal('key value:i'),

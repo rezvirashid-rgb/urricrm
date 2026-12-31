@@ -1,7 +1,7 @@
 import { paint, Logo } from './brand.jsx';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { MessagesSquare, Bell, Menu as MenuIcon, Plus, Search, LayoutDashboard, Inbox, KanbanSquare, CheckSquare, Phone, Users, Map, Route as RouteIcon, FileText, Ticket, BedDouble, Bus, Camera, CalendarRange, Plane, Stamp, Handshake, Presentation, Backpack, ShieldCheck, Compass, Star, Banknote, Megaphone, BarChart3, UserCog, MapPin, Workflow, CreditCard, CheckCheck, FolderOpen, Settings as Cog, Building2, ShoppingBag, Globe, Gauge, LifeBuoy } from 'lucide-react';
+import { Table2, MessagesSquare, Bell, Menu as MenuIcon, Plus, Search, LayoutDashboard, Inbox, KanbanSquare, CheckSquare, Phone, Users, Map, Route as RouteIcon, FileText, Ticket, BedDouble, Bus, Camera, CalendarRange, Plane, Stamp, Handshake, Presentation, Backpack, ShieldCheck, Compass, Star, Banknote, Megaphone, BarChart3, UserCog, MapPin, Workflow, CreditCard, CheckCheck, FolderOpen, Settings as Cog, Building2, ShoppingBag, Globe, Gauge, LifeBuoy } from 'lucide-react';
 import { Me, api, get, post, put, useApi, useEvent, useLive, useMe, setBase, t, ago, qs, run, localDate, onAskAgain } from './lib.jsx';
 import { setLang } from './i18n.js';
 import { Avatar, Btn, Empty, Loading, Menu, Page, DialogHost, ask } from './ui.jsx';
@@ -19,6 +19,7 @@ const Hotels = L(I, 'Hotels'), Hotel = L(I, 'Hotel'), Transport = L(I, 'Transpor
 const Finance = L(F, 'Finance'), Agents = L(F, 'Agents'), Agent = L(F, 'Agent'), Account = L(M, 'Account'), InboxPage = L(C, 'Inbox'), ChatPage = L(() => import('./pages/chat.jsx'), 'Chat'), Calls = L(C, 'Calls'), Marketing = L(C, 'Marketing');
 const V = () => import('./pages/vendors.jsx'), PayRun = L(V, 'Run'), Statement = L(V, 'Statement'), Rfq = L(V, 'Rfq');
 const Corporate = () => import('./pages/corporate.jsx'), Events = L(Corporate, 'Events'), EventPage = L(Corporate, 'EventPage'), Gear = L(() => import('./pages/packs.jsx'), 'Gear'), Claims = L(() => import('./pages/after.jsx'), 'Claims'), Growth = L(() => import('./pages/growth.jsx'), 'Growth'), Staff = L(T, 'Staff'), Tracking = L(T, 'Tracking'), Profile = L(T, 'Profile'), Approvals = L(T, 'Approvals');
+const Lists = L(() => import('./pages/lists.jsx'));
 const Plan = L(() => import('./pages/plan.jsx')), Automation = L(A, 'Automation'), Documents = L(A, 'Documents'), Reports = L(A, 'Reports'), Settings = L(A, 'Settings');
 
 const NAV = [
@@ -26,7 +27,7 @@ const NAV = [
   ['Sales', [['/queries', 'Queries', KanbanSquare, 'queries'], ['/customers', 'Customers', Users, 'customers'], ['/itineraries', 'Itineraries', RouteIcon, 'itineraries'], ['/quotes', 'Quotations', FileText, 'quotes'], ['/packages', 'Packages', Map, 'packages'], ['/agents', 'B2B agents', Building2, 'agents'], ['/online', 'Online sales', Globe, 'queries', null, 'growth'], ['/marketing', 'Marketing', Megaphone, 'marketing']]],
   ['Trips', [['/bookings', 'Bookings', Ticket, 'bookings'], ['/operations', 'Operations', Compass, 'operations'], ['/departures', 'Departures', CalendarRange, 'departures'], ['/feedback', 'Feedback', Star, 'feedback'], ['/events', 'Events', Presentation, 'operations', null, 'corporate'], ['/gear', 'Gear for hire', Backpack, 'operations', null, 'trekking'], ['/claims', 'Claims', ShieldCheck, ['feedback', 'finance'], null, 'claims']]],
   ['Inventory', [['/hotels', 'Hotels', BedDouble, 'hotels'], ['/transport', 'Transport', Bus, 'transport'], ['/activities', 'Activities', Camera, 'activities'], ['/flights', 'Flights', Plane, 'flights'], ['/visa', 'Visa & insurance', Stamp, 'visa'], ['/suppliers', 'Suppliers', Handshake, 'suppliers']]],
-  ['Business', [['/finance', 'Finance', Banknote, 'finance'], ['/reports', 'Reports', BarChart3, 'reports'], ['/documents', 'Documents', FolderOpen, 'documents'], ['/staff', 'Staff', UserCog, 'staff'], ['/tracking', 'Staff tracking', MapPin, 'tracking'], ['/automation', 'Automation', Workflow, 'workflows'], ['/settings', 'Settings', Cog, 'settings'], ['/help', 'Help', LifeBuoy]]]
+  ['Business', [['/finance', 'Finance', Banknote, 'finance'], ['/reports', 'Reports', BarChart3, 'reports'], ['/documents', 'Documents', FolderOpen, 'documents'], ['/lists', 'Lists', Table2], ['/staff', 'Staff', UserCog, 'staff'], ['/tracking', 'Staff tracking', MapPin, 'tracking'], ['/automation', 'Automation', Workflow, 'workflows'], ['/settings', 'Settings', Cog, 'settings'], ['/help', 'Help', LifeBuoy]]]
 ];
 
 class Guard extends Component {
@@ -69,7 +70,7 @@ function Shell() {
     <div className="main">
       <header className="bar"><span className="only-m"><Btn icon={MenuIcon} kind="quiet" title="Menu" onClick={() => { setOpen(true); }} /></span><GlobalSearch />{me.can('bookings', 'create') && <Btn icon={ShoppingBag} kind="primary newsale" to="/sale" title="New sale">New sale</Btn>}<span className="topadd"><QuickAdd /></span><Bells n={un.notifications} /><UserMenu /></header>
       {box && me.admin && <div className="sandboxbar hide-m"><b>{t('Sandbox')}</b>{t('WhatsApp, email, calls and payments are simulated until you add your own accounts.')} <Link to="/settings?tab=integrations">{t('Connect accounts')}</Link></div>}
-      <PlanBar /><main className="content" ref={main}><Guard at={loc.pathname}><Suspense fallback={<Loading />}><Routes><Route index element={<Dashboard />} /><Route path="help" element={<Help />} />{R.filter(Boolean).map(([p, m, el]) => <Route key={p} path={p} element={need(m, el)} />)}<Route path="tracking" element={<Tracking />} /><Route path="profile" element={<Profile />} /><Route path="plan" element={me.admin ? <Plan /> : <Page title="No access"><Empty>Only an administrator can open this.</Empty></Page>} /><Route path="*" element={<Page title="Page not found"><Empty action={<Btn to="/">Go to the dashboard</Btn>}>This address does not exist.</Empty></Page>} /></Routes></Suspense></Guard></main>
+      <PlanBar /><main className="content" ref={main}><Guard at={loc.pathname}><Suspense fallback={<Loading />}><Routes><Route index element={<Dashboard />} /><Route path="help" element={<Help />} />{R.filter(Boolean).map(([p, m, el]) => <Route key={p} path={p} element={need(m, el)} />)}<Route path="tracking" element={<Tracking />} /><Route path="lists" element={<Lists me={me} />} /><Route path="profile" element={<Profile />} /><Route path="plan" element={me.admin ? <Plan /> : <Page title="No access"><Empty>Only an administrator can open this.</Empty></Page>} /><Route path="*" element={<Page title="Page not found"><Empty action={<Btn to="/">Go to the dashboard</Btn>}>This address does not exist.</Empty></Page>} /></Routes></Suspense></Guard></main>
       <BottomBar unread={un.messages} more={() => setOpen(true)} />
     </div>
     <Softphone />

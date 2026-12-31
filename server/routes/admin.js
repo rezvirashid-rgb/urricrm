@@ -107,8 +107,8 @@ r.get('/documents/:id/file', (req, res) => { const d = must(get('documents', req
 r.get('/documents/:id/versions', (req, res) => { const d = must(get('documents', req.params.id), 'Document'); if (!canOpen(req.user, d)) throw forbidden(); res.json(withLabels('documents', rows('documents', 'WHERE group_id=? OR id=? ORDER BY version DESC', d.group_id || d.id, d.group_id || d.id)).map(x => publicRow('documents', x))); });
 
 // Every exported file carries the name of who took it. Very large lists need an administrator's yes, and unusual use is reported.
-const named = (file, u) => file.replace(/(\.\w+)$/, `-by-${u.name.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}$1`);
-function exportAllowed(req, what, count, w) {
+export const named = (file, u) => file.replace(/(\.\w+)$/, `-by-${u.name.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}$1`);
+export function exportAllowed(req, what, count, w) {
   const s = setting('security'), u = req.user, label = what.replace(/_/g, ' ');
   if (!isAdmin(u) && count > (s.export_limit || 5000)) gate({ type: 'export', entity: what, entity_id: u.id, title: `${u.name} wants to export ${count} ${label}`, amount: count, key: sha256(`${localDate()} ${w.sql} ${JSON.stringify(w.params)}`), user: u });
   const today = val("SELECT COUNT(*) FROM audit_log WHERE user_id=? AND action='export' AND created_at>?", u.id, minutesFromNow(-1440));
