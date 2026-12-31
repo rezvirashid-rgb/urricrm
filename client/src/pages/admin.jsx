@@ -8,6 +8,7 @@ import { Records, E } from '../entities.jsx';
 import { Bars, Trend, RepTable, cell } from '../charts.jsx';
 import { EVENTS, WORKFLOW_ACTIONS, MERGE_FIELDS } from 'shared/constants.js';
 import { FEATURES } from 'shared/plans.js';
+import { DOC_BLOCKS } from 'shared/docblocks.js';
 import { importFile, FileView } from './parts.jsx';
 import { DeskSettings } from './desk.jsx';
 const FormBuilder = lazy(() => import('./formbuilder.jsx'));
@@ -43,7 +44,7 @@ function ApprovalSteps() { return <Section k="approvals" title="Who approves wha
 const EXP = r => r.expiry_date && <span className={daysTo(r.expiry_date) < 0 ? 'bad' : daysTo(r.expiry_date) < 60 ? 'warn' : ''}>{date(r.expiry_date)}</span>, PATH = { queries: '/queries/', customers: '/customers/', bookings: '/bookings/', suppliers: '/suppliers/', hotels: '/hotels/', agents: '/agents/', itineraries: '/itineraries/' };
 export function Documents() {
   const me = useMe(), T = [['files', 'All files'], ['expiring', 'Expiring'], ['library', 'Company files'], ['templates', 'PDF designs'], ['content', 'Content library']], tab = useTab(T);
-  return <Page title="Documents"><Tabs items={T} />{['files', 'expiring', 'library'].includes(tab) ? <Files key={tab} mode={tab} me={me} /> : <Records key={tab} e={tab === 'templates' ? 'doc_templates' : 'content_library'} />}</Page>;
+  return <Page title="Documents"><Tabs items={T} />{['files', 'expiring', 'library'].includes(tab) ? <Files key={tab} mode={tab} me={me} /> : <Records key={tab} e={tab === 'templates' ? 'doc_templates' : 'content_library'} action={tab === 'templates' && me.can('settings', 'edit') ? r => DOC_BLOCKS[r.type] && <Link className="btn sm" to={`/documents/design/${r.id}`}>{t('Design')}</Link> : undefined} />}</Page>;
 }
 function Files({ mode, me }) {
   const [q, setQ] = useState(''), [cat, setC] = useState(''), [page, setP] = useState(1), F = { ...(cat ? { category: cat } : {}), ...(mode === 'expiring' ? { expiry_date: { notNull: true, to: addDays(localDate(), 180) } } : mode === 'library' ? { entity_type: 'general' } : { entity_type: { ne: 'public' } }) }, s = useApi(`/r/documents${qs({ q, page, limit: 30, f: F, sort: mode === 'expiring' ? 'expiry_date' : '' })}`);

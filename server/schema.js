@@ -23,7 +23,7 @@ export const tables = {
   pipeline_stages: T('settings', 'name color position:i type max_days:i probability:i', { search: ['name'], readAll: true, sort: 'position' }),
   custom_fields: T('settings', 'entity key label type options:j required:b position:i formula ref hint', { search: ['label'], readAll: true, sort: 'position' }),
   templates: T('communication', 'name channel kind category language subject body approved:b provider_name active:b', { search: ['name', 'body'], readAll: true, sort: 'name' }),
-  doc_templates: T('documents', 'type name title color logo header footer terms show_logo:b show_terms:b layout trip_type is_default:b', { search: ['name'], readAll: true }),
+  doc_templates: T('documents', 'type name title color logo header footer terms show_logo:b show_terms:b layout blocks:j trip_type is_default:b', { search: ['name'], readAll: true }),
   content_library: T('packages', 'type title city destination_id:i description image', { search: ['title', 'city'], refs: { destination_id: 'destinations' }, readAll: true }),
   destinations: T('packages', 'name country region lat:n lng:n image description featured:b', { search: ['name', 'country'], readAll: true, sort: 'name' }),
 

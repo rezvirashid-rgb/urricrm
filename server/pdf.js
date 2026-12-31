@@ -13,6 +13,7 @@ import { readFile } from './files.js';
 import { count, tr } from '../shared/i18n.js';
 import { isOwnLogo, PLANE } from '../shared/brand.js';
 import { PRICE_KEYS } from '../shared/pricing.js';
+import { arrangeBlocks } from '../shared/docblocks.js';
 import { priceItinerary } from './itineraries.js';
 import { allocationFields } from './bookings.js';
 
@@ -39,8 +40,8 @@ async function imageBuffer(src) {
 
 const taxName = t => (/%/.test(t.name) ? t.name : `${t.name} ${t.rate}%`);
 class Pdf {
-  constructor(type, { brand, lang = 'en', title } = {}) {
-    const c = setting('company'), t = row('doc_templates', 'WHERE type=? AND is_default=1', type) || {};
+  constructor(type, { brand, lang = 'en', title, tpl } = {}) {
+    const c = setting('company'), t = tpl || row('doc_templates', 'WHERE type=? AND is_default=1', type) || {};
     this.co = { name: c.name, address: c.address, phone: c.phone, email: c.email, tax_no: c.tax_no, logo: c.logo, ...(brand || {}) };
     this.t = t; this.lang = lang; this.color = color(brand?.color || t.color || c.color); this.accent = color(brand?.color || c.accent); this.hi = color(brand ? brand.color : c.highlight, '#f97171'); this.own = !brand && isOwnLogo(c.logo);
     this.d = new PDFDocument({ size: 'A4', margins: { top: 40, bottom: 50, left: LEFT, right: LEFT }, bufferPages: true, info: { Title: title || type, Author: this.co.name } });
@@ -59,6 +60,15 @@ class Pdf {
   }
   room(h) { if (this.d.y + h > BOTTOM) { this.d.addPage(); this.d.y = 40; } }
   gap(n = 8) { this.d.y += n; }
+  // Draws the parts of a document in the order the template says. A template without a layout prints as it always did.
+  async blocks(type, draw) {
+    for (const b of arrangeBlocks(type, this.t.type === type ? this.t.blocks : null)) {
+      if (b.hidden) continue;
+      if (b.text === undefined) { await draw[b.id]?.(); continue; }
+      if (b.title) this.heading(b.title);
+      if (b.text) { this.text(b.text, { size: 9.5 }); this.gap(6); }
+    }
+  }
   rule() { this.d.moveTo(LEFT, this.d.y).lineTo(LEFT + FULL, this.d.y).lineWidth(0.7).strokeColor(LINE).stroke(); this.gap(8); }
   heading(s) { this.room(60); this.gap(10); this.text(s, { size: 13, bold: true, color: this.accent }); this.d.rect(LEFT, this.d.y + 2, 36, 2).fill(this.hi); this.gap(12); }
   async header(title, sub, own) {
@@ -129,23 +139,25 @@ async function days(p, option, { cover, lang }) {
     p.gap(10);
   }
 }
-function lists(p, o, lang) {
-  if (o.inclusions?.length) { p.heading(tr(lang, 'inclusions')); p.bullets(o.inclusions); }
-  if (o.exclusions?.length) { p.heading(tr(lang, 'exclusions')); p.bullets(o.exclusions); }
-  if (o.terms && p.t.show_terms !== false) { p.heading(tr(lang, 'terms')); p.text(o.terms, { size: 8.5, color: MUTED }); }
-}
+const lists = (p, o, lang) => ({
+  inclusions: () => { if (o.inclusions?.length) { p.heading(tr(lang, 'inclusions')); p.bullets(o.inclusions); } },
+  exclusions: () => { if (o.exclusions?.length) { p.heading(tr(lang, 'exclusions')); p.bullets(o.exclusions); } },
+  terms: () => { if (o.terms && p.t.show_terms !== false) { p.heading(tr(lang, 'terms')); p.text(o.terms, { size: 8.5, color: MUTED }); } }
+});
 function priceTotals(p, x, cur, lang) { p.totals([[tr(lang, 'subtotal'), money(x.net + (x.discount || 0), cur)], ...(x.discount ? [[tr(lang, 'discount'), '-' + money(x.discount, cur)]] : []), ...(x.taxes || []).map(t => [taxName(t), money(t.amount, cur)]), [tr(lang, 'total'), money(x.grand, cur), true], [tr(lang, 'per_person'), money(x.per_person, cur)]]); }
 
 const R = {
-  async itinerary(id) {
+  async itinerary(id, { tpl } = {}) {
     const it = must(get('itineraries', id), 'Itinerary'), l = it.language || 'en', cust = get('customers', it.customer_id), prices = priceItinerary(it), brand = agentBrand(it.agent_id);
-    const p = new Pdf('itinerary', { brand, lang: l, title: it.title });
+    const p = new Pdf('itinerary', { brand, lang: l, title: it.title, tpl });
     await p.header(tr(l, 'itinerary'), it.ref, true);
-    p.text(it.title, { size: 19, bold: true, color: p.accent }); p.gap(6);
-    p.pairs([[tr(l, 'prepared_for'), cust?.name], [tr(l, 'start_date'), fmtDate(it.start_date, l)], [tr(l, 'travellers'), `${partyText(it, l)} · ${it.nights} ${tr(l, 'nights')}`]]);
-    for (const [i, o] of it.options.entries()) { if (it.options.length > 1) p.heading(o.name); await days(p, o, { cover: i ? null : it.cover_image, lang: l }); const x = prices[i]; if (x.sell) { if (it.show_breakup) { p.table([tr(l, 'itinerary'), tr(l, 'price')], x.services.map(s => [s.title, money(s.sell, it.currency)]), [4, 1], ['left', 'right']); } priceTotals(p, x, it.currency, l); } }
-    lists(p, it, l);
-    const o = get('users', it.owner_id); if (o && !brand) { p.gap(8); p.text(`${tr(l, 'consultant')}: ${o.name}${o.mobile ? ` · ${o.mobile}` : ''}`, { size: 10, bold: true }); }
+    await p.blocks('itinerary', {
+      title: () => { p.text(it.title, { size: 19, bold: true, color: p.accent }); p.gap(6); },
+      details: () => p.pairs([[tr(l, 'prepared_for'), cust?.name], [tr(l, 'start_date'), fmtDate(it.start_date, l)], [tr(l, 'travellers'), `${partyText(it, l)} · ${it.nights} ${tr(l, 'nights')}`]]),
+      plan: async () => { for (const [i, o] of it.options.entries()) { if (it.options.length > 1) p.heading(o.name); await days(p, o, { cover: i ? null : it.cover_image, lang: l }); const x = prices[i]; if (x.sell) { if (it.show_breakup) { p.table([tr(l, 'itinerary'), tr(l, 'price')], x.services.map(s => [s.title, money(s.sell, it.currency)]), [4, 1], ['left', 'right']); } priceTotals(p, x, it.currency, l); } } },
+      ...lists(p, it, l),
+      consultant: () => { const o = get('users', it.owner_id); if (o && !brand) { p.gap(8); p.text(`${tr(l, 'consultant')}: ${o.name}${o.mobile ? ` · ${o.mobile}` : ''}`, { size: 10, bold: true }); } }
+    });
     return p.finish();
   },
   async package(id) {
@@ -157,37 +169,45 @@ const R = {
     const keys = PRICE_KEYS.filter(([x]) => k.options.some(o => Number(price[o.name]?.[x])));
     if (keys.length) { p.heading('Price per person'); p.table(['Category', ...keys.map(x => x[1])], k.options.map(o => [o.name, ...keys.map(([x]) => (price[o.name]?.[x] ? money(price[o.name][x], k.currency) : '-'))]), [2, ...keys.map(() => 1.4)], ['left', ...keys.map(() => 'right')]); p.text('Prices depend on the travel date. Taxes are extra.', { size: 8.5, color: MUTED }); }
     p.heading('Day by day'); await days(p, k.options[0] || {}, { cover: k.cover_image, lang: 'en' });
-    lists(p, k, 'en');
+    for (const draw of Object.values(lists(p, k, 'en'))) draw();
     return p.finish();
   },
-  async quote(id) {
+  async quote(id, { tpl } = {}) {
     const q = must(get('quotes', id), 'Quotation'), s = q.snapshot, l = s.language || 'en', cust = get('customers', q.customer_id);
-    const p = new Pdf('quote', { brand: agentBrand(q.agent_id), lang: l, title: q.ref });
-    const tpl = q.template_id && get('doc_templates', q.template_id); if (tpl) { p.t = tpl; p.color = color(tpl.color, p.color); }
+    const p = new Pdf('quote', { brand: agentBrand(q.agent_id), lang: l, title: q.ref, tpl });
+    const own = !tpl && q.template_id && get('doc_templates', q.template_id); if (own) { p.t = own; p.color = color(own.color, p.color); }
     await p.header(tr(l, 'quotation'), `${q.ref} · v${q.version}\n${tr(l, 'valid_until')} ${fmtDate(q.valid_until, l)}`, true);
-    p.text(q.title, { size: 17, bold: true, color: p.accent }); p.gap(6);
-    p.pairs([[tr(l, 'prepared_for'), cust?.name], [tr(l, 'start_date'), fmtDate(s.start_date, l)], [tr(l, 'travellers'), `${partyText(s, l)} · ${s.nights} ${tr(l, 'nights')}`]]);
-    p.heading(`${tr(l, 'price')} · ${q.option_name}`);
-    if (s.show_breakup) p.table([tr(l, 'itinerary'), tr(l, 'price')], s.price.services.map(x => [x.title, money(x.sell, q.currency)]), [4, 1], ['left', 'right']);
-    priceTotals(p, { net: q.sell_total - q.discount, discount: q.discount, taxes: q.taxes, grand: q.grand_total, per_person: q.grand_total / (q.pax || 1) }, q.currency, l);
-    p.heading(tr(l, 'itinerary')); await days(p, s.option, { cover: s.cover_image, lang: l });
-    lists(p, { ...s, terms: q.terms || s.terms }, l);
-    if (q.notes) { p.gap(6); p.text(q.notes, { size: 9 }); }
+    await p.blocks('quote', {
+      title: () => { p.text(q.title, { size: 17, bold: true, color: p.accent }); p.gap(6); },
+      details: () => p.pairs([[tr(l, 'prepared_for'), cust?.name], [tr(l, 'start_date'), fmtDate(s.start_date, l)], [tr(l, 'travellers'), `${partyText(s, l)} · ${s.nights} ${tr(l, 'nights')}`]]),
+      price: () => {
+        p.heading(`${tr(l, 'price')} · ${q.option_name}`);
+        if (s.show_breakup) p.table([tr(l, 'itinerary'), tr(l, 'price')], s.price.services.map(x => [x.title, money(x.sell, q.currency)]), [4, 1], ['left', 'right']);
+        priceTotals(p, { net: q.sell_total - q.discount, discount: q.discount, taxes: q.taxes, grand: q.grand_total, per_person: q.grand_total / (q.pax || 1) }, q.currency, l);
+      },
+      plan: async () => { p.heading(tr(l, 'itinerary')); await days(p, s.option, { cover: s.cover_image, lang: l }); },
+      ...lists(p, { ...s, terms: q.terms || s.terms }, l),
+      notes: () => { if (q.notes) { p.gap(6); p.text(q.notes, { size: 9 }); } }
+    });
     return p.finish();
   },
-  async invoice(id) {
+  async invoice(id, { tpl } = {}) {
     const v = must(get('invoices', id), 'Invoice'), b = get('bookings', v.booking_id), cust = get('customers', v.customer_id), ag = get('agents', v.agent_id), c = setting('company');
-    const p = new Pdf('invoice', { title: v.ref });
+    const p = new Pdf('invoice', { title: v.ref, tpl });
     await p.header({ proforma: 'Proforma Invoice', tax: 'Tax Invoice', credit_note: 'Credit Note' }[v.type], `${v.ref}\n${fmtDate(v.date)}`, v.type === 'tax');
     const ent = (cust?.billing_entities || []).find(e => e.name === v.billing_entity);
-    p.pairs([['Billed to', [ent?.name || cust?.name || ag?.company, ent?.address || cust?.address || cust?.city, (ent?.tax_no || cust?.tax_no) && `Tax no. ${ent?.tax_no || cust.tax_no}`].filter(Boolean).join('\n')], ['Booking', b?.ref], ['Due date', fmtDate(v.due_date)]]);
-    p.table(['Description', 'Qty', 'Amount'], (v.items || []).map(i => [i.description, i.qty, money(i.amount, v.currency)]), [6, 1, 2], ['left', 'center', 'right']);
-    p.totals([['Subtotal', money(v.subtotal, v.currency)], ...(v.discount ? [['Discount', '-' + money(v.discount, v.currency)]] : []), ...(v.taxes || []).map(t => [taxName(t), money(t.amount, v.currency)]), ['Total', money(v.total, v.currency), true], ...(b && v.type !== 'credit_note' ? [['Paid', money(b.paid_total, v.currency)], ['Balance', money(Math.max(0, b.grand_total - b.paid_total), v.currency)]] : [])]);
-    if (v.currency !== c.base_currency) p.text(`Exchange rate: 1 ${v.currency} = ${v.fx_rate} ${c.base_currency}`, { size: 8, color: MUTED });
-    if (b && v.type !== 'credit_note') { const s = rows('payment_schedules', "WHERE booking_id=? AND status<>'cancelled' ORDER BY due_date", b.id); if (s.length) { p.heading('Payment schedule'); p.table(['Payment', 'Due', 'Amount', 'Status'], s.map(x => [x.label, fmtDate(x.due_date), money(x.amount, v.currency), x.status === 'paid' ? 'Paid' : 'Due']), [3, 2, 2, 1], ['left', 'left', 'right', 'left']); } }
-    if (c.bank_details && v.type !== 'credit_note') { p.heading('Bank details'); p.text(c.bank_details, { size: 9 }); }
-    if (v.notes) p.text(v.notes, { size: 9 });
-    if (p.t.terms) { p.heading('Terms'); p.text(p.t.terms, { size: 8.5, color: MUTED }); }
+    await p.blocks('invoice', {
+      details: () => p.pairs([['Billed to', [ent?.name || cust?.name || ag?.company, ent?.address || cust?.address || cust?.city, (ent?.tax_no || cust?.tax_no) && `Tax no. ${ent?.tax_no || cust.tax_no}`].filter(Boolean).join('\n')], ['Booking', b?.ref], ['Due date', fmtDate(v.due_date)]]),
+      lines: () => {
+        p.table(['Description', 'Qty', 'Amount'], (v.items || []).map(i => [i.description, i.qty, money(i.amount, v.currency)]), [6, 1, 2], ['left', 'center', 'right']);
+        p.totals([['Subtotal', money(v.subtotal, v.currency)], ...(v.discount ? [['Discount', '-' + money(v.discount, v.currency)]] : []), ...(v.taxes || []).map(t => [taxName(t), money(t.amount, v.currency)]), ['Total', money(v.total, v.currency), true], ...(b && v.type !== 'credit_note' ? [['Paid', money(b.paid_total, v.currency)], ['Balance', money(Math.max(0, b.grand_total - b.paid_total), v.currency)]] : [])]);
+      },
+      rate: () => { if (v.currency !== c.base_currency) p.text(`Exchange rate: 1 ${v.currency} = ${v.fx_rate} ${c.base_currency}`, { size: 8, color: MUTED }); },
+      schedule: () => { if (b && v.type !== 'credit_note') { const s = rows('payment_schedules', "WHERE booking_id=? AND status<>'cancelled' ORDER BY due_date", b.id); if (s.length) { p.heading('Payment schedule'); p.table(['Payment', 'Due', 'Amount', 'Status'], s.map(x => [x.label, fmtDate(x.due_date), money(x.amount, v.currency), x.status === 'paid' ? 'Paid' : 'Due']), [3, 2, 2, 1], ['left', 'left', 'right', 'left']); } } },
+      bank: () => { if (c.bank_details && v.type !== 'credit_note') { p.heading('Bank details'); p.text(c.bank_details, { size: 9 }); } },
+      notes: () => { if (v.notes) p.text(v.notes, { size: 9 }); },
+      terms: () => { if (p.t.terms) { p.heading('Terms'); p.text(p.t.terms, { size: 8.5, color: MUTED }); } }
+    });
     return p.finish();
   },
   async receipt(id) {
@@ -199,9 +219,9 @@ const R = {
     p.gap(10); p.text('This is a computer-generated receipt.', { size: 8, color: MUTED });
     return p.finish();
   },
-  async voucher(id) {
+  async voucher(id, { tpl } = {}) {
     const s = must(get('booking_services', id), 'Service'), b = get('bookings', s.booking_id);
-    const p = new Pdf('voucher', { brand: agentBrand(b.agent_id), title: s.voucher_no || b.ref });
+    const p = new Pdf('voucher', { brand: agentBrand(b.agent_id), title: s.voucher_no || b.ref, tpl });
     await voucherPage(p, s, b);
     return p.finish();
   },
@@ -258,13 +278,17 @@ export function emergencyFor(b) {
 async function voucherPage(p, s, b) {
   const sup = get('suppliers', s.supplier_id), h = s.type === 'hotel' && get('hotels', s.ref_id);
   await p.header({ hotel: 'Hotel Voucher', transfer: 'Transfer Voucher', activity: 'Activity Voucher' }[s.type] || 'Service Voucher', s.voucher_no || 'Not issued', true);
-  const y = p.d.y;
-  p.text(s.title, { size: 16, bold: true, color: p.accent, w: 400 }); if (s.details) p.text(s.details, { size: 10, color: MUTED, w: 400 });
-  try { p.d.image(await QRCode.toBuffer(`${baseUrl()}/kit/${b.kit_token}`, { margin: 0, width: 180 }), 490, y, { width: 62 }); } catch { /* the code is a convenience */ }
-  p.d.y = Math.max(p.d.y, y + 70);
-  p.pairs([['Lead guest', get('customers', b.customer_id)?.name], ['Guests', partyText(b, 'en') + (b.infants ? `, ${b.infants} infants` : '')], ['Booking', b.ref], [s.type === 'hotel' ? 'Check-in' : 'Date', fmtDate(s.date) + (h?.check_in_time ? `, ${h.check_in_time}` : '')], [s.type === 'hotel' ? 'Check-out' : null, s.type === 'hotel' ? fmtDate(s.end_date) + (h?.check_out_time ? `, ${h.check_out_time}` : '') : ''], ['Confirmation no.', s.confirmation_no], ['City', s.city], ['Provided by', h?.name || sup?.name], ['Contact', h?.contacts?.[0]?.mobile || sup?.mobile]]);
-  if (h?.address) p.text(h.address, { size: 9, color: MUTED });
-  if (s.notes_customer) { p.heading('Notes'); p.text(s.notes_customer); }
-  p.gap(10); p.text(p.t.type === 'voucher' && p.t.terms ? p.t.terms : 'Please carry a printed or digital copy of this voucher with a photo ID. Extras are payable directly.', { size: 8.5, color: MUTED });
+  await p.blocks('voucher', {
+    service: async () => {
+      const y = p.d.y;
+      p.text(s.title, { size: 16, bold: true, color: p.accent, w: 400 }); if (s.details) p.text(s.details, { size: 10, color: MUTED, w: 400 });
+      try { p.d.image(await QRCode.toBuffer(`${baseUrl()}/kit/${b.kit_token}`, { margin: 0, width: 180 }), 490, y, { width: 62 }); } catch { /* the code is a convenience */ }
+      p.d.y = Math.max(p.d.y, y + 70);
+    },
+    details: () => p.pairs([['Lead guest', get('customers', b.customer_id)?.name], ['Guests', partyText(b, 'en') + (b.infants ? `, ${b.infants} infants` : '')], ['Booking', b.ref], [s.type === 'hotel' ? 'Check-in' : 'Date', fmtDate(s.date) + (h?.check_in_time ? `, ${h.check_in_time}` : '')], [s.type === 'hotel' ? 'Check-out' : null, s.type === 'hotel' ? fmtDate(s.end_date) + (h?.check_out_time ? `, ${h.check_out_time}` : '') : ''], ['Confirmation no.', s.confirmation_no], ['City', s.city], ['Provided by', h?.name || sup?.name], ['Contact', h?.contacts?.[0]?.mobile || sup?.mobile]]),
+    address: () => { if (h?.address) p.text(h.address, { size: 9, color: MUTED }); },
+    notes: () => { if (s.notes_customer) { p.heading('Notes'); p.text(s.notes_customer); } },
+    fine: () => { p.gap(10); p.text(p.t.type === 'voucher' && p.t.terms ? p.t.terms : 'Please carry a printed or digital copy of this voucher with a photo ID. Extras are payable directly.', { size: 8.5, color: MUTED }); }
+  });
 }
 export function renderPdf(kind, id, opt) { if (!R[kind]) throw new Error(`Unknown document type ${kind}`); return R[kind](id, opt); }

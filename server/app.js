@@ -16,6 +16,7 @@ import { color, esc } from './html.js';
 import { crud } from './crud.js';
 import { open, authed } from './routes/auth.js';
 import { r as presence } from './presence.js';
+import { r as docdesign } from './routes/docdesign.js';
 import { r as sales } from './routes/sales.js';
 import { r as bookings } from './routes/bookings.js';
 import { r as sale } from './routes/sale.js';
@@ -89,7 +90,7 @@ export function createApp() {
   app.use('/api/v1', partner);
   app.use('/api/auth', open);
   app.use('/api/portal', portals);
-  app.use('/api', requireStaff, stepUp, authed, plan, admin, sales, bookings, sale, money, layouts, lists, presence, desk, vendors, journey, liveTrips, growth, afterTrip, packs, comms, support);
+  app.use('/api', requireStaff, stepUp, authed, plan, admin, sales, bookings, sale, money, layouts, lists, presence, docdesign, desk, vendors, journey, liveTrips, growth, afterTrip, packs, comms, support);
   app.use('/api/r', crud);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 

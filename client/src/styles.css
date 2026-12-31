@@ -152,3 +152,8 @@ td .btn+.btn{margin-left:6px}
 /* Ticked rows, and choices changed in the list. */
 .bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px;background:var(--tint);border-bottom:1px solid var(--line)}td .fl{margin:0;min-width:120px}
 .alsohere{margin:2px 0;font-size:13px;color:var(--brand);font-weight:600}
+
+/* Document designer: the list of parts beside the printed page. */
+.designer{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:14px;align-items:start}@media(max-width:900px){.designer{grid-template-columns:minmax(0,1fr)}}
+.blocklist li{cursor:grab;display:block}.blocklist .row1{display:flex;align-items:center;gap:8px}.blocklist .row1 b{flex:1;min-width:0;font-weight:600}.blocklist .acts{flex-wrap:nowrap}
+.owntext{display:grid;gap:6px;margin-top:6px}.pdfview{width:100%;height:70vh;border:1px solid var(--line);border-radius:8px;background:#fff}

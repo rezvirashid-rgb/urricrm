@@ -1,4 +1,5 @@
 // Rules for records that go through the generic endpoints and are not covered by a business module.
+import { arrangeBlocks, storeBlocks } from '../shared/docblocks.js';
 import { parseFormula, FIELD_ENTITIES, FIELD_TYPES, LINKABLE } from '../shared/fields.js';
 import { ticketRefund } from './vendorfinance.js';
 import { get, insert, update, row, rows, val, run, now, setting, localDate, addDays, nextNumber, minutesFromNow } from './db.js';
@@ -24,6 +25,11 @@ const roleGuard = (roleId, me) => {
 };
 export const tempPassword = () => `Trip-${digits(4)}-${token(4).replace(/[^a-z0-9]/gi, 'x')}`;
 const seats = () => withinLimit('users', val('SELECT COUNT(*) FROM users WHERE active=1'), 'staff logins');
+// A document layout keeps only known parts; prices, tax and totals can never be hidden.
+const cleanBlocks = (d, type) => (d.blocks == null ? d : { ...d, blocks: storeBlocks(arrangeBlocks(type, d.blocks)) });
+// Templates are shared by the whole agency, so only people who manage settings may change them.
+const sharedSetup = req => { if (req && !can(req.user, 'settings', 'edit')) throw forbidden('Only people who manage settings can change document templates'); };
+hook('doc_templates', { beforeCreate: (d, req) => { sharedSetup(req); return cleanBlocks(d, d.type); }, beforeUpdate: (d, old, req) => { sharedSetup(req); return cleanBlocks(d, d.type || old.type); }, beforeDelete: (old, req) => sharedSetup(req) });
 hook('users', {
   beforeCreate(d, req) {
     seats(); roleGuard(d.role_id, req.user); delete d.support;

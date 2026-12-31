@@ -11,7 +11,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { boot, PASSWORD } from '../tests/helper.js';
 
 const SIZES = (process.env.E2E_SIZES || '360x740,768x1024,1280x800').split(',').map(x => x.split('x').map(Number));
-const PAGES = ['/', '/lists', '/inbox', '/queries', '/customers', '/quotes', '/bookings', '/bookings/1', '/sale', '/finance', '/itineraries', '/departures', '/hotels', '/suppliers', '/tasks', '/reports', '/settings', '/help'];
+const PAGES = ['/', '/lists', '/documents/design/1', '/inbox', '/queries', '/customers', '/quotes', '/bookings', '/bookings/1', '/sale', '/finance', '/itineraries', '/departures', '/hotels', '/suppliers', '/tasks', '/reports', '/settings', '/help'];
 const FILE = path.join(import.meta.dirname, 'baseline.json'), update = !!process.env.E2E_UPDATE;
 const base = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : {}, found = {};
 
