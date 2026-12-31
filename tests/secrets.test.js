@@ -14,7 +14,7 @@ test('no secrets and no data files are committed', () => {
   const found = [];
   for (const f of files) {
     const p = path.join(ROOT, f); if (!fs.existsSync(p) || fs.statSync(p).size > 2e6 || /\.(png|jpe?g|webp|woff2?|ico|pdf)$/.test(f)) continue;
-    const text = fs.readFileSync(p, 'utf8');
+    const text = fs.readFileSync(p, 'utf8').replaceAll('AKIAIOSFODNN7EXAMPLE', ''); // the example key printed in Amazon's own manuals
     if (SHAPES.some(r => r.test(text))) found.push(f);
   }
   assert.deepEqual(found, []);
