@@ -1,7 +1,8 @@
 // The money story of a booking, and what is missing from it. Only reads: it is worked out from the same
 // records the rest of the product uses, so there is no second set of books that could drift.
-import { get, row, rows, val, round2, localDate, daysBetween, convert } from './db.js';
+import { get, row, rows, round2, localDate, convert, setting } from './db.js';
 import { scopeSql, canField } from './core.js';
+import { bookingProfit } from './bookings.js';
 
 const at = r => r.created_at || r.date;
 const owedOn = b => (b.status === 'cancelled' ? b.cancellation_charge || 0 : b.grand_total || 0);
@@ -93,4 +94,63 @@ export function missing(u, { booking_id } = {}) {
     if (e.booking_id ? ids.has(e.booking_id) : u.visibility !== 'own') add('receipt', ids.get(e.booking_id), [e.category, e.description].filter(Boolean).join(': '), '/finance?tab=expenses', e.amount, e.currency);
   }
   return out;
+}
+
+// ── Advances and earned income ──────────────────────────────────
+// A trip's sale and cost count in the month the trip starts. Money paid before that is the customer's advance.
+// A cancelled trip counts only the charge kept, in the month it was cancelled.
+const earnedOn = b => String(b.status === 'cancelled' ? b.cancelled_at || b.start_date : b.start_date || '').slice(0, 10);
+const inBase = (b, x) => round2(x * (b.fx_rate || 1));
+
+function figures(b, type) {
+  if (!type) { const p = bookingProfit(b); return { sales: p.revenue, cost: round2(p.cost + p.expenses_total + p.commission), profit: p.profit }; }
+  // one kind of service only: its own sale and cost
+  const l = rows('booking_services', "WHERE booking_id=? AND type=?", b.id, type).filter(s => (b.status === 'cancelled' ? true : s.status !== 'cancelled'));
+  if (!l.length) return null;
+  const sales = round2(l.reduce((a, s) => a + (b.status === 'cancelled' ? s.cancel_charge || 0 : (s.sell || 0) - (s.discount || 0)), 0));
+  const cost = round2(l.reduce((a, s) => a + (b.status === 'cancelled' ? s.cancel_cost || 0 : s.cost || 0), 0));
+  return { sales, cost, profit: round2(sales - cost) };
+}
+
+export function earned(u, f = {}) {
+  const v = views(u), today = localDate(), month = x => (/^\d{4}-\d{2}$/.test(x || '') ? x : null);
+  const to = month(f.to) || today.slice(0, 7), from = month(f.from) || `${Number(to.slice(0, 4)) - 1}${to.slice(4)}`;
+  const s = scopeSql(u, 'bookings'), where = [s.sql, "substr(CASE WHEN status='cancelled' THEN COALESCE(cancelled_at,start_date) ELSE start_date END,1,7) BETWEEN ? AND ?"], params = [...s.params, from, to];
+  for (const k of ['branch_id', 'owner_id', 'customer_id', 'agent_id']) if (Number(f[k])) { where.push(`${k}=?`); params.push(Number(f[k])); }
+  const trips = [], months = new Map();
+  for (const b of rows('bookings', `WHERE ${where.join(' AND ')} ORDER BY start_date`, ...params)) {
+    const date = earnedOn(b); if (date > today) continue; // not started: still an advance
+    const x = figures(b, String(f.type || '')); if (!x || (b.status === 'cancelled' && !x.sales && !x.cost)) continue;
+    const t = { id: b.id, ref: b.ref, title: b.title, date, month: date.slice(0, 7), cancelled: b.status === 'cancelled', sales: inBase(b, x.sales), cost: v.cost ? inBase(b, x.cost) : undefined, profit: v.margin ? inBase(b, x.profit) : undefined };
+    trips.push(t);
+    const m = months.get(t.month) || { month: t.month, trips: 0, sales: 0, cost: v.cost ? 0 : undefined, profit: v.margin ? 0 : undefined };
+    m.trips++; for (const k of ['sales', 'cost', 'profit']) if (m[k] !== undefined) m[k] = round2(m[k] + t[k]);
+    months.set(t.month, m);
+  }
+  const total = { trips: trips.length };
+  for (const k of ['sales', 'cost', 'profit']) total[k] = trips.length && trips[0][k] === undefined ? undefined : round2(trips.reduce((a, t) => a + (t[k] || 0), 0));
+  return { from, to, months: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)), trips, total, sees: v };
+}
+
+// Money held for trips that have not started, money already given to vendors for them, and this month's earnings.
+export function position(u) {
+  const v = views(u), s = scopeSql(u, 'bookings'), today = localDate(), month = today.slice(0, 7);
+  const coming = rows('bookings', `WHERE ${s.sql} AND status<>'cancelled' AND start_date>?`, ...s.params, today);
+  const advance = round2(coming.reduce((a, b) => a + inBase(b, Math.max(0, b.paid_total || 0)), 0));
+  const given = v.cost ? round2(coming.reduce((a, b) => a + rows('supplier_bills', 'WHERE booking_id=?', b.id).reduce((x, y) => x + (y.paid || 0) * (y.fx_rate || 1), 0), 0)) : undefined;
+  const now = earned(u, { from: month, to: month });
+  return { customer_advances: advance, advance_trips: coming.filter(b => b.paid_total > 0).length, vendor_advances: given, month: now.total };
+}
+
+// A consultant's own money: what is in, what is still to come, and what they have earned from it.
+export function myMoney(u) {
+  const mine = rows('bookings', "WHERE owner_id=? AND status<>'cancelled' ORDER BY start_date DESC LIMIT 1000", u.id), today = localDate();
+  const ids = new Map(mine.map(b => [b.id, b]));
+  const collected = round2(mine.reduce((a, b) => a + inBase(b, b.paid_total || 0), 0));
+  const to_collect = round2(mine.reduce((a, b) => a + inBase(b, Math.max(0, (b.grand_total || 0) - (b.paid_total || 0))), 0));
+  const due = rows('payment_schedules', "WHERE status IN ('pending','partial') AND booking_id IN (SELECT id FROM bookings WHERE owner_id=? AND status<>'cancelled') ORDER BY due_date", u.id)
+    .map(p => { const b = ids.get(p.booking_id); return b && { booking_id: b.id, ref: b.ref, title: b.title, label: p.label, due_date: p.due_date, amount: round2(p.amount - (p.paid || 0)), currency: b.currency, base: inBase(b, p.amount - (p.paid || 0)) }; }).filter(x => x && x.amount > 0.5);
+  const commission = {};
+  for (const c of rows('commissions', "WHERE user_id=? AND status<>'cancelled'", u.id)) { const k = c.status === 'paid' ? 'paid' : 'waiting'; commission[k] = round2((commission[k] || 0) + convert(c.amount, c.currency, setting('company').base_currency)); }
+  return { collected, to_collect, overdue: round2(due.filter(x => x.due_date < today).reduce((a, x) => a + x.base, 0)), next: due.slice(0, 4), commission_paid: commission.paid || 0, commission_waiting: commission.waiting || 0, bookings: mine.length };
 }

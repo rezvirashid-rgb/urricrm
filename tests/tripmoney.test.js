@@ -91,3 +91,39 @@ test('a payment through an online link takes its charge once, even when the noti
   const paid = s.one('SELECT payment_id FROM payment_links WHERE token=?', link.token);
   assert.equal(s.one('SELECT COUNT(*) n FROM expenses WHERE payment_id=?', paid.payment_id).n, 1);
 });
+
+const month = n => day(n).slice(0, 7), pos = () => boss.get('/money/position'), earnedRows = q => boss.get(`/money/earned?${q}`);
+
+test('a payment before travel is an advance; a trip that has started is earned income', async () => {
+  const ids = async () => (await earnedRows(`from=${month(-700)}&to=${month(0)}`)).trips.map(t => t.id);
+  const today = day(0), coming = s.one("SELECT id, paid_total, fx_rate FROM bookings WHERE status<>'cancelled' AND start_date>? AND paid_total>0 ORDER BY id LIMIT 1", today);
+  const started = s.one("SELECT id FROM bookings WHERE status<>'cancelled' AND start_date<=? ORDER BY id LIMIT 1", today);
+  assert.ok(coming && started, 'the sample data has both');
+  const list = await ids();
+  assert.ok(!list.includes(coming.id) && list.includes(started.id));
+  const p = await pos();
+  assert.ok(p.customer_advances >= coming.paid_total * coming.fx_rate - 1);
+  const all = await earnedRows(`from=${month(-700)}&to=${month(0)}`);
+  near(all.total.sales, all.months.reduce((a, m) => a + m.sales, 0), 'months add up');
+  near(all.total.profit, all.trips.reduce((a, t) => a + t.profit, 0), 'trips add up');
+  const hotel = await earnedRows(`from=${month(-700)}&to=${month(0)}&type=hotel`);
+  assert.ok(hotel.total.sales > 0 && hotel.total.sales < all.total.sales);
+});
+
+test('a cancelled trip counts only the charge kept, on the day it was cancelled', async () => {
+  const b = await booking();
+  await boss.post(`/bookings/${b.id}/cancel`, { reason: 'Test', charge: 1500 }).catch(() => {});
+  const row = s.one('SELECT status, cancellation_charge, fx_rate FROM bookings WHERE id=?', b.id);
+  assert.equal(row.status, 'cancelled');
+  const t = (await earnedRows(`from=${month(0)}&to=${month(0)}`)).trips.find(x => x.id === b.id);
+  assert.ok(t?.cancelled); near(t.sales, row.cancellation_charge * row.fx_rate, 'charge kept');
+});
+
+test('a consultant sees their own money, the report downloads to Excel, and cost stays hidden', async () => {
+  const c = await s.login('consultant'), mine = await c.get('/money/mine');
+  assert.ok(mine.bookings > 0 && mine.collected >= 0 && mine.to_collect >= 0);
+  assert.equal(await status(c.get('/money/earned')), 403);
+  const f = await s.login('finance');
+  const res = await fetch(`${s.url}/api/money/earned?format=xlsx`, { headers: { cookie: Object.entries(f.jar).map(x => x.join('=')).join('; ') } });
+  assert.equal(res.status, 200); assert.match(res.headers.get('content-disposition'), /\.xlsx/);
+});
