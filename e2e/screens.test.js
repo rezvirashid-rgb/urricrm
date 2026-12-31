@@ -1,0 +1,64 @@
+// Opens the built app in a real browser at phone, tablet and PC sizes and checks each screen for script errors,
+// sideways scrolling and accessibility faults. Counts may only go down: e2e/baseline.json holds what is still open.
+// Run: npm run build && npm run e2e. After fixing screens: E2E_UPDATE=1 npm run e2e.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { chromium } from 'playwright';
+import AxeBuilder from '@axe-core/playwright';
+import { boot, PASSWORD } from '../tests/helper.js';
+
+const SIZES = (process.env.E2E_SIZES || '360x740,768x1024,1280x800').split(',').map(x => x.split('x').map(Number));
+const PAGES = ['/', '/inbox', '/queries', '/customers', '/quotes', '/bookings', '/bookings/1', '/sale', '/finance', '/itineraries', '/departures', '/hotels', '/suppliers', '/tasks', '/reports', '/settings', '/help'];
+const FILE = path.join(import.meta.dirname, 'baseline.json'), update = !!process.env.E2E_UPDATE;
+const base = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : {}, found = {};
+
+const s = await boot();
+const browser = await chromium.launch(process.env.E2E_BROWSER ? { executablePath: process.env.E2E_BROWSER } : {});
+after(async () => { await browser.close(); if (update) fs.writeFileSync(FILE, `${JSON.stringify(found, null, 1)}\n`); });
+
+async function open([width, height], signedIn = true) {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1200, serviceWorkers: 'block', reducedMotion: 'reduce' });
+  if (signedIn) { const r = await context.request.post(`${s.url}/api/auth/login`, { headers: { 'X-Requested-With': 'fetch' }, data: { email: 'admin@urritravels.example', password: PASSWORD } }); assert.equal(r.status(), 200); }
+  const page = await context.newPage(), errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  return { context, page, errors };
+}
+async function check(page, errors, where) {
+  errors.length = 0;
+  await page.goto(s.url + where.path, { waitUntil: 'load' });
+  await page.waitForFunction(() => !document.querySelector('.loading') && document.querySelector('h1, h2'), null, { timeout: 15000 });
+  await page.waitForTimeout(250);
+  const overflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth));
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  const faults = axe.violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => v.id).sort();
+  return { errors: [...errors], overflow, faults };
+}
+function judge(key, r) {
+  found[key] = { overflow: r.overflow > 1, faults: r.faults };
+  assert.deepEqual(r.errors, [], `script errors on ${key}`);
+  if (update) return;
+  const was = base[key] || { overflow: false, faults: [] };
+  assert.ok(!(r.overflow > 1) || was.overflow, `${key} now scrolls sideways by ${r.overflow}px`);
+  assert.deepEqual(r.faults.filter(f => !was.faults.includes(f)), [], `new accessibility faults on ${key}`);
+}
+
+test('sign-in page', async () => {
+  for (const size of SIZES) { const x = await open(size, false); judge(`sign-in@${size[0]}`, await check(x.page, x.errors, { path: '/' })); await x.context.close(); }
+});
+for (const size of SIZES) {
+  test(`staff screens at ${size[0]}px`, async () => {
+    const x = await open(size), bad = [];
+    for (const p of PAGES) try { judge(`${p}@${size[0]}`, await check(x.page, x.errors, { path: p })); } catch (e) { bad.push(`${p}: ${e.message.split('\n')[0]}`); }
+    await x.context.close(); assert.deepEqual(bad, []);
+  });
+}
+test('the first load of the staff app stays small', async () => {
+  const x = await open([360, 740]); let bytes = 0; const seen = [];
+  x.page.on('response', r => { if (/\/assets\/.*\.(js|css)$/.test(r.url())) seen.push(r.body().then(b => { bytes += gzipSync(b).length; }).catch(() => {})); });
+  await x.page.goto(s.url, { waitUntil: 'networkidle' }); await Promise.all(seen); await x.context.close();
+  found.firstLoadKB = Math.round(bytes / 1024);
+  if (!update) assert.ok(found.firstLoadKB <= (base.firstLoadKB || 999) + 5, `first load grew to ${found.firstLoadKB} KB`);
+});

@@ -14,7 +14,8 @@
     "build": "vite build",
     "seed": "node scripts/seed.js",
     "reset": "node scripts/seed.js --reset",
-    "test": "node --no-warnings --test --test-concurrency=4 \"tests/*.test.js\""
+    "test": "node --no-warnings --test --test-concurrency=4 \"tests/*.test.js\"",
+    "e2e": "node --no-warnings --test --test-concurrency=1 \"e2e/*.test.js\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
@@ -40,5 +41,9 @@
   },
   "overrides": {
     "domutils": "^4.1.2"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "playwright": "^1.63.0"
   }
 }
