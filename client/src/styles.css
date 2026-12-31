@@ -151,3 +151,4 @@ td .btn+.btn{margin-left:6px}
 
 /* Ticked rows, and choices changed in the list. */
 .bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px;background:var(--tint);border-bottom:1px solid var(--line)}td .fl{margin:0;min-width:120px}
+.alsohere{margin:2px 0;font-size:13px;color:var(--brand);font-weight:600}

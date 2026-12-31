@@ -240,15 +240,16 @@ export function activity(type, title, link = {}, extra = {}) {
 
 // ── Live events to open browsers (server-sent events) ───────────
 // ctx().clients: userId → Set(res), kept for each agency on its own.
+export const onGone = []; // told when a person's last open tab closes
 export function openStream(req, res) {
-  const { clients } = ctx();
+  const agency = ctx(), { clients } = agency;
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.write('retry: 3000\n\n');
   const id = req.user.id;
   if (!clients.has(id)) clients.set(id, new Set());
   clients.get(id).add(res);
   const ping = setInterval(() => res.write(': ping\n\n'), 25000);
-  req.on('close', () => { clearInterval(ping); clients.get(id)?.delete(res); if (!clients.get(id)?.size) clients.delete(id); });
+  req.on('close', () => { clearInterval(ping); clients.get(id)?.delete(res); if (!clients.get(id)?.size) { clients.delete(id); for (const f of onGone) f(agency, id); } });
 }
 export const isConnected = id => !!ctx().clients.get(id)?.size;
 export const sendTo = (id, event, data) => ctx().clients.get(id)?.forEach(r => r.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));

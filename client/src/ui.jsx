@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { X, ChevronLeft, ChevronRight, Search, Plus, Trash2, MoreHorizontal, Loader2, Inbox as InboxIcon, Paperclip, ArrowUp, ArrowDown } from 'lucide-react';
-import { get, post, qs, useMe, t, run, human, toast, money, num } from './lib.jsx';
+import { get, post, qs, useMe, t, run, human, toast, money, num, useEvent } from './lib.jsx';
 
 // ── Small pieces ────────────────────────────────────────────────
 export function Btn({ kind = '', icon: I, children, busy, sm, onClick, to, href, title, ...p }) {
@@ -23,9 +23,22 @@ export const Fail = ({ e, retry }) => <div className="empty bad"><p>{e.message}<
 // Shows the loading, error and data states of useApi in one place.
 export const Load = ({ s, children }) => (s.error ? <Fail e={s.error} retry={s.reload} /> : s.data === null ? <Loading /> : children(s.data));
 export const Card = ({ title, action, children, flush, className = '', ...p }) => <section className={`card ${flush ? 'flush' : ''} ${className}`} {...p}>{(title || action) && <header>{title && <h2>{typeof title === 'string' ? t(title) : title}</h2>}{action && <div className="acts">{action}</div>}</header>}{children}</section>;
-export function Page({ title, sub, back, actions, children, tight }) {
+// Says who else is looking at the same record. "Background" requests do not keep an idle sign-in alive.
+function AlsoHere({ kind, id }) {
+  const [who, set] = useState([]), key = `${kind}:${id}`;
+  useEffect(() => {
+    set([]); const here = () => { if (!document.hidden) post('/presence', { kind, id }, { background: true }).then(x => x.key === key && set(x.others), () => {}); };
+    const leave = () => post('/presence/leave', { kind, id }, { background: true }).catch(() => {});
+    const seen = () => (document.hidden ? leave() : here());
+    here(); const i = setInterval(here, 20000); document.addEventListener('visibilitychange', seen);
+    return () => { clearInterval(i); document.removeEventListener('visibilitychange', seen); leave(); };
+  }, [kind, id]); // eslint-disable-line
+  useEvent('live:presence', d => d.key === key && set(d.others));
+  return who.length ? <p className="alsohere" role="status">{t('Also here')}: {who.map(x => x.name).join(', ')}</p> : null;
+}
+export function Page({ title, sub, back, actions, children, tight, open }) {
   useEffect(() => { if (typeof title === 'string') document.title = `${t(title)} · ${document.documentElement.dataset.name || 'CRM'}`; }, [title]);
-  return <div className={`page ${tight ? 'tight' : ''}`}><header className="ph">{back && <Link className="back" to={back} aria-label={t('Back')}><ChevronLeft size={20} /></Link>}<div className="pt"><h1>{typeof title === 'string' ? t(title) : title}</h1>{sub && <div className="sub">{sub}</div>}</div><div className="acts">{actions}</div></header>{children}</div>;
+  return <div className={`page ${tight ? 'tight' : ''}`}><header className="ph">{back && <Link className="back" to={back} aria-label={t('Back')}><ChevronLeft size={20} /></Link>}<div className="pt"><h1>{typeof title === 'string' ? t(title) : title}</h1>{open && <AlsoHere {...open} />}{sub && <div className="sub">{sub}</div>}</div><div className="acts">{actions}</div></header>{children}</div>;
 }
 export const KV = ({ items }) => <dl className="kv">{items.filter(i => i && i[1] !== undefined && i[1] !== null && i[1] !== '' && i[1] !== false).map(([k, v], i) => <div key={i}><dt>{t(k)}</dt><dd>{v}</dd></div>)}</dl>;
 export const Kpi = ({ label, value, sub, to, tone }) => { const b = <><span className="l">{t(label)}</span><b className={tone || ''}>{value}</b>{sub && <small>{sub}</small>}</>; return to ? <Link className="kpi" to={to}>{b}</Link> : <div className="kpi">{b}</div>; };
