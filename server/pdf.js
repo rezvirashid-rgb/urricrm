@@ -251,12 +251,12 @@ const R = {
     p.table(['#', 'Room', 'Guests', 'Booking', 'Room no.'], out, [0.5, 1.2, 4, 1.8, 1]);
     return p.finish();
   },
-  async manifest(id) {
+  async manifest(id, { identity = true } = {}) {
     const d = must(get('departures', id), 'Departure'), p = new Pdf('voucher', { title: d.name });
     await p.header('Passenger Manifest', `${d.name}\n${fmtDate(d.start_date)} to ${fmtDate(d.end_date)}`);
     p.pairs([['Tour leader', get('users', d.leader_id)?.name], ['Guide', get('guides', d.guide_id)?.name], ['Seats', String(d.seats)]]);
     let n = 0;
-    p.table(['#', 'Name', 'Gender', 'Born', 'Passport', 'Expiry', 'Meal', 'Booking'], rows('departure_seats', "WHERE departure_id=? AND status='booked' ORDER BY id", id).flatMap(s => passengers(s).map(t => [++n, t.name, t.gender, fmtDate(t.dob), t.passport_no, fmtDate(t.passport_expiry), t.meal, get('bookings', s.booking_id)?.ref])), [0.5, 3, 1, 1.6, 1.6, 1.6, 1, 2], [], 8);
+    p.table(['#', 'Name', 'Gender', 'Born', 'Passport', 'Expiry', 'Meal', 'Booking'], rows('departure_seats', "WHERE departure_id=? AND status='booked' ORDER BY id", id).flatMap(s => passengers(s).map(t => [++n, t.name, t.gender, fmtDate(t.dob), identity ? t.passport_no : '', fmtDate(t.passport_expiry), t.meal, get('bookings', s.booking_id)?.ref])), [0.5, 3, 1, 1.6, 1.6, 1.6, 1, 2], [], 8);
     return p.finish();
   },
   async table(_, { title, sub, header, data }) {

@@ -7,6 +7,7 @@ import * as G from '../packs/group.js';
 import * as K from '../packs/trek.js';
 import * as C from '../packs/corporate.js';
 import * as Ev from '../packs/events.js';
+import { seen } from '../privacy.js';
 
 export const r = express.Router();
 const grp = needFeature('group_tools'), pil = needFeature('pilgrim'), see = need('departures'), ed = need('departures', 'edit');
@@ -23,7 +24,7 @@ r.post('/departures/:id/plan/seats', grp, ed, (req, res) => res.json(G.planSeats
 r.put('/departures/:id/plan/people/:key', grp, ed, (req, res) => { G.setPerson(D(req), req.params.key, req.body, req.user); back(req, res); });
 r.post('/departures/:id/plan/stays', grp, ed, (req, res) => { G.saveStay(D(req), req.body, req.user); back(req, res); });
 r.delete('/departures/:id/plan/stays/:stay', grp, ed, (req, res) => { const s = must(get('group_stays', req.params.stay), 'Stay'); if (s.departure_id !== D(req).id) throw notFound('Stay'); remove('group_stays', s.id); audit(req, 'delete', 'departures', s.departure_id, `Stay removed: ${s.hotel}`); back(req, res); });
-r.get('/departures/:id/plan/list/:kind.xlsx', grp, see, (req, res) => { if (req.params.kind === 'pilgrims' && !featureOn('pilgrim')) throw bad('This is not part of your plan'); const f = G.nameList(D(req), req.params.kind, id(req.user), canField(req.user, 'contact')); audit(req, 'export', 'departures', Number(req.params.id), `Name list: ${req.params.kind}`); sendBuffer(res, f.data, f.name); });
+r.get('/departures/:id/plan/list/:kind.xlsx', grp, see, (req, res) => { if (req.params.kind === 'pilgrims' && !featureOn('pilgrim')) throw bad('This is not part of your plan'); const f = G.nameList(D(req), req.params.kind, id(req.user), canField(req.user, 'contact')); if (id(req.user) && ['airline', 'pilgrims'].includes(req.params.kind)) seen(req.user, G.people(D(req)).filter(p => p.passport_no).map(p => p.id), 'exported'); audit(req, 'export', 'departures', Number(req.params.id), `Name list: ${req.params.kind}`); sendBuffer(res, f.data, f.name); });
 r.get('/departures/:id/plan/cards', grp, see, (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.send(G.idCards(D(req))); });
 
 const V = req => { const v = must(get('visa_batches', req.params.batch), 'Batch'); if (v.departure_id !== D(req).id || v.status === 'cancelled') throw notFound('Batch'); return v; }, vis = need('visa', 'edit');

@@ -28,6 +28,7 @@ import { hashPassword, sha256 } from '../crypto.js';
 import { achievement, currentPeriod, periodRange, walletMove } from '../finance.js';
 import { backupDir, baseUrl } from '../tenant.js';
 import { removeAll } from '../passkeys.js';
+import * as Privacy from '../privacy.js';
 
 export const r = express.Router();
 const filters = q => Object.fromEntries(['from', 'to', 'branch_id', 'team_id', 'user_id', 'destination', 'source', 'supplier_id', 'agent_id', 'customer_id', 'status', 'type', 'period_type', 'period', 'date', 'by'].filter(k => q[k]).map(k => [k, q[k]]));
@@ -125,6 +126,7 @@ r.get('/export/:entity', async (req, res) => {
   exportAllowed(req, t, list.length, w);
   const cols = Object.keys(m.cols).filter(k => m.cols[k] !== 'e' && !(m.private || []).includes(k) && !hide.has(k) && !['snapshot', 'custom', 'options'].includes(k));
   const f = await exportTable(req.query.format || 'xlsx', { title: t.replace(/_/g, ' '), columns: [...cols.map(k => ({ key: m.refs[k] ? `_${k}` : k, label: k.replace(/_id$/, '').replace(/_/g, ' ') })), { key: 'created_at', label: 'created' }], rows: list.map(x => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v && typeof v === 'object' ? (Array.isArray(v) && v.every(y => typeof y !== 'object') ? v.join(', ') : JSON.stringify(v)) : v]))) });
+  if (t === 'travellers' && !hide.has('passport_no')) Privacy.seen(req.user, list.filter(x => x.passport_no).map(x => x.id), 'exported');
   audit(req, 'export', t, null, `Exported ${list.length} ${t.replace(/_/g, ' ')}`); sendBuffer(res, Buffer.from(f.data), named(f.name, req.user), f.mime);
 });
 
@@ -163,7 +165,7 @@ r.post('/photos', upload.single('files'), (req, res) => {
 });
 
 // ── Settings ────────────────────────────────────────────────────
-const SECTIONS = ['company', 'numbering', 'leads', 'sales', 'payment', 'selfservice', 'livetrip', 'growth', 'claims', 'packs', 'cancellation_policy', 'terms', 'approvals', 'dropdowns', 'loyalty', 'security', 'chatbot', 'ivr', 'support', 'ai', 'automation', 'website', 'features_off'];
+const SECTIONS = ['company', 'numbering', 'leads', 'sales', 'payment', 'selfservice', 'livetrip', 'growth', 'claims', 'packs', 'privacy', 'cancellation_policy', 'terms', 'approvals', 'dropdowns', 'loyalty', 'security', 'chatbot', 'ivr', 'support', 'ai', 'automation', 'website', 'features_off'];
 r.get('/settings', need('settings'), (req, res) => res.json({ ...Object.fromEntries(SECTIONS.map(k => [k, k === 'leads' && !can(req.user, 'settings', 'edit') ? { ...setting(k), api_key: '' } : setting(k)])), integrations: describeIntegrations(), base_url: baseUrl(), backups: isAdmin(req.user) ? backups() : [] }));
 r.put('/settings/:key', need('settings', 'edit'), (req, res) => {
   const k = req.params.key, v = req.body.value, old = setting(k); if (!SECTIONS.includes(k)) throw bad('Unknown setting'); if (v === null || typeof v !== typeof old || Array.isArray(v) !== Array.isArray(old)) throw bad('Check the values');
@@ -173,6 +175,7 @@ r.put('/settings/:key', need('settings', 'edit'), (req, res) => {
   if (k === 'growth') { const n = (x, a, b, d) => Math.min(b, Math.max(a, Number(x) || d)); v.cart_minutes = n(v.cart_minutes, 15, 1440, 60); v.gift_months = n(v.gift_months, 1, 60, 12); v.credit_months = n(v.credit_months, 1, 60, 12); v.gift_min = n(v.gift_min, 1, 1e9, 1000); if (!(Number(v.gift_max) >= v.gift_min)) throw bad('The highest amount must be above the lowest'); }
   if (k === 'claims') { const n = (x, a, b, d) => Math.min(b, Math.max(a, Number.isFinite(Number(x)) && x !== null && x !== '' ? Number(x) : d)), D = { close_after_days: [0, 365, 7], remind_days: [1, 60, 7], low_score: [1, 3, 2], offer_limit: [0, 1e9, 5000], offer_days: [1, 365, 30], album_days: [1, 730, 60], again_months: [3, 24, 11], passport_months: [1, 24, 8] }; for (const [x, a] of Object.entries(D)) if (x in v) v[x] = n(v[x], ...a); if (v.claim_days) for (const x of Object.keys(v.claim_days)) v.claim_days[x] = n(v.claim_days[x], 1, 730, 30); }
   if (k === 'packs') checkRules(v);
+  if (k === 'privacy') v.passport_keep_months = Math.min(120, Math.max(3, Math.round(Number(v.passport_keep_months)) || 24));
   if (k === 'ai') { if (!isAdmin(req.user)) throw forbidden('Only a Super Admin can change what the AI may do'); v.auto = v.auto === true; v.channels = (Array.isArray(v.channels) ? v.channels : old.channels).filter(x => ['web', 'whatsapp', 'messenger', 'instagram', 'viber'].includes(x)); v.voice = ['off', 'closed', 'always'].includes(v.voice) ? v.voice : 'off'; v.per_chat = Math.min(20, Math.max(1, Number(v.per_chat) || 5)); }
   if (k === 'livetrip') { v.recheck_days = Math.min(14, Math.max(1, Number(v.recheck_days) || 3)); v.sos_repeat = Math.min(60, Math.max(1, Number(v.sos_repeat) || 3)); }
   if (k === 'payment' && v.plans) v.plans = v.plans.map(checkPlan);
@@ -232,9 +235,14 @@ r.post('/workflows/dry-run', need('workflows', 'edit'), (req, res) => {
 r.post('/workflows/:id/test', need('workflows', 'edit'), (req, res) => { const w = must(get('workflows', req.params.id), 'Workflow'), ctx = req.body.booking_id ? { booking_id: fetchVisible(req.user, 'bookings', req.body.booking_id).id } : { query_id: fetchVisible(req.user, 'queries', req.body.query_id).id }, data = workflowContext(ctx); res.json({ conditions: (w.conditions || []).map(c => ({ ...c, pass: test(c, data) })), would_run: (w.conditions || []).every(c => test(c, data)) }); });
 
 // ── Privacy ─────────────────────────────────────────────────────
+// The one screen for privacy: what customers asked for, and passport details kept long enough.
+r.get('/privacy', need('customers', 'delete'), (req, res) => { const mine = id => canSee(req.user, 'customers', id); res.json({ keep_months: Privacy.keepMonths(), requests: Privacy.requests(mine), due: canField(req.user, 'identity') ? Privacy.due(mine) : [] }); });
+const traveller = req => { const p = must(get('travellers', req.params.id), 'Traveller'); fetchVisible(req.user, 'customers', p.customer_id, 'Customer'); return p; };
+r.post('/privacy/passports/:id/delete', need('customers', 'delete'), (req, res) => { if (!canField(req.user, 'identity')) throw forbidden(); const p = traveller(req); Privacy.clearIdentity(p); audit(req, 'delete', 'travellers', p.id, `Passport and ID details of ${p.name} removed after the keeping time`); res.json({ ok: true }); });
+r.get('/privacy/passports/:id/views', need('customers'), (req, res) => { if (!canField(req.user, 'identity')) throw forbidden(); res.json(Privacy.views(traveller(req).id)); });
 r.get('/privacy/:id/export', need('customers', 'export'), (req, res) => {
   const c = fetchVisible(req.user, 'customers', req.params.id, 'Customer'), by = t => rows(t, 'WHERE customer_id=?', c.id), pick = (l, ...k) => l.map(x => Object.fromEntries(k.map(y => [y, x[y]])));
-  audit(req, 'export', 'customers', c.id, `Personal data exported for ${c.name}`); const { owner_id, branch_id, notes, ...me } = c; void [owner_id, branch_id, notes];
+  audit(req, 'export', 'customers', c.id, `Personal data exported for ${c.name}`); Privacy.seen(req.user, by('travellers').filter(x => x.passport_no).map(x => x.id), 'exported'); const { owner_id, branch_id, notes, ...me } = c; void [owner_id, branch_id, notes];
   sendBuffer(res, Buffer.from(JSON.stringify({ exported_at: now(), customer: me, travellers: by('travellers'), queries: pick(by('queries'), 'ref', 'destinations', 'travel_date', 'created_at', 'special_requests'), bookings: pick(by('bookings'), 'ref', 'title', 'start_date', 'end_date', 'grand_total', 'currency', 'status'), payments: pick(by('payments'), 'ref', 'amount', 'currency', 'date', 'mode'), messages: pick(by('messages'), 'channel', 'direction', 'body', 'created_at'), feedback: pick(by('feedback'), 'overall', 'comment', 'submitted_at'), claims: pick(by('claims'), 'ref', 'kind', 'title', 'description', 'amount', 'received', 'currency', 'status', 'created_at'), credits: pick(by('credits'), 'kind', 'amount', 'left', 'currency', 'expires_on', 'to_name', 'message'), unfinished_bookings: pick(rows('carts', 'WHERE mobile=? OR email=?', c.mobile || '-', c.email || '-'), 'name', 'mobile', 'email', 'data', 'created_at'), price_alerts: pick(rows('price_alerts', 'WHERE mobile=? OR email=?', c.mobile || '-', c.email || '-'), 'name', 'mobile', 'email', 'price', 'created_at'), documents: pick(rows('documents', "WHERE entity_type='customers' AND entity_id=?", c.id), 'name', 'category', 'created_at') }, null, 2)), `personal-data-${c.ref || c.id}.json`, 'application/json');
 });
 r.post('/privacy/:id/anonymise', need('customers', 'delete'), (req, res) => {

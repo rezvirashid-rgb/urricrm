@@ -5,6 +5,7 @@ import { SECURE } from './config.js';
 import { FEATURES, featureOf } from '../shared/plans.js';
 import { sensitive } from '../shared/sensitive.js';
 import { ctx, hasAgency, secretKey } from './tenant.js';
+import { noteSeen } from './privacy.js';
 
 export class HttpError extends Error { constructor(status, message, extra) { super(message); this.status = status; this.extra = extra; } }
 export const bad = (msg, extra) => new HttpError(400, msg, extra);
@@ -83,7 +84,7 @@ export function requireStaff(req, res, next) {
   }
   if (!req.headers['x-background'] && (!u.last_seen_at || Date.now() - new Date(u.last_seen_at) > 60000)) run('UPDATE users SET last_seen_at=? WHERE id=?', now(), u.id);
   const json = res.json.bind(res);
-  res.json = body => json(redact(u, body));
+  res.json = body => { const out = redact(u, body); noteSeen(u, out); return json(out); };
   next();
 }
 

@@ -19,6 +19,7 @@ import { supplierStats, vendorScore } from '../reports.js';
 import { timeline, docsOf } from './sales.js';
 import { emergencyFor, passengers } from '../pdf.js';
 import { visaForTraveller, addLine } from '../orders.js';
+import { seen } from '../privacy.js';
 
 export const r = express.Router();
 const bk = req => fetchVisible(req.user, 'bookings', req.params.id, 'Booking');
@@ -105,7 +106,9 @@ r.get('/pdf/:kind/:id', async (req, res) => {
   if (!T) throw bad('Unknown document'); const [table, mod] = T;
   if (!can(u, mod) && !(mod === 'finance' && can(u, 'bookings'))) throw forbidden();
   const rec = fetchVisible(u, table, id); if (kind === 'voucher' && !rec.voucher_issued_at) throw bad('The voucher has not been issued yet');
-  sendBuffer(res, await renderPdf(kind, id), `${String(rec.ref || rec.voucher_no || rec.code || rec.name || kind).replace(/\W+/g, '-')}${['kit', 'rooming', 'manifest'].includes(kind) ? '-' + kind : ''}.pdf`, 'application/pdf', !req.query.download);
+  const identity = canField(u, 'identity');
+  if (kind === 'manifest' && identity) seen(u, rows('departure_seats', "WHERE departure_id=? AND status='booked'", id).flatMap(passengers).filter(p => p.passport_no).map(p => p.id), 'exported');
+  sendBuffer(res, await renderPdf(kind, id, { identity }), `${String(rec.ref || rec.voucher_no || rec.code || rec.name || kind).replace(/\W+/g, '-')}${['kit', 'rooming', 'manifest'].includes(kind) ? '-' + kind : ''}.pdf`, 'application/pdf', !req.query.download);
 });
 
 // ── Departures ──────────────────────────────────────────────────
