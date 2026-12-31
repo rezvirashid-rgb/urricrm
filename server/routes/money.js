@@ -1,4 +1,5 @@
 // Cash and bank accounts: balances, statements, transfers and the daily count.
+import { bookingStory, partyStory, missing, MISSING, views } from '../tripmoney.js';
 import express from 'express';
 import { get, rows, localDate, withLabels } from '../db.js';
 import { need, can, canField, fetchVisible, scopeSql, bad, must, audit } from '../core.js';
@@ -8,6 +9,10 @@ import { renderPdf } from '../pdf.js';
 import { sendBuffer } from '../files.js';
 
 export const r = express.Router();
+// The money story and what is missing from it. Cost and commission lines follow the role's hidden fields.
+r.get('/bookings/:id/money', need('bookings'), (req, res) => { const b = fetchVisible(req.user, 'bookings', req.params.id, 'Booking'); res.json({ story: bookingStory(b, views(req.user)), missing: missing(req.user, { booking_id: b.id }) }); });
+r.get('/money-story/:party/:id', (req, res, next) => { const t = { customer: 'customers', agent: 'agents' }[req.params.party]; if (!t) return next(); need(t)(req, res, () => { fetchVisible(req.user, t, req.params.id, 'Record'); res.json(partyStory(req.user, `${req.params.party}_id`, Number(req.params.id))); }); });
+r.get('/money/missing', need('finance'), (req, res) => res.json({ rows: missing(req.user), kinds: MISSING }));
 // Accounts show what vendors are paid, so they are for people who may see costs.
 const see = [need('finance'), (req, _res, next) => next(canField(req.user, 'cost') ? undefined : bad('Your role does not show costs'))], add = [...see, need('finance', 'create')], edit = [...see, need('finance', 'edit')];
 const acc = (req, id = req.params.id) => fetchVisible(req.user, 'money_accounts', id, 'Account');

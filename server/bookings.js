@@ -451,7 +451,9 @@ export function bookingProfit(b) {
   // What changing rates earned or lost between the sale and the day the money really moved.
   const exchange = round2((val("SELECT COALESCE(SUM(fx_diff),0) FROM payments WHERE booking_id=? AND status='success'", b.id) + val('SELECT COALESCE(SUM(fx_diff),0) FROM supplier_payments WHERE bill_id IN (SELECT id FROM supplier_bills WHERE booking_id=?)', b.id) + val('SELECT COALESCE(SUM(fx_diff),0) FROM vendor_credit_uses WHERE booking_id=?', b.id)) / (b.fx_rate || 1));
   const claims = round2(val('SELECT COALESCE(SUM(kept*fx_rate),0) FROM claims WHERE booking_id=?', b.id) / (b.fx_rate || 1)); // paid to us by an insurer or airline, or our fee
-  const profit = round2(revenue - cost - expenses - commission + exchange + claims);
-  return { revenue, cost, expenses_total: expenses, commission, exchange, claims, profit, margin_pct: revenue ? round2(profit / revenue * 100) : 0 };
+  // Refunds an airline owes on tickets of services that stayed on the trip.
+  const airline = round2(val(`SELECT COALESCE(SUM((c.amount-COALESCE(c.lost,0))*c.fx_rate),0) FROM vendor_credits c WHERE c.bill_id IS NULL AND c.id IN (SELECT t.credit_id FROM tickets t LEFT JOIN booking_services s ON s.id=t.service_id WHERE t.booking_id=? AND (s.id IS NULL OR s.status<>'cancelled'))`, b.id) / (b.fx_rate || 1));
+  const profit = round2(revenue - cost + airline - expenses - commission + exchange + claims);
+  return { revenue, cost: round2(cost - airline), expenses_total: expenses, commission, exchange, claims, profit, margin_pct: revenue ? round2(profit / revenue * 100) : 0 };
 }
 hook('checklist_items', { beforeUpdate(d, old, req) { if (d.done && !old.done) { d.done_by = req.user.id; d.done_at = now(); } return d; } });

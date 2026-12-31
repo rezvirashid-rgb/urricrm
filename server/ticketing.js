@@ -15,7 +15,7 @@ export function watchTickets(once) {
     notify([owner, ...usersWithRole('Operations')], 'booking', late ? 'A held ticket is past its time limit' : 'Issue the ticket before its time limit', `${what(t)} · ${t.time_limit.replace('T', ' ')}`, t.booking_id ? `/bookings/${t.booking_id}` : '/flights');
   }
   // Once a week, from two weeks after the ticket was last touched.
-  for (const t of rows('tickets', 'WHERE COALESCE(refund_expected,0) > COALESCE(refund_received,0)')) {
+  for (const t of rows('tickets', 'WHERE COALESCE(refund_expected,0) > COALESCE(refund_received,0) AND credit_id IS NULL')) {
     const days = daysBetween(localDate(t.updated_at), today); if (days < 14 || !once(`ticket-refund:${t.id}:${Math.floor(days / 7)}`)) continue;
     notify(usersWithRole('Finance'), 'booking', 'An airline refund is still owed', `${what(t)} · ${round2(t.refund_expected - (t.refund_received || 0))} ${t.currency || ''}`, t.booking_id ? `/bookings/${t.booking_id}` : '/flights');
   }

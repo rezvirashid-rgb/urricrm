@@ -40,6 +40,7 @@ export function recordPayment(d, user) {
     if (d.gateway_id) { const same = row('payments', 'WHERE gateway_id=?', d.gateway_id); if (same) return { ...same, __dup: true }; }
     const pay = insert('payments', { ref: nextNumber('receipt'), direction: 'in', booking_id: b?.id, customer_id: b?.customer_id || d.customer_id, agent_id: b?.agent_id || d.agent_id, amount: given, currency, fx_rate: b?.fx_rate || rateOf(currency), paid_rate: fx.rate, fx_diff: fx.diff, local_amount: fx.local?.amount, local_currency: fx.local?.currency, mode: d.mode, reference: d.reference, gateway: d.gateway, gateway_id: d.gateway_id, status: 'success', date: d.date || localDate(), notes: [d.notes, given !== amount ? `Received ${amount} ${d.currency}` : ''].filter(Boolean).join('. '), reconciled: false, owner_id: b?.owner_id || user?.id, branch_id: b?.branch_id || user?.branch_id, recorded_by: user?.id, payer_name: d.payer_name || payer?.name, payer_id: payer?.id });
     placeNew('payments', pay, { account_id: d.account_id, user });
+    charge(pay, d.mode, user);
     if (b) {
       let left = given;
       for (const s of rows('payment_schedules', "WHERE booking_id=? AND status IN ('pending','partial') ORDER BY due_date, id", b.id)) {
@@ -65,6 +66,14 @@ export function recordPayment(d, user) {
   notify([b?.owner_id, ...usersWithRole('Finance')].filter(i => i !== user?.id), 'payment', `Payment received: ${given} ${currency}`, b ? `${b.ref} · ${b.title}` : '', b ? `/bookings/${b.id}` : '/finance');
   emit('payment.received', { payment_id: p.id, booking_id: b?.id, query_id: b?.query_id, customer_id: p.customer_id, extra: { amount: `${currency} ${given.toLocaleString('en-US')}`, receipt_ref: p.ref } });
   return p;
+}
+// What the gateway or card machine keeps of a payment, from the rates in Settings. Recorded once, as an
+// expense of the trip taken from the same account, and it can be corrected like any expense.
+function charge(pay, mode, user) {
+  const c = (setting('payment').charges || []).find(x => x.mode === mode), fee = c ? round2(pay.amount * (Number(c.pct) || 0) / 100 + (Number(c.fixed) || 0)) : 0;
+  if (!(fee > 0) || fee >= pay.amount) return;
+  const e = insert('expenses', { booking_id: pay.booking_id, branch_id: pay.branch_id, category: 'Payment charges', description: `${mode} charge on ${pay.ref}`, amount: fee, currency: pay.currency, fx_rate: pay.paid_rate || pay.fx_rate, date: pay.date, mode, recorded_by: user?.id, payment_id: pay.id });
+  placeNew('expenses', e, { account_id: val("SELECT account_id FROM money_moves WHERE source_type='payments' AND source_id=?", pay.id) || undefined });
 }
 function earnLoyalty(b, amount) {
   const l = setting('loyalty');

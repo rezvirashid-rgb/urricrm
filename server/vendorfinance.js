@@ -76,6 +76,16 @@ export function addCredit(d, user) {
   const b = d.booking_id && must(get('bookings', d.booking_id), 'Booking'), c = insert('vendor_credits', { ref: nextNumber('vendor_credit'), supplier_id: s.id, booking_id: b?.id, amount, used: 0, lost: 0, currency, fx_rate: rateOf(currency), reason: str(d.reason, 300), status: 'open', due_date: d.due_date || addDays(localDate(), 14), created_by: user?.id });
   audit({ user }, 'create', 'vendor_credits', c.id, `${s.name} owes us ${amount} ${currency}: ${c.reason}`); return creditView(c);
 }
+// An airline refund expected on a ticket is money the vendor owes us, so it can be received into an account
+// and counted in the trip's profit. A cancelled service may already have recorded it; then the two are joined.
+export function ticketRefund(t, user) {
+  const left = round2((t.refund_expected || 0) - (t.refund_received || 0));
+  if (t.credit_id) { const c = get('vendor_credits', t.credit_id); if (c?.status === 'open' && !c.used && !c.lost && left > 0 && c.amount !== left && !c.bill_id) update('vendor_credits', c.id, { amount: left }); return; }
+  if (!(left > 0) || !t.supplier_id) return;
+  const same = t.service_id && row('vendor_credits', "WHERE status='open' AND bill_id IN (SELECT id FROM supplier_bills WHERE service_id=?)", t.service_id);
+  const c = same || addCredit({ supplier_id: t.supplier_id, booking_id: t.booking_id, amount: left, currency: t.currency, reason: `Airline refund: ${[t.carrier, t.number, t.pnr && `PNR ${t.pnr}`].filter(Boolean).join(' ') || `ticket ${t.id}`}` }, user);
+  update('tickets', t.id, { credit_id: c.id });
+}
 // `kind`: received (they paid us), bill (taken off the next bill), written_off (it will not come).
 export function useCredit(id, d, user) {
   const out = tx(() => {
@@ -89,6 +99,7 @@ export function useCredit(id, d, user) {
       paySupplier(b.id, { amount, mode: 'Vendor credit', reference: c.ref, date, rate: c.fx_rate, credit_id: c.id }, user); insert('vendor_credit_uses', { ...u, bill_id: b.id });
     } else if (d.kind === 'written_off') { if (!str(d.notes)) throw bad('Write why the money will not come'); insert('vendor_credit_uses', u); } else throw bad('Choose what happened');
     const used = round2((c.used || 0) + (d.kind === 'written_off' ? 0 : amount)), lost = round2((c.lost || 0) + (d.kind === 'written_off' ? amount : 0)), closed = used + lost + 0.01 >= c.amount;
+    if (d.kind !== 'written_off') for (const t of rows('tickets', 'WHERE credit_id=?', c.id)) update('tickets', t.id, { refund_received: round2((t.refund_received || 0) + amount) });
     update('vendor_credits', c.id, { used, lost, status: closed ? 'closed' : 'open', closed_at: closed ? now() : null });
     if (closed && c.booking_id) run("UPDATE tasks SET status='done', completed_at=? WHERE booking_id=? AND status='open' AND notes LIKE ?", now(), c.booking_id, `%Credit ${c.ref}.%`);
     audit({ user }, 'payment', 'vendor_credits', c.id, `${c.ref}: ${amount} ${c.currency} ${{ received: 'received', bill: 'taken off a bill', written_off: 'written off' }[d.kind]}`); return get('vendor_credits', c.id);

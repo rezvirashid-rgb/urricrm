@@ -1,4 +1,5 @@
 // Rules for records that go through the generic endpoints and are not covered by a business module.
+import { ticketRefund } from './vendorfinance.js';
 import { get, insert, update, row, rows, val, run, now, setting, localDate, addDays, nextNumber, minutesFromNow } from './db.js';
 import { hook } from './crud.js';
 import { activity, audit, notify, bad, forbidden, isAdmin, can, endAllSessions, usersWithRole, canSee, withinLimit, mayReadBox } from './core.js';
@@ -96,8 +97,9 @@ hook('visa_applications', {
 });
 hook('tickets', {
   beforeCreate(d) { const s = d.service_id && get('booking_services', d.service_id); if (d.service_id && s?.booking_id !== Number(d.booking_id)) throw bad('This service belongs to another booking'); return { status: 'issued', kind: 'flight', currency: setting('company').base_currency, passengers: [], ...d, supplier_id: d.supplier_id || s?.supplier_id }; },
-  afterCreate(t, req) { ticketAdded(t, req.user); if (t.booking_id) activity('ticket', `Ticket added: ${t.carrier || ''} ${t.number || ''} ${t.from_place || ''} → ${t.to_place || ''}`, { booking_id: t.booking_id }, { user_id: req.user.id, body: t.pnr ? `PNR ${t.pnr}` : '' }); },
+  afterCreate(t, req) { ticketAdded(t, req.user); ticketRefund(t, req.user); if (t.booking_id) activity('ticket', `Ticket added: ${t.carrier || ''} ${t.number || ''} ${t.from_place || ''} → ${t.to_place || ''}`, { booking_id: t.booking_id }, { user_id: req.user.id, body: t.pnr ? `PNR ${t.pnr}` : '' }); },
   afterUpdate(t, old, req) {
+    if (t.refund_expected !== old.refund_expected || t.supplier_id !== old.supplier_id) ticketRefund(t, req.user);
     const at = s => (s ? String(s).replace('T', ' ').slice(0, 16) : '');
     if (t.booking_id && (t.departs_at !== old.departs_at || t.arrives_at !== old.arrives_at)) {
       const b = get('bookings', t.booking_id), txt = `${t.carrier || ''} ${t.number || ''} ${t.from_place || ''} → ${t.to_place || ''}: departs ${at(t.departs_at)} (was ${at(old.departs_at)}), arrives ${at(t.arrives_at)}`.trim();

@@ -1,4 +1,5 @@
 import { CompanyAccount } from './company.jsx';
+import { PartyStory } from './story.jsx';
 import { CompanyTravel } from './corporate.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -138,6 +139,7 @@ export function Customer() {
       {tab === 'timeline' && <Card><Timeline items={d.timeline} entity="customers" id={c.id} reload={s.reload} /></Card>}
       {tab === 'travellers' && <Records key={c.id} e="travellers" filter={{ customer_id: c.id }} onChange={s.reload} title="Travellers and family" noSearch tools={me.can('customers', 'edit') && (changed => <Btn sm onClick={() => readPassport(c.id).then(r => { if (r) { changed(); s.reload(); } })}>Read passport</Btn>)} />}
       {tab === 'trips' && <><Card title="Bookings" flush><Table rows={d.bookings} empty="No bookings yet" link={r => `/bookings/${r.id}`} cols={[['ref', 'Booking'], ['title', 'Trip'], ['start_date', 'Dates', r => range(r.start_date, r.end_date)], ['status', 'Status', r => <Badge v={r.status} />], ['grand_total', 'Total', r => money(r.grand_total, r.currency), { num: 1 }]]} /></Card><Card title="Queries" flush><Table rows={d.queries} link={r => `/queries/${r.id}`} cols={[['ref', 'Query'], ['destinations', 'Destinations', r => list(r.destinations)], ['_stage_id', 'Stage'], ['_assigned_to', 'Consultant'], ['created_at', 'Received', r => date(r.created_at)]]} /></Card><Card title="Quotations" flush><Table rows={d.quotes} empty="No quotations yet" link={r => `/quotes/${r.id}`} cols={[['ref', 'Quotation'], ['title', 'Trip'], ['status', 'Status', r => <Badge v={r.status} />], ['grand_total', 'Total', r => money(r.grand_total, r.currency), { num: 1 }]]} /></Card></>}
+      {tab === 'payments' && <PartyStory party="customer" id={c.id} />}
       {tab === 'payments' && <Card flush><Table rows={d.payments} empty="No payments yet" cols={[['date', 'Date', r => date(r.date)], ['ref', 'Receipt', r => <a href={`/api/pdf/receipt/${r.id}`} target="_blank" rel="noreferrer">{r.ref}</a>], ['mode', 'Method'], ['reference', 'Reference'], ['amount', 'Amount', r => money(r.direction === 'out' ? -r.amount : r.amount, r.currency), { num: 1 }]]} /></Card>}
       {tab === 'account' && c.type === 'corporate' && <CompanyAccount id={c.id} />}
       {tab === 'travel' && c.type === 'corporate' && <CompanyTravel id={c.id} year={year} setYear={setYear} />}

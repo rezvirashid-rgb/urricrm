@@ -1,4 +1,5 @@
 // Is the system in order: background work, failed sends, the money records, disk and backups.
+import { bookingStory } from './tripmoney.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { get, update, rows, all, now, setting, setSetting, localDate, daysBetween, minutesFromNow, round2 } from './db.js';
@@ -24,6 +25,8 @@ export function moneyCheck() {
   for (const b of all("SELECT b.id, b.ref, b.paid_total, COALESCE(b.refunded_total,0) back, COALESCE((SELECT SUM(amount) FROM payments p WHERE p.booking_id=b.id AND p.direction='in' AND p.status='success'),0) got FROM bookings b WHERE b.status<>'cancelled'")) {
     if (Math.abs(round2(b.got - b.back) - round2(b.paid_total || 0)) > 0.01) issues.push({ kind: 'booking', text: `${b.ref} shows ${round2(b.paid_total || 0)} paid, the payments add up to ${round2(b.got - b.back)}`, link: `/bookings/${b.id}` });
   }
+  // The money story of each booking must end on the same figure as its balance.
+  for (const b of rows('bookings', 'ORDER BY id DESC LIMIT 2000')) { const s = bookingStory(b, {}), due = round2((b.status === 'cancelled' ? b.cancellation_charge || 0 : b.grand_total || 0) - (b.paid_total || 0)); if (Math.abs(s.balance - due) > 0.01) issues.push({ kind: 'story', text: `${b.ref}: the money story ends at ${s.balance}, the booking says ${due}`, link: `/bookings/${b.id}` }); }
   for (const x of wanted()) issues.push({ kind: 'account', text: x, link: '/finance?tab=accounts' });
   return issues.slice(0, 100);
 }
