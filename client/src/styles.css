@@ -164,3 +164,4 @@ td .btn+.btn{margin-left:6px}
 .flow h3{margin:0 0 6px;font-size:14px}.flow .step{display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:grab}.flow .step h3{margin:0}.flow .step select{width:auto;flex:1;min-width:140px}.flow .step .acts{flex-wrap:nowrap}
 .testrun{border-top:1px solid var(--line);margin:14px 0;padding-top:10px}.testrun .result{margin-top:10px}.testrun .said{white-space:pre-wrap;color:var(--ink2)}
 .testrun .result li{display:block}
+.subtabs{display:flex;gap:6px;margin:0 0 10px}

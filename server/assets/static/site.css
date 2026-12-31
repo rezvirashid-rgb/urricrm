@@ -87,3 +87,4 @@ dialog{border:0;border-radius:14px;padding:24px;width:min(480px,92vw)}dialog::ba
 .wc-file { background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; color: inherit; }
 .wc-note { margin: 0; padding: 0 12px 8px; color: #b02a2a; font-size: .85rem; }
 .wc-note:empty { display: none; }
+.own-pic{display:block;width:100%;max-width:100%;max-height:520px;object-fit:cover;border-radius:12px}

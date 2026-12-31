@@ -1,6 +1,7 @@
 // Saved views. Each person keeps their own; people who manage settings can share one with everyone.
 import express from 'express';
-import { listViews, saveView, removeView, standard, setStandard, formFor, formAdmin, saveForm, usualForm, formVersion } from '../layouts.js';
+import { listViews, saveView, removeView, standard, setStandard, formFor, formAdmin, saveForm, usualForm, formVersion, webAdmin, saveWeb, usualWeb, webVersion, webPreview } from '../layouts.js';
+import { home, tripPreview } from './public.js';
 
 export const r = express.Router();
 r.get('/views/:entity', (req, res) => res.json(listViews(req.user, req.params.entity)));
@@ -14,4 +15,10 @@ r.get('/forms/:entity', (req, res) => res.json(formAdmin(req.user, req.params.en
 r.put('/forms/:entity', (req, res) => res.json(saveForm(req)));
 r.post('/forms/:entity/publish', (req, res) => res.json(saveForm(req, { publish: true })));
 r.delete('/forms/:entity', (req, res) => { usualForm(req); res.json({ ok: true }); });
+r.get('/web-layout/:page', (req, res) => res.json(webAdmin(req.user, req.params.page)));
+r.put('/web-layout/:page', (req, res) => res.json(saveWeb(req)));
+r.post('/web-layout/:page/publish', (req, res) => res.json(saveWeb(req, { publish: true })));
+r.delete('/web-layout/:page', (req, res) => { usualWeb(req); res.json({ ok: true }); });
+r.get('/web-layout/:page/preview', (req, res) => { const layout = webPreview(req.user, req.params.page); res.set('Cache-Control', 'no-store'); (req.params.page === 'home' ? home : tripPreview)(req, res, layout); });
+r.get('/web-versions/:id', (req, res) => res.json(webVersion(req.user, req.params.id)));
 r.get('/form-versions/:id', (req, res) => res.json(formVersion(req.user, req.params.id)));

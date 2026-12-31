@@ -2,6 +2,7 @@
 import { get, rows, insert, update, remove, meta } from './db.js';
 import { can, isAdmin, bad, forbidden, notFound, audit } from './core.js';
 import { FORMS } from '../shared/fields.js';
+import { WEB_PAGES, arrangeBlocks, storeBlocks } from '../shared/docblocks.js';
 
 const KEY = /^(custom\.)?[a-z_][a-z0-9_]{0,50}$/;
 const obj = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
@@ -115,3 +116,34 @@ export function needed(u, entity, data, old) {
     const v = from?.[k]; if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) throw bad(`${k.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())} is needed`);
   }
 }
+
+// ── Website pages ───────────────────────────────────────────────
+// The order of the parts of the public home page and trip pages. A draft is seen only in the preview.
+const webRows = name => rows('layouts', "WHERE kind='web' AND entity=? ORDER BY version DESC, id DESC", name);
+const webPage = n => { if (!WEB_PAGES.some(p => p[0] === n)) throw notFound('Page'); return n; };
+const webContent = (name, blocks) => ({ blocks: storeBlocks(arrangeBlocks(`web:${name}`, blocks)) });
+export const webLayout = name => webRows(name).find(x => x.status === 'published')?.content || {};
+
+export function webAdmin(u, name) {
+  if (!mayShare(u)) throw forbidden('Only people who manage settings can change the website');
+  const l = webRows(webPage(name));
+  return { published: l.find(x => x.status === 'published') || null, draft: l.find(x => x.status === 'draft') || null, history: l.filter(x => x.status !== 'draft').slice(0, 20).map(x => ({ id: x.id, version: x.version, status: x.status, updated_at: x.updated_at })) };
+}
+export function saveWeb(req, { publish } = {}) {
+  const name = webPage(req.params.page); webAdmin(req.user, name);
+  const content = webContent(name, req.body?.blocks), l = webRows(name), draft = l.find(x => x.status === 'draft');
+  if (!publish) return draft ? update('layouts', draft.id, { content }) : insert('layouts', { kind: 'web', entity: name, status: 'draft', content });
+  for (const x of l.filter(x => x.status === 'published')) update('layouts', x.id, { status: 'old' });
+  if (draft) remove('layouts', draft.id);
+  const x = insert('layouts', { kind: 'web', entity: name, status: 'published', version: Math.max(0, ...l.map(x => x.version || 0)) + 1, content });
+  audit(req, 'update', 'layouts', x.id, `Published version ${x.version} of the website ${name} page`);
+  return x;
+}
+export function usualWeb(req) {
+  const name = webPage(req.params.page); webAdmin(req.user, name);
+  for (const x of webRows(name)) if (x.status === 'draft') remove('layouts', x.id); else if (x.status === 'published') update('layouts', x.id, { status: 'old' });
+  audit(req, 'update', 'layouts', 0, `Went back to the usual website ${name} page`);
+}
+export const webVersion = (u, id) => { if (!mayShare(u)) throw forbidden(); const x = get('layouts', id); if (x?.kind !== 'web') throw notFound('Version'); return x; };
+// what the preview shows: the draft if there is one, else what visitors see
+export const webPreview = (u, name) => { const a = webAdmin(u, name); return { ...(a.draft || a.published)?.content, draft: true }; };
