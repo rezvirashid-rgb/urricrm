@@ -88,3 +88,6 @@ export const wa = (num, text) => `https://wa.me/${String(num || '').replace(/\D/
 export const download = u => { const a = document.createElement('a'); a.href = u; a.download = ''; document.body.append(a); a.click(); a.remove(); };
 export const copy = async s => { try { await navigator.clipboard.writeText(s); toast('Copied'); } catch { window.prompt(t('Copy this'), s); } };
 export { t };
+
+// Click-to-call from anywhere: call({ number, query_id, customer_id, booking_id, name, channel })
+export const call = d => window.dispatchEvent(new CustomEvent('dial', { detail: d }));

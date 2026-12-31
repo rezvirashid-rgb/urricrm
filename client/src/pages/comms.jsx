@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, CheckCheck, Clock, Mail, MessageCircle, MessageSquare, Phone, Plus, Send, X, AlertCircle, AtSign, Globe, MessagesSquare, PhoneCall } from 'lucide-react';
-import { useApi, useMe, api, get, post, put, qs, run, t, money, num, dateTime, dayMonth, time, ago, list, baseCurrency, localDate, copy, toast } from '../lib.jsx';
+import { useApi, useMe, api, get, post, put, qs, run, t, money, num, dateTime, dayMonth, time, ago, list, baseCurrency, localDate, copy, toast, call } from '../lib.jsx';
 import { Btn, Badge, Page, Card, Load, Tabs, useTab, Table, SearchBox, Pick, Menu, ask, confirm, open, Modal, KV, Kpi, Empty, Field, FileBtn, Stage, f } from '../ui.jsx';
 import { Records, E, editRecord } from '../entities.jsx';
 import { RepTable } from '../charts.jsx';
-import { call } from '../phone.jsx';
 import { newQuery, newCustomer, newTask, shareDialog } from './quick.jsx';
 import { FileView, VoiceNote } from './parts.jsx';
 import { CallTable, logCall } from './sales.jsx';

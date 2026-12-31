@@ -62,12 +62,31 @@ for (const size of [[360, 740], [1280, 800]]) {
     await x.context.close(); assert.deepEqual(bad, []);
   });
 }
+const H = { 'X-Requested-With': 'fetch' };
+async function portalSignIn(context, kind) {
+  const post = (path, data) => context.request.post(`${s.url}/api/portal/${kind}${path}`, { headers: H, data });
+  if (kind !== 'customer') return assert.equal((await post('/login', { email: kind === 'agent' ? 'agent@partner.example' : 'shagor@supplier.example', password: PASSWORD })).status(), 200);
+  const identifier = s.one("SELECT c.mobile FROM customers c JOIN bookings b ON b.customer_id=c.id WHERE b.id=1").mobile, code = (await (await post('/otp', { identifier })).json()).test_code;
+  assert.equal((await post('/login', { identifier, code })).status(), 200);
+}
+for (const size of SIZES) {
+  test(`customer, agent and supplier portals at ${size[0]}px`, async () => {
+    const bad = [];
+    for (const [kind, path] of [['customer', '/portal'], ['agent', '/agent'], ['supplier', '/supplier']]) {
+      const x = await open(size, false);
+      await portalSignIn(x.context, kind);
+      try { judge(`${path}@${size[0]}`, await check(x.page, x.errors, { path })); } catch (e) { bad.push(`${path}: ${e.message.split('\n')[0]}`); }
+      await x.context.close();
+    }
+    assert.deepEqual(bad, []);
+  });
+}
 test('the first load of the staff app stays small', async () => {
   const x = await open([360, 740]); let bytes = 0; const seen = [];
   x.page.on('response', r => { if (/\/assets\/.*\.(js|css)$/.test(r.url())) seen.push(r.body().then(b => { bytes += gzipSync(b).length; }).catch(() => {})); });
   await x.page.goto(s.url, { waitUntil: 'networkidle' }); await Promise.all(seen); await x.context.close();
   found.firstLoadKB = Math.round(bytes / 1024);
-  if (!update) assert.ok(found.firstLoadKB <= (base.firstLoadKB || 999) + 5, `first load grew to ${found.firstLoadKB} KB`);
+  assert.ok(found.firstLoadKB <= 150, `first load is ${found.firstLoadKB} KB, the limit is 150`);
 });
 
 test('several records are changed at once, and the change can be undone', async () => {

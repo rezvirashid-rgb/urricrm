@@ -1,4 +1,5 @@
 // Arrange the parts of a printed document and watch the PDF change.
+import './designer.css';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { ArrowUp, ArrowDown, GripVertical, Trash2, Plus, Lock } from 'lucide-react';

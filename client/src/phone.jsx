@@ -7,11 +7,9 @@ import { Btn, Form, Badge, Stage, f } from './ui.jsx';
 // the service desk, and the lists it uses, are fetched only when a case is opened from a call
 const openCase = (...a) => import('./pages/desk.jsx').then(m => m.openCase(...a));
 
-// Click-to-call from anywhere: call({ number, query_id, customer_id, booking_id, name, channel })
-export const call = d => window.dispatchEvent(new CustomEvent('dial', { detail: d }));
 const waitIce = pc => new Promise(r => { if (pc.iceGatheringState === 'complete') return r(); const d = setTimeout(r, 2500); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(d); r(); } }); });
 
-export function Softphone() {
+export function Softphone({ first }) {
   const me = useMe(), [c, set] = useState(null), [sec, setSec] = useState(0), [rec, setRec] = useState(false), pc = useRef(), mic = useRef(), aud = useRef(), mr = useRef(), cur = useRef(); cur.current = c;
   const stopMedia = () => { if (mr.current?.state === 'recording') mr.current.stop(); pc.current?.close(); mic.current?.getTracks().forEach(x => x.stop()); pc.current = mic.current = null; };
   useEffect(() => { if (c?.state !== 'talking') return; const at = Date.now(), i = setInterval(() => setSec(Math.floor((Date.now() - at) / 1000)), 500); return () => clearInterval(i); }, [c?.state, c?.id]);
@@ -62,7 +60,7 @@ export function Softphone() {
     if (c.id) await post(`/calls/${c.id}/transfer`, { user_id: to.id });
     sip.current.refer(`sip:${to.ext}@${line.current.domain}`); release(); set(null);
   }, 'Call passed on');
-  useEvent('dial', async d => {
+  const onDial = async d => {
     if (cur.current && cur.current.state !== 'done') return toast('Finish the current call first', 'bad');
     const ch = d.channel === 'whatsapp' ? 'whatsapp' : 'voice'; set({ ...d, channel: ch, state: 'dialling', dir: 'out' }); setSec(0); setRec(false);
     try {
@@ -71,8 +69,12 @@ export function Softphone() {
       const r = await post('/calls/start', { channel: ch, number: d.number, query_id: d.query_id, customer_id: d.customer_id, booking_id: d.booking_id, sdp }); set(x => x && ({ ...x, id: r.id, number: r.number, state: 'ringing' }));
       if (r.provider === 'phone') dialOwn(r.number, r.id);
     } catch (e) { stopMedia(); set(null); oops(e); }
-  });
-  useEvent('live:incoming_call', d => { who.current = d; if (cur.current && cur.current.state === 'incoming' && me.live.phone) return set({ ...cur.current, ...d }); if (cur.current && cur.current.state !== 'done') return; setSec(0); setRec(false); set({ ...d, state: 'incoming', dir: 'in' }); if (document.hidden && window.Notification?.permission === 'granted') new Notification(`${t('Incoming call')}: ${d.name || d.number}`); });
+  };
+  useEvent('dial', onDial);
+  const onRing = d => { who.current = d; if (cur.current && cur.current.state === 'incoming' && me.live.phone) return set({ ...cur.current, ...d }); if (cur.current && cur.current.state !== 'done') return; setSec(0); setRec(false); set({ ...d, state: 'incoming', dir: 'in' }); if (document.hidden && window.Notification?.permission === 'granted') new Notification(`${t('Incoming call')}: ${d.name || d.number}`); }
+  useEvent('live:incoming_call', onRing);
+  // what woke the phone up happened before it was here
+  useEffect(() => { if (first) (first[0] === 'dial' ? onDial : onRing)(first[1]); }, []);
   useEvent('live:call_answer', async d => { const x = cur.current; if (!x || Number(d.id) !== x.id) return; if (d.sdp && pc.current) await pc.current.setRemoteDescription({ type: 'answer', sdp: d.sdp }).catch(oops); set(y => y && ({ ...y, state: 'talking' })); });
   useEvent('live:call', d => { const x = cur.current; if (!x || Number(d.id) !== x.id || x.state === 'done') return; if (d.status === 'in_progress') { if (x.state === 'incoming' && d.user_id && d.user_id !== me.user.id) set(null); else if (x.state === 'ringing') set({ ...x, state: 'talking' }); return; } if (!d.status || d.status === 'ringing' || (me.live.phone && sip.current)) return; stopMedia(); if (x.state === 'incoming') { toast('Missed call'); set(null); } else set({ ...x, state: 'done' }); });
   if (!c) return me.live.phone && lineOn === false ? <div className="phoneoff" role="status">{t('Phone line not connected')}</div> : null;
@@ -99,4 +101,3 @@ export function Softphone() {
     {c.state === 'done' && <Form fields={[f('outcome', 'Outcome', 'select', { o: 'call_outcomes', full: true }), f('notes', 'Notes', 'area'), f('follow_up_at', 'Call back at', 'datetime', { full: true })]} onSubmit={async v => { if (await run(() => post(`/calls/${c.id}/notes`, v), 'Call notes saved')) set(null); }}><div className="acts full"><Btn kind="primary" type="submit">Save notes</Btn>{me.has('support') && me.can('feedback', 'create') && <Btn onClick={() => openCase(`/support/calls/${c.id}/case`)}>Open a case</Btn>}<Btn onClick={() => { set(null); }}>Skip</Btn></div></Form>}
   </section>;
 }
-export { Stage };

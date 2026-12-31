@@ -15,6 +15,18 @@
   "overflow": false,
   "faults": []
  },
+ "/lists@360": {
+  "overflow": false,
+  "faults": []
+ },
+ "/automation@360": {
+  "overflow": false,
+  "faults": []
+ },
+ "/documents/design/1@360": {
+  "overflow": false,
+  "faults": []
+ },
  "/inbox@360": {
   "overflow": false,
   "faults": []
@@ -80,6 +92,18 @@
   "faults": []
  },
  "/@768": {
+  "overflow": false,
+  "faults": []
+ },
+ "/lists@768": {
+  "overflow": false,
+  "faults": []
+ },
+ "/automation@768": {
+  "overflow": false,
+  "faults": []
+ },
+ "/documents/design/1@768": {
   "overflow": false,
   "faults": []
  },
@@ -151,6 +175,18 @@
   "overflow": false,
   "faults": []
  },
+ "/lists@1280": {
+  "overflow": false,
+  "faults": []
+ },
+ "/automation@1280": {
+  "overflow": false,
+  "faults": []
+ },
+ "/documents/design/1@1280": {
+  "overflow": false,
+  "faults": []
+ },
  "/inbox@1280": {
   "overflow": false,
   "faults": []
@@ -216,6 +252,18 @@
   "faults": []
  },
  "/@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/lists@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/automation@360dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/documents/design/1@360dark": {
   "overflow": false,
   "faults": []
  },
@@ -287,6 +335,18 @@
   "overflow": false,
   "faults": []
  },
+ "/lists@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/automation@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
+ "/documents/design/1@1280dark": {
+  "overflow": false,
+  "faults": []
+ },
  "/inbox@1280dark": {
   "overflow": false,
   "faults": []
@@ -351,5 +411,41 @@
   "overflow": false,
   "faults": []
  },
- "firstLoadKB": 158
+ "/portal@360": {
+  "overflow": false,
+  "faults": []
+ },
+ "/agent@360": {
+  "overflow": false,
+  "faults": []
+ },
+ "/supplier@360": {
+  "overflow": false,
+  "faults": []
+ },
+ "/portal@768": {
+  "overflow": false,
+  "faults": []
+ },
+ "/agent@768": {
+  "overflow": false,
+  "faults": []
+ },
+ "/supplier@768": {
+  "overflow": false,
+  "faults": []
+ },
+ "/portal@1280": {
+  "overflow": false,
+  "faults": []
+ },
+ "/agent@1280": {
+  "overflow": false,
+  "faults": []
+ },
+ "/supplier@1280": {
+  "overflow": false,
+  "faults": []
+ },
+ "firstLoadKB": 148
 }

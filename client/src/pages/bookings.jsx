@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { MoneyStory } from './story.jsx';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Plus, Trash2, Printer, Phone, MessagesSquare } from 'lucide-react';
-import { useApi, useMe, get, post, put, del, qs, run, t, money, exact, num, date, dateTime, dayMonth, range, ago, human, localDate, addDays, daysTo, copy } from '../lib.jsx';
+import { useApi, useMe, get, post, put, del, qs, run, t, money, exact, num, date, dateTime, dayMonth, range, ago, human, localDate, addDays, daysTo, copy, call } from '../lib.jsx';
 import { Reviews, useCode } from './growth.jsx';
 import { Offers, AfterCard, openAccount } from './after.jsx';
 import { Btn, Badge, Person, Page, Card, Load, Tabs, useTab, Table, Pager, SearchBox, Pick, Menu, ask, open, confirm, Modal, KV, Kpi, Empty, Stars, Field, f } from '../ui.jsx';
@@ -18,7 +18,6 @@ import { TrekPlan } from './packs.jsx';
 import { Health, SosList, LiveCard, Recheck, deskActions } from './live.jsx';
 import { useJourney, ReadyCard, PayTools, AsksCard, SignCard, Departing, AskList } from './journey.jsx';
 import { Contact, TaskList, monthDays, shiftMonth, WD } from './sales.jsx';
-import { call } from '../phone.jsx';
 import { tripChat } from './chat.jsx';
 
 const CH = [['whatsapp', 'WhatsApp'], ['email', 'Email'], ['sms', 'SMS']], TYPE = Object.fromEntries(SERVICE_TYPES);

@@ -1,4 +1,5 @@
 // The workflow designer: when, if, wait and do, shown as connected blocks, with a test run before switching on.
+import './flow.css';
 import { useState } from 'react';
 import { Plus, GripVertical, ArrowUp, ArrowDown, Trash2, Play } from 'lucide-react';
 import { useMe, post, put, del, run, t, human } from '../lib.jsx';

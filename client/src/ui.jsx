@@ -165,6 +165,12 @@ export function Pager({ page, total, limit, go }) {
   const n = Math.ceil(total / limit); if (total <= limit) return <div className="pager">{total ? `${num(total)} ${t(total === 1 ? 'record' : 'records')}` : ''}</div>;
   return <div className="pager"><span>{num((page - 1) * limit + 1)}–{num(Math.min(total, page * limit))} {t('of')} {num(total)}</span><Btn sm icon={ChevronLeft} title="Previous page" disabled={page <= 1} onClick={() => go(page - 1)} /><Btn sm icon={ChevronRight} title="Next page" disabled={page >= n} onClick={() => go(page + 1)} /></div>;
 }
+// Full lists grow as you scroll; the button does the same for keyboard and screen readers.
+export function More({ shown, total, load }) {
+  const at = useRef(), go = useRef(); go.current = load;
+  useEffect(() => { if (shown >= total || !at.current) return; const o = new IntersectionObserver(l => { if (l[0].isIntersecting) go.current(); }, { rootMargin: '200px' }); o.observe(at.current); return () => o.disconnect(); }, [shown, total]);
+  return <div className="pager" ref={at}><span role="status">{shown < total ? `${num(shown)} ${t('of')} ${num(total)}` : total ? `${num(total)} ${t(total === 1 ? 'record' : 'records')}` : ''}</span>{shown < total && <Btn sm onClick={load}>Show more</Btn>}</div>;
+}
 export function SearchBox({ value, onChange, placeholder = 'Search' }) {
   const [s, set] = useState(value || ''), first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } const i = setTimeout(() => onChange(s), 250); return () => clearTimeout(i); /* eslint-disable-next-line */ }, [s]);

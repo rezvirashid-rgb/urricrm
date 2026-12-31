@@ -5,10 +5,16 @@ import { Pin, Table2, MessagesSquare, Bell, Menu as MenuIcon, Plus, Search, Layo
 import { Me, api, get, post, put, useApi, useEvent, useLive, useMe, setBase, t, ago, qs, run, localDate, onAskAgain } from './lib.jsx';
 import { setLang } from './i18n.js';
 import { Avatar, Btn, Empty, Loading, Menu, Page, DialogHost, ask, f } from './ui.jsx';
-import { Softphone } from './phone.jsx';
 import { Login, ChangePassword, Setup2fa, ResetPage } from './pages/auth.jsx';
-import { PlanBar, Closed } from './pages/plan.jsx';
+import { PlanBar, Closed } from './pages/planbar.jsx';
 
+// The browser phone is fetched when there is a phone line, or at the first call.
+const Softphone = lazy(() => import('./phone.jsx').then(m => ({ default: m.Softphone })));
+function PhoneWhenNeeded() {
+  const me = useMe(), [first, set] = useState(null), wake = k => d => set(x => x || [k, d]);
+  useEvent('dial', wake('dial')); useEvent('live:incoming_call', wake('ring'));
+  return first || (me.live.phone && me.can('communication')) ? <Suspense fallback={null}><Softphone first={first} /></Suspense> : null;
+}
 const Help = lazy(() => import('./pages/help.jsx')), Service = lazy(() => import('./pages/service.jsx').then(m => ({ default: m.Service })));
 const L = (f, n = 'default') => lazy(() => f().then(m => ({ default: m[n] })));
 const S = () => import('./pages/sales.jsx'), P = () => import('./pages/product.jsx'), I = () => import('./pages/inventory.jsx'), B = () => import('./pages/bookings.jsx'), F = () => import('./pages/finance.jsx'), M = () => import('./pages/money.jsx'), C = () => import('./pages/comms.jsx'), T = () => import('./pages/team.jsx'), A = () => import('./pages/admin.jsx');
@@ -73,7 +79,7 @@ function Shell() {
       <PlanBar /><main className="content" ref={main}><Guard at={loc.pathname}><Suspense fallback={<Loading />}><Routes><Route index element={<Dashboard />} /><Route path="help" element={<Help />} />{R.filter(Boolean).map(([p, m, el]) => <Route key={p} path={p} element={need(m, el)} />)}<Route path="tracking" element={<Tracking />} /><Route path="lists" element={<Lists me={me} />} /><Route path="profile" element={<Profile />} /><Route path="plan" element={me.admin ? <Plan /> : <Page title="No access"><Empty>Only an administrator can open this.</Empty></Page>} /><Route path="*" element={<Page title="Page not found"><Empty action={<Btn to="/">Go to the dashboard</Btn>}>This address does not exist.</Empty></Page>} /></Routes></Suspense></Guard></main>
       <BottomBar unread={un.messages} more={() => setOpen(true)} />
     </div>
-    <Softphone />
+    <PhoneWhenNeeded />
   </div>;
 }
 

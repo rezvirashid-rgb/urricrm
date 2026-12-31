@@ -4,12 +4,11 @@ import { CompanyTravel } from './corporate.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Phone, MessageCircle, Mail, Upload, Download, Plus, ChevronLeft, ChevronRight, Clock, Pencil } from 'lucide-react';
-import { useApi, useMe, get, post, put, del, qs, run, t, money, num, date, dateTime, dayMonth, range, ago, human, list, daysTo, localDate, addDays, time, duration, copy, moved } from '../lib.jsx';
+import { useApi, useMe, get, post, put, del, qs, run, t, money, num, date, dateTime, dayMonth, range, ago, human, list, daysTo, localDate, addDays, time, duration, copy, moved, call } from '../lib.jsx';
 import { Btn, Badge, Stage, Person, Page, Card, Load, Tabs, useTab, Table, Pager, SearchBox, Pick, Menu, ask, open, confirm, Modal, KV, Kpi, Empty, f, Form } from '../ui.jsx';
 import { Records, editRecord, E } from '../entities.jsx';
 import { newQuery, newTask, doneTask, newCustomer, compose, queryFields, customerFields, packCustom, unpackCustom, shareDialog } from './quick.jsx';
 import { Timeline, Docs, importFile, FileView } from './parts.jsx';
-import { call } from '../phone.jsx';
 import { score } from './desk.jsx';
 import { readMrz } from '../../../shared/mrz.js';
 

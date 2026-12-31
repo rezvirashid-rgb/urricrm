@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react';
 import { MyMoney } from './story.jsx';
 import { Link, useSearchParams } from 'react-router-dom';
 import { GripVertical, X, Phone, Circle, CircleCheck } from 'lucide-react';
-import { useApi, useMe, qs, post, put, run, t, money, short, num, date, dayMonth, ago, range, dateTime, human, daysTo } from '../lib.jsx';
+import { useApi, useMe, qs, post, put, run, t, money, short, num, date, dayMonth, ago, range, dateTime, human, daysTo, call } from '../lib.jsx';
 import { Btn, Card, Page, Load, Kpi, Badge, Empty, Pick, Bar, Table, Field, f, Stage, ask } from '../ui.jsx';
 import { Trend, Bars } from '../charts.jsx';
-import { newQuery, newTask, doneTask } from './quick.jsx';
-import { call } from '../phone.jsx';
+// the forms are fetched when one is opened, so the dashboard shows sooner
+const quick = n => (...a) => import('./quick.jsx').then(m => m[n](...a)), newQuery = quick('newQuery'), newTask = quick('newTask'), doneTask = quick('doneTask');
 
 const delta = (a, b) => (b ? `${a >= b ? '▲' : '▼'} ${Math.abs(Math.round(((a - b) / b) * 100))}% ${t('on the period before')}` : '');
 const Trips = ({ l, none }) => (l?.length ? <ul className="simple">{l.map(b => <li key={b.id}><div><Link to={`/bookings/${b.id}`}>{b.customer}</Link><small>{b.title} · {b.pax} {t('travellers')}</small></div><span>{range(b.start_date, b.end_date)}</span><Badge v={b.supplier_status} /></li>)}</ul> : <Empty>{none}</Empty>);
