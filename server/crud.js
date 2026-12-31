@@ -4,6 +4,7 @@ import express from 'express';
 import { all, one, get, insert, update, remove, meta, decodeRow, withLabels, tx, nextNumber } from './db.js';
 import { can, isAdmin, scopeSql, canSee, audit, diff, bad, forbidden, notFound, HttpError, restoreHidden, hiddenKeys, withinLimit } from './core.js';
 import { ownFields } from './ownfields.js';
+import { needed } from './layouts.js';
 
 export const hooks = {};
 export const hook = (table, h) => { hooks[table] = { ...(hooks[table] || {}), ...h }; };
@@ -121,6 +122,7 @@ crud.post('/:entity', async (req, res) => {
   const m = tableOf(req);
   if (m.readOnly || m.noCreate) throw forbidden('This record is created by the system');
   if (!can(req.user, m.module, 'create') && !hooks[m.name]?.allowCreate?.(req)) throw forbidden();
+  needed(req.user, m.name, req.body || {}, null);
   res.status(201).json(withLabels(m.name, publicRow(m.name, await createRecord(m, req.body, req))));
 });
 
@@ -150,6 +152,7 @@ crud.put('/:entity/:id', async (req, res) => {
   if (m.readOnly) throw forbidden('This record is read-only');
   if (!can(req.user, m.module, 'edit')) throw forbidden();
   if (!canSee(req.user, m.name, req.params.id)) throw notFound();
+  needed(req.user, m.name, req.body || {}, get(m.name, req.params.id));
   res.json(withLabels(m.name, publicRow(m.name, await updateRecord(m, req.params.id, req.body, req))));
 });
 

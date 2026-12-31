@@ -1,6 +1,7 @@
 // One description per simple list. <Records e="…"/> turns it into a searchable table with forms, filters and export.
+import { laidOut } from './forms.js';
 import { useView, allColumns, chosen } from './views.jsx';
-import { FIELD_ENTITIES, FIELD_TYPES, LINKABLE } from 'shared/fields.js';
+import { FIELD_ENTITIES, FIELD_TYPES, FORMS, LINKABLE } from 'shared/fields.js';
 import { customFields, packCustom, unpackCustom } from './pages/quick.jsx';
 import { useEffect, useState, lazy, Suspense } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -86,6 +87,7 @@ export async function editRecord(e, value, { fields, title, fixed = {}, wide } =
   // the agency's own fields are added to every form of a record that can have them
   const own = FIELD_ENTITIES.some(x => x[0] === e) ? customFields(await get('/auth/me'), e) : [];
   if (own.length) { fields = [...(fields || d.fields), f('_own', 'More details', 'head'), ...own]; value = unpackCustom(value); }
+  if (FORMS.includes(e)) fields = await laidOut(e, fields || d.fields);
   return ask({ title: title || `${id ? t('Edit') : t('New')} ${t(d.one || e)}`, wide: wide ?? d.wide, fields: fields || d.fields, value: id ? value : { ...(d.blank || {}), ...fixed, ...(value || {}) }, submit: v => { const b = Object.fromEntries(Object.entries(own.length ? packCustom(v) : v).filter(([k]) => !k.startsWith('_') && !['id', 'created_at', 'updated_at'].includes(k))); return id ? put(`/r/${e}/${id}`, { ...b, _was: Object.fromEntries(Object.keys(b).filter(k => k in value && k !== 'custom').map(k => [k, value[k]])) }) : post(`/r/${e}`, { ...fixed, ...b }); } });
 }
 export async function removeRecord(e, r) { if (await confirm('Delete this record?', 'This cannot be undone.', 'Delete', true)) return run(() => del(`/r/${e}/${r.id}`), 'Deleted'); }

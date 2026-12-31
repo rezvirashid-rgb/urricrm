@@ -3,6 +3,8 @@
 
 export const FIELD_ENTITIES = [['queries', 'Queries'], ['customers', 'Customers'], ['bookings', 'Bookings'], ['quotes', 'Quotations'], ['travellers', 'Travellers'], ['suppliers', 'Vendors'], ['agents', 'B2B agents'], ['tasks', 'Tasks'], ['tickets', 'Tickets'], ['visa_applications', 'Visa applications']];
 export const FIELD_TYPES = [['text', 'Text'], ['area', 'Long text'], ['number', 'Number'], ['money', 'Money'], ['date', 'Date'], ['select', 'Choice'], ['tags', 'Several choices'], ['bool', 'Yes or no'], ['tel', 'Phone'], ['email', 'Email'], ['url', 'Web link'], ['ref', 'Linked record'], ['calc', 'Calculated']];
+// Records whose form can be rearranged.
+export const FORMS = ['queries', 'customers', 'travellers', 'suppliers', 'agents', 'tasks', 'tickets', 'visa_applications'];
 export const LINKABLE = [['customers', 'Customer'], ['suppliers', 'Vendor'], ['agents', 'B2B agent'], ['hotels', 'Hotel'], ['users', 'Staff member'], ['bookings', 'Booking']];
 
 // Numbers, field names, + - * /, brackets, min, max, round, abs. Anything else is refused.

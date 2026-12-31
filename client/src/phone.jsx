@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom';
 import { Phone, PhoneOff, Mic, MicOff, Pause, Play, Circle } from 'lucide-react';
 import { get, post, run, useEvent, useMe, t, duration, toast, oops } from './lib.jsx';
 import { Btn, Form, Badge, Stage, f } from './ui.jsx';
-import { openCase } from './pages/desk.jsx';
+// the service desk, and the lists it uses, are fetched only when a case is opened from a call
+const openCase = (...a) => import('./pages/desk.jsx').then(m => m.openCase(...a));
 
 // Click-to-call from anywhere: call({ number, query_id, customer_id, booking_id, name, channel })
 export const call = d => window.dispatchEvent(new CustomEvent('dial', { detail: d }));

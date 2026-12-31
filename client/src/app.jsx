@@ -8,7 +8,6 @@ import { Avatar, Btn, Empty, Loading, Menu, Page, DialogHost, ask } from './ui.j
 import { Softphone } from './phone.jsx';
 import { Login, ChangePassword, Setup2fa, ResetPage } from './pages/auth.jsx';
 import { PlanBar, Closed } from './pages/plan.jsx';
-import { newQuery, newTask, newCustomer, newPayment } from './pages/quick.jsx';
 
 const Help = lazy(() => import('./pages/help.jsx')), Service = lazy(() => import('./pages/service.jsx').then(m => ({ default: m.Service })));
 const L = (f, n = 'default') => lazy(() => f().then(m => ({ default: m[n] })));
@@ -90,7 +89,9 @@ function GlobalSearch() {
   const go = x => { setQ(''); setR(null); inp.current.blur(); if (x.run) x.run(); else nav(x.link); };
   return <div className="gsearch" ref={box} role="search"><label className="searchbox"><Search size={16} aria-hidden /><input ref={inp} type="search" value={q} aria-label={t('Search everything')} placeholder={t('Search everything')} onFocus={() => { if (!r) setR(local(q)); }} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Tab') setR(null); if (e.key === 'ArrowDown') { e.preventDefault(); setI(Math.min(i + 1, (r?.length || 1) - 1)); } if (e.key === 'ArrowUp') { e.preventDefault(); setI(Math.max(0, i - 1)); } if (e.key === 'Enter' && r?.[i]) go(r[i]); if (e.key === 'Escape') setR(null); }} /></label>{r && <div className="pop">{!r.length && q.trim().length > 1 && <Empty>No match</Empty>}{r.map((x, k) => <div key={k}>{x.group !== r[k - 1]?.group && <h3>{t(x.group)}</h3>}<a href={x.link || '#'} className={k === i ? 'on' : ''} onClick={e => { e.preventDefault(); go(x); }}>{x.title}<small>{x.sub}</small></a></div>)}</div>}</div>;
 }
-const actions = (me, nav) => { const c = m => me.can(m, 'create'); return [c('bookings') && ['Sale: visa, hotel, ticket and more', () => nav('/sale')], c('queries') && ['Query', () => newQuery().then(r => r?.id && nav(`/queries/${r.id}`))], c('tasks') && ['Task', () => newTask()], c('customers') && ['Customer', () => newCustomer().then(r => r?.id && nav(`/customers/${r.id}`))], c('itineraries') && ['Itinerary', () => nav('/itineraries?new=1')], c('bookings') && ['Booking from a package', () => nav('/bookings?new=1')], c('finance') && ['Payment received', () => newPayment()]].filter(Boolean); };
+// The forms are fetched when one is first used, so they are not part of the first download.
+const quick = (name, ...a) => import('./pages/quick.jsx').then(m => m[name](...a));
+const actions = (me, nav) => { const c = m => me.can(m, 'create'); return [c('bookings') && ['Sale: visa, hotel, ticket and more', () => nav('/sale')], c('queries') && ['Query', () => quick('newQuery').then(r => r?.id && nav(`/queries/${r.id}`))], c('tasks') && ['Task', () => quick('newTask')], c('customers') && ['Customer', () => quick('newCustomer').then(r => r?.id && nav(`/customers/${r.id}`))], c('itineraries') && ['Itinerary', () => nav('/itineraries?new=1')], c('bookings') && ['Booking from a package', () => nav('/bookings?new=1')], c('finance') && ['Payment received', () => quick('newPayment')]].filter(Boolean); };
 function QuickAdd({ label }) {
   const me = useMe(), nav = useNavigate();
   return <Menu icon={Plus} label={label || 'Add'} items={actions(me, nav)} />;

@@ -1,6 +1,6 @@
 // Saved views. Each person keeps their own; people who manage settings can share one with everyone.
 import express from 'express';
-import { listViews, saveView, removeView, standard, setStandard } from '../layouts.js';
+import { listViews, saveView, removeView, standard, setStandard, formFor, formAdmin, saveForm, usualForm, formVersion } from '../layouts.js';
 
 export const r = express.Router();
 r.get('/views/:entity', (req, res) => res.json(listViews(req.user, req.params.entity)));
@@ -9,3 +9,9 @@ r.put('/views/:id', (req, res) => res.json(saveView(req, req.params.id)));
 r.delete('/views/:id', (req, res) => { removeView(req); res.json({ ok: true }); });
 r.get('/dashboard-layout', (req, res) => res.json(standard(req.user)));
 r.put('/dashboard-layout/:role', (req, res) => { setStandard(req); res.json({ ok: true }); });
+r.get('/forms/:entity/mine', (req, res) => res.json({ content: formFor(req.user, req.params.entity) }));
+r.get('/forms/:entity', (req, res) => res.json(formAdmin(req.user, req.params.entity, req.query.role)));
+r.put('/forms/:entity', (req, res) => res.json(saveForm(req)));
+r.post('/forms/:entity/publish', (req, res) => res.json(saveForm(req, { publish: true })));
+r.delete('/forms/:entity', (req, res) => { usualForm(req); res.json({ ok: true }); });
+r.get('/form-versions/:id', (req, res) => res.json(formVersion(req.user, req.params.id)));
