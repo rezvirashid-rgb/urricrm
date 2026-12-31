@@ -41,3 +41,8 @@ test('a standard dashboard for a role is set only by people who manage settings,
   await boss.put(`/dashboard-layout/${role}`, { items: [] });
   assert.equal((await c.get('/dashboard-layout')).items, null);
 });
+
+test('a person pins pages, and only page addresses are kept', async () => {
+  await c.put('/auth/profile', { pins: ['/finance', '/customers', '/finance', 'javascript:x', '//elsewhere.example', 7] });
+  assert.deepEqual((await c.get('/auth/me')).user.pins, ['/finance', '/customers']);
+});

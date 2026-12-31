@@ -144,3 +144,7 @@ td .btn+.btn{margin-left:6px}
 .vday { border: 1px solid var(--line); border-radius: 8px; min-height: 84px; padding: 4px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .vday.blank { border-color: transparent; }
 @media (max-width: 640px) { .vcal { grid-template-columns: 1fr; } .vday.blank, .vday.free { display: none; } .vday { min-height: 0; } }
+
+/* Text size chosen under My profile. The pages grow; the menu and bars keep their size. */
+[data-text=large] .content,[data-text=large] .modal{zoom:1.12}[data-text=larger] .content,[data-text=larger] .modal{zoom:1.25}
+.pinbtn{display:flex;align-items:center;gap:10px;background:none;border:0;color:inherit;font:inherit;padding:8px 12px;margin-top:8px;opacity:.75;cursor:pointer;text-align:left}.pinbtn:hover{opacity:1}

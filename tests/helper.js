@@ -28,7 +28,7 @@ export async function boot({ demo = true, env = {} } = {}) {
     for (let i = 0; i < 200 && child.exitCode === null && !/ (CRM|Platform) ready /.test(log); i++) await new Promise(r => setTimeout(r, 100));
     if (/ (CRM|Platform) ready /.test(log)) break;
     child.kill('SIGKILL');
-    if (go === 3 || !/EADDRINUSE/.test(log)) throw new Error(`The server did not start\n${log}`);
+    if (go === 3 || !/EADDRINUSE|already in use/.test(log)) throw new Error(`The server did not start\n${log}`);
     const next = await freePort(); url = `http://localhost:${next}`; e.PORT = String(next); e.BASE_URL = env.BASE_URL || url;
   }
   after(() => { child.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true }); });

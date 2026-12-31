@@ -71,7 +71,7 @@ const NAMES = { new_query: 'New query', assignment: 'Assigned to me', itinerary_
 // Kept on this device, so a phone and an office PC can differ.
 function Appearance() {
   const [v, set] = useState(look);
-  return <Card title="Appearance on this device"><Form fields={[f('theme', 'Colours', 'select', { req: 1, o: [['auto', 'Follow the device'], ['light', 'Light'], ['dark', 'Dark']] }), f('density', 'Lists', 'select', { req: 1, o: [['roomy', 'Roomy'], ['compact', 'Compact']] })]} value={v} onChange={x => { setLook('theme', x.theme); setLook('density', x.density); set(look()); }} /></Card>;
+  return <Card title="Appearance on this device"><Form fields={[f('theme', 'Colours', 'select', { req: 1, o: [['auto', 'Follow the device'], ['light', 'Light'], ['dark', 'Dark']] }), f('density', 'Lists', 'select', { req: 1, o: [['roomy', 'Roomy'], ['compact', 'Compact']] }), f('text', 'Text size', 'select', { req: 1, o: [['normal', 'Normal'], ['large', 'Large'], ['larger', 'Larger']] })]} value={v} onChange={x => { setLook('theme', x.theme); setLook('density', x.density); setLook('text', x.text); set(look()); }} /></Card>;
 }
 export function Profile() {
   const me = useMe(), u = me.user, T = [['me', 'My details'], ['day', 'My day'], ['alerts', 'Notifications'], ['security', 'Password and security'], ['calendar', 'Calendar']], tab = useTab(T), re = () => window.dispatchEvent(new Event('me-changed'));
