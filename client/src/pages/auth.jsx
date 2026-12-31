@@ -5,7 +5,7 @@ import { Btn, Form, Loading, f } from '../ui.jsx';
 import { KeyRound } from 'lucide-react';
 import { paint, SignInLogo, BrandPanel } from '../brand.jsx';
 
-const Frame = ({ children, brand }) => <div className="auth"><div><div className="inner">{children}</div></div><BrandPanel text={brand?.tagline || t('Journeys, looked after end to end')} /></div>;
+const Frame = ({ children, brand }) => <div className="auth"><main><div className="inner">{children}</div></main><BrandPanel text={brand?.tagline || t('Journeys, looked after end to end')} /></div>;
 const useTry = () => { const [busy, setB] = useState(false), [err, setE] = useState(''); return { busy, err, go: async fn => { setB(true); setE(''); try { return await fn(); } catch (e) { setE(e.message); } finally { setB(false); } } }; };
 const Err = ({ x }) => (x ? <p className="err full" role="alert">{x}</p> : null);
 
