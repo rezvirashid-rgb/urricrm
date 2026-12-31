@@ -14,6 +14,7 @@ import { importFile, FileView } from './parts.jsx';
 import { DeskSettings } from './desk.jsx';
 const FormBuilder = lazy(() => import('./formbuilder.jsx'));
 const WebDesigner = lazy(() => import('./webdesigner.jsx'));
+const Setups = lazy(() => import('./setups.jsx'));
 
 
 // ── Automation ──────────────────────────────────────────────────
@@ -76,7 +77,7 @@ function Builder({ v = {}, ents, close }) {
 }
 
 // ── Settings ────────────────────────────────────────────────────
-const SET = [['company', 'Company'], ['branches', 'Branches and companies'], ['pipeline', 'Pipeline and queries'], ['money', 'Prices, payments and tax'], ['lists', 'Dropdown lists'], ['fields', 'Custom fields'], ['forms', 'Forms'], ['website', 'Website'], ['numbering', 'Numbering'], ['terms', 'Terms'], ['inventory', 'Destinations and content'], ['phone', 'Chatbot and phone menu'], ['desk', 'Support desk'], ['integrations', 'Integrations'], ['security', 'Security and backups'], ['health', 'System health'], ['features', 'Features'], ['data', 'Import and export'], ['audit', 'Audit log']];
+const SET = [['company', 'Company'], ['branches', 'Branches and companies'], ['pipeline', 'Pipeline and queries'], ['money', 'Prices, payments and tax'], ['lists', 'Dropdown lists'], ['fields', 'Custom fields'], ['forms', 'Forms'], ['website', 'Website'], ['setups', 'Setups'], ['numbering', 'Numbering'], ['terms', 'Terms'], ['inventory', 'Destinations and content'], ['phone', 'Chatbot and phone menu'], ['desk', 'Support desk'], ['integrations', 'Integrations'], ['security', 'Security and backups'], ['health', 'System health'], ['features', 'Features'], ['data', 'Import and export'], ['audit', 'Audit log']];
 function Section({ k, title, about, fields, shape = x => x, out = x => x, after }) {
   const me = useMe(), s = useApi('/settings'); return <Card title={title}>{about && <p className="mute">{t(about)}</p>}<Load s={s}>{d => <Form key={k} fields={fields} value={shape(d[k])} onSubmit={v => run(() => put(`/settings/${k}`, { value: out(v) }), 'Saved').then(r => { if (r) { s.reload(); window.dispatchEvent(new Event('me-changed')); after?.(); } })}>{me.can('settings', 'edit') && <div className="full"><Btn kind="primary" type="submit">Save</Btn></div>}</Form>}</Load></Card>;
 }
@@ -96,6 +97,7 @@ export function Settings() {
     {tab === 'fields' && <Records e="custom_fields" />}
     {tab === 'forms' && <Suspense fallback={<Loading />}><FormBuilder /></Suspense>}
     {tab === 'website' && <Suspense fallback={<Loading />}><WebDesigner /></Suspense>}
+    {tab === 'setups' && <Suspense fallback={<Loading />}><Setups /></Suspense>}
     {tab === 'numbering' && <Section k="numbering" title="How records are numbered" about="{YY} year, {MM} month, {FY} financial year, {SEQ:4} running number with four digits." fields={['query', 'customer', 'itinerary', 'quote', 'booking', 'proforma', 'invoice', 'credit_note', 'receipt', 'refund', 'voucher', 'complaint', 'agent', 'package', 'sale', 'pay_run', 'vendor_credit', 'rfq', 'payment_proof', 'change'].map(k => f(k, human(k), 'text', { req: 1 }))} />}
     {tab === 'terms' && <Section k="terms" title="Terms on quotations and invoices" fields={[f('booking', 'Booking terms', 'area', { rows: 5 }), f('payment', 'Payment terms', 'area', { rows: 3 }), f('cancellation', 'Cancellation terms', 'area', { rows: 5 }), f('privacy', 'Privacy note on forms', 'area', { rows: 3 })]} />}
     {tab === 'inventory' && <><Records e="destinations" title="Destinations" /><Records e="content_library" title="Texts and photos to reuse" /></>}
